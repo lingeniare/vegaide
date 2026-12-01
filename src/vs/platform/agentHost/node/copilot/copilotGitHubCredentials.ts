@@ -3,7 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import type { GitHubTokenProvider, ProviderConfig } from '@github/copilot-sdk';
+import type { GitHubTokenProvider, ProviderConfig } from '@microsoft/copilot-sdk';
 import { DeferredPromise, timeout } from '../../../../base/common/async.js';
 import { getExpirationTime, getRemainingTimeInSeconds } from '../../../../base/common/date.js';
 import { Emitter, Event } from '../../../../base/common/event.js';
@@ -17,9 +17,9 @@ const COPILOT_GITHUB_TOKEN_REFRESH_THRESHOLD_SECONDS = 60 * 60;
 const COPILOT_GITHUB_TOKEN_REFRESH_TIMEOUT_MS = 30_000;
 
 type CopilotGitHubSdkSessionOptions =
-	| { readonly gitHubToken: string | undefined; readonly gitHubTokenProvider?: never; readonly provider?: never }
-	| { readonly gitHubToken?: never; readonly gitHubTokenProvider: GitHubTokenProvider; readonly provider?: never }
-	| { readonly gitHubToken?: never; readonly gitHubTokenProvider?: never; readonly provider: ProviderConfig };
+	| { readonly token: string | undefined; readonly tokenProvider?: never; readonly provider?: never }
+	| { readonly token?: never; readonly tokenProvider: GitHubTokenProvider; readonly provider?: never }
+	| { readonly token?: never; readonly tokenProvider?: never; readonly provider: ProviderConfig };
 
 /**
  * The GitHub credential configuration captured when an SDK session launches.
@@ -69,10 +69,10 @@ export class CopilotGitHubSessionCredentials {
 			if (!isScopedCredentialUsable(credential)) {
 				throw new ProtocolError(AhpErrorCodes.AuthRequired, 'The captured Copilot credential has expired or been revoked');
 			}
-			return { gitHubToken: credential.token };
+			return { token: credential.token };
 		}
 		if (this._provider) {
-			return { gitHubTokenProvider: this._provider.tokenProvider };
+			return { tokenProvider: this._provider.tokenProvider };
 		}
 		if (isVegaApiKey(this._staticToken)) {
 			// A VEGA application key is not a GitHub credential — the session
@@ -88,7 +88,7 @@ export class CopilotGitHubSessionCredentials {
 				},
 			};
 		}
-		return { gitHubToken: this._useClientAuthentication ? undefined : this._staticToken };
+		return { token: this._useClientAuthentication ? undefined : this._staticToken };
 	}
 
 	isCurrentToken(token: string): boolean {

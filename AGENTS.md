@@ -130,3 +130,4 @@ The accent of `VEGA Dark` / `VEGA Light` lives in **three** places — change al
 Scale is role-based: primary anchor (borders/buttons/progress), deep (badge bg, selection — keep ≥4.5:1 vs white text), hover (lighter step), bright + lightest (links/highlights on dark). Hex alpha suffixes (`B3`, `40`, `26`, …) stay untouched — swap the base color only. Since 2026-11 VEGA Dark uses purple anchored on `#564592`; `*focusBorder/Outline` keys sit one step lighter (`#8572caB3`) because the deep anchor is nearly invisible as a focus ring on `#121314`. VEGA Light still uses the emerald scale (`#059669`/`#047857`/`#34D399`).
 
 
+Prefer `CancellationToken`/`CancellationTokenSource` internally and adapt `AbortSignal` only at native or third-party API boundaries; see the [cancellation guidance](.github/copilot-instructions.md#cancellation).

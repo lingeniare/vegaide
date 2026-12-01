@@ -10,7 +10,7 @@ import { localize } from '../../../../../../../nls.js';
 import { COPILOT_VENDOR_ID, getLanguageModelProviderIcon, ILanguageModelChatMetadata, ILanguageModelChatMetadataAndIdentifier, ILanguageModelsService, IModelControlEntry, isUserProvidedModel, LanguageModelProviderIcon } from '../../../../common/languageModels.js';
 import { buildModelToProviderGroupMap, getProviderGroupForModel, getProviderGroupKey, IProviderGroupInfo, isVersionAtLeast } from './modelPickerItemPrimitives.js';
 import { isDeprecated } from './modelPickerBadges.js';
-import { isEarlyAccessModel, latestOfEachLine } from './modelPickerLineage.js';
+import { compareModelNames, isEarlyAccessModel, latestOfEachLine } from './modelPickerLineage.js';
 import { getProviderIconForIdentity } from './modelProviderIcons.js';
 import { isAutoModel } from './modelPickerPresentation.js';
 import { buildSpeedVariants, collapseSpeedVariants, IModelSpeedVariants } from './modelPickerVariants.js';
@@ -19,6 +19,8 @@ import { buildSpeedVariants, collapseSpeedVariants, IModelSpeedVariants } from '
 export const MODEL_PICKER_BUILT_IN_DESTINATION = 'builtIn';
 /** The on-device models of the chat's local Agent Host, placed right after the built-in provider. */
 export const MODEL_PICKER_ON_DEVICE_DESTINATION = 'onDevice';
+/** The chat's model routers, placed last, after every provider. */
+export const MODEL_PICKER_ROUTERS_DESTINATION = 'routers';
 /** Prefix for the destination each provider the user added gets. */
 const PROVIDER_DESTINATION_PREFIX = 'provider:';
 
@@ -249,12 +251,7 @@ export function buildModelPickerSections(options: IModelPickerSectionsOptions): 
 	}
 
 	const byName = (left: ILanguageModelChatMetadataAndIdentifier, right: ILanguageModelChatMetadataAndIdentifier) =>
-		left.metadata.name.localeCompare(right.metadata.name);
-	// Cost ordering, when a cost resolver was supplied, still falls back to names.
-	const byCostOrName = options.costOf
-		? (left: ILanguageModelChatMetadataAndIdentifier, right: ILanguageModelChatMetadataAndIdentifier) =>
-			(options.costOf!(left) ?? Number.MAX_VALUE) - (options.costOf!(right) ?? Number.MAX_VALUE) || byName(left, right)
-		: byName;
+		compareModelNames(left.metadata.name, right.metadata.name);
 	// A time-limited offer leads the shortlist.
 	const byPromoThenCostOrName = (left: ILanguageModelChatMetadataAndIdentifier, right: ILanguageModelChatMetadataAndIdentifier) =>
 		(hasPromo(right) ? 1 : 0) - (hasPromo(left) ? 1 : 0) || byCostOrName(left, right);
@@ -296,7 +293,7 @@ function buildUnavailableEntries(options: IModelPickerSectionsOptions): IModelPi
 			entries.push({ id, entry, needsUpdate: outOfDate });
 		}
 	}
-	return entries.sort((left, right) => left.entry.label.localeCompare(right.entry.label));
+	return entries.sort((left, right) => compareModelNames(left.entry.label, right.entry.label));
 }
 
 /** Whether the entry names a minimum VS Code version this build does not meet. */
