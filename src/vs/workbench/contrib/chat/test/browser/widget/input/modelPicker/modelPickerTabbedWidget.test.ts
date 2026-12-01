@@ -1545,7 +1545,8 @@ suite('TabbedModelPicker', () => {
 			return { ...entry, metadata: { ...entry.metadata, name } };
 		});
 		const { popup } = createPicker({ models, selectedModelId: models[2].identifier, pinnedModelIds: models.map(model => model.identifier) });
-		element(popup, '[data-id="search"]').click();
+		// VEGA IDE: the filter field is always shown and typing flattens the
+		// list into cross-provider search, so there is no search tab to click.
 		const input = popup.querySelector<HTMLInputElement>('input')!;
 		const results = ['', 'sol'].map(query => {
 			input.value = query;
@@ -2965,7 +2966,7 @@ suite('TabbedModelPicker', () => {
 		reopen(result);
 		element(result.popup, '.chat-model-picker-tabbar [aria-label="Copilot"]').click();
 		const copilot = listRows(result.popup);
-		element(result.popup, '[data-id="search"]').click();
+		// VEGA IDE: no search tab — typing in the permanent filter enters search.
 		const input = result.popup.querySelector<HTMLInputElement>('input')!;
 		input.value = 'Daily';
 		input.dispatchEvent(new InputEvent('input', { bubbles: true }));
