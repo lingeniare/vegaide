@@ -86,6 +86,14 @@ Fallbacks that bypass product.json also carry VEGA values: `product.ts` (out-of-
 - **Infra/tool names**: `vscode-oss-build-secrets` (MS Key Vault), `code-oss-launcher` dev tool dir, `package.json` name `code-oss-dev`, `code-oss` codicon ids.
 - **Docs quoting upstream**: `extensions/copilot/CONTRIBUTING.md` example shows upstream `product.ts` values verbatim — that is correct.
 
+## Local dev build environment, Windows (learned 2026-12)
+
+- `node`/`pnpm`/`npm` are not on PATH in bare shells. Node lives in fnm at `%APPDATA%\fnm\node-versions\v24.22.1\installation\` (matches `.nvmrc`); prepend it to `PATH` and use `corepack pnpm …` (`COREPACK_ENABLE_DOWNLOAD_PROMPT=0`).
+- node-gyp needs Python: pass `PYTHON=C:\Users\<user>\AppData\Local\Programs\Python\Python312\python.exe` to `pnpm install` — the Python39-32 entries in standard locations are broken 32-bit stubs. VS 2022 build tools are present and build every native module.
+- Compile/typecheck: `pnpm run compile` (~3 min, `compile-src … with 0 errors` is the success line). Fast transpile-only rebuild for test iteration: `pnpm run build-fast --client-only` (~30 s).
+- Unit tests: `scripts\test.bat <path-to-test.ts>` (run through `cmd //c` from bash); Electron is downloaded on first run. Tests run against `out/`, so rebuild after edits.
+- On a machine with 125% display scaling, outline/border assertions of exactly `1px` fail with `0.8px` (1 css px snaps to 1 device px = 0.8 css px at devicePixelRatio 1.25). This reproduces on byte-identical upstream test files (e.g. `menu.test.ts`) — environmental, not a regression.
+
 ## Windows packaging (learned 2026-11)
 
 Local sequence for a win32-x64 installer (mirrors `product-build-win32-compile.yml` + `codesign.ts`, minus signing):
