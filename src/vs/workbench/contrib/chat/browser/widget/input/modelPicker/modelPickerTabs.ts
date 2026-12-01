@@ -252,6 +252,11 @@ export function buildModelPickerSections(options: IModelPickerSectionsOptions): 
 
 	const byName = (left: ILanguageModelChatMetadataAndIdentifier, right: ILanguageModelChatMetadataAndIdentifier) =>
 		compareModelNames(left.metadata.name, right.metadata.name);
+	// Cost ordering, when a cost resolver was supplied, still falls back to names.
+	const byCostOrName = options.costOf
+		? (left: ILanguageModelChatMetadataAndIdentifier, right: ILanguageModelChatMetadataAndIdentifier) =>
+			(options.costOf!(left) ?? Number.MAX_VALUE) - (options.costOf!(right) ?? Number.MAX_VALUE) || byName(left, right)
+		: byName;
 	// A time-limited offer leads the shortlist.
 	const byPromoThenCostOrName = (left: ILanguageModelChatMetadataAndIdentifier, right: ILanguageModelChatMetadataAndIdentifier) =>
 		(hasPromo(right) ? 1 : 0) - (hasPromo(left) ? 1 : 0) || byCostOrName(left, right);

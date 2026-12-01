@@ -946,6 +946,90 @@ function toSdkCapiSessionOptions(autoTier: string | undefined): Pick<NonNullable
  * unit-testable without instantiating the launcher; the launcher passes a
  * `startProxy` thunk that memoizes the single shared proxy handle.
  */
+
+/**
+ * Builds the BYOK registration for a credential-carried provider connection (the
+ * VEGA application key's gateway) from the host's model catalog. The runtime
+ * rejects vendor-qualified selection ids (`openai/gpt-…`) unless a model is
+ * registered for them, so each distinct vendor prefix becomes a provider cloned
+ * from the gateway connection and every catalog model registers under it with
+ * the full catalog id as its wire model. That keeps the catalog's selection ids
+ * verbatim end to end. Bare ids need no registration: the session's
+ * `defaultProvider` routes them with inferred metadata.
+ */
+/** The catalog row shape {@link synthesizeCredentialProviderSessionConfig} registers; {@link IAgentModelInfo} satisfies it structurally. */
+export interface ICredentialProviderModelRow {
+	readonly id: string;
+	readonly name?: string;
+	readonly maxContextWindow?: number;
+	readonly maxOutputTokens?: number;
+	readonly maxPromptTokens?: number;
+}
+
+export function synthesizeCredentialProviderSessionConfig(template: NamedProviderConfig, models: readonly ICredentialProviderModelRow[]): ICopilotByokSessionConfig {
+	const providers = new Map<string, NamedProviderConfig>();
+	const registered: ProviderModelConfig[] = [];
+	const seen = new Set<string>();
+	for (const model of models) {
+		const slash = model.id.indexOf('/');
+		if (slash <= 0 || slash === model.id.length - 1 || seen.has(model.id)) {
+			continue;
+		}
+		seen.add(model.id);
+		const vendor = model.id.slice(0, slash);
+		if (!providers.has(vendor)) {
+			providers.set(vendor, { ...template, name: vendor });
+		}
+		registered.push({
+			provider: vendor,
+			id: model.id.slice(slash + 1),
+			wireModel: model.id,
+			...(model.name !== undefined ? { name: model.name } : {}),
+			...(model.maxPromptTokens !== undefined ? { maxPromptTokens: model.maxPromptTokens } : {}),
+			...(model.maxContextWindow !== undefined ? { maxContextWindowTokens: model.maxContextWindow } : {}),
+			...(model.maxOutputTokens !== undefined ? { maxOutputTokens: model.maxOutputTokens } : {}),
+		});
+	}
+	return {
+		providers: [template, ...providers.values()],
+		models: registered,
+	};
+}
+
+/**
+ * The catalog rows a credential-carried provider registration covers: the host's
+ * available models plus the launch's own selection, which must never depend on
+ * the catalog having reached this host before the session opens.
+ */
+export function credentialProviderModelRows(availableModels: readonly ICredentialProviderModelRow[] | undefined, selectedModelId: string | undefined): readonly ICredentialProviderModelRow[] {
+	const rows = availableModels ?? [];
+	if (!selectedModelId || rows.some(row => row.id === selectedModelId)) {
+		return rows;
+	}
+	return [...rows, { id: selectedModelId }];
+}
+
+/**
+ * Folds a credential-carried provider registration into the session's BYOK
+ * config without disturbing bridge or on-device entries: provider clones whose
+ * names are already taken (a user-configured bridge of the same vendor wins)
+ * and model registrations whose selection ids are already present are dropped.
+ */
+export function mergeCredentialProviderSessionConfig(byok: ICopilotByokSessionConfig, credential: ICopilotByokSessionConfig): ICopilotByokSessionConfig {
+	const providerNames = new Set((byok.providers ?? []).map(provider => provider.name));
+	const selectionIds = new Set((byok.models ?? []).map(model => `${model.provider}/${model.id}`));
+	const providers = (credential.providers ?? []).filter(provider => !providerNames.has(provider.name));
+	const providerNamesAdded = new Set(providers.map(provider => provider.name));
+	const models = (credential.models ?? []).filter(model => !selectionIds.has(`${model.provider}/${model.id}`) && providerNamesAdded.has(model.provider));
+	if (!providers.length && !models.length) {
+		return byok;
+	}
+	return {
+		providers: [...(byok.providers ?? []), ...providers],
+		models: [...(byok.models ?? []), ...models],
+	};
+}
+
 export async function synthesizeByokSessionConfig(
 	sessionId: string,
 	bridgeRegistry: IByokLmBridgeRegistry,
@@ -1200,13 +1284,19 @@ export class CopilotSessionLauncher implements ICopilotSessionLauncher {
 		])].sort();
 		const copilotConnectorsEnabled = this._configurationService.getRootValue(platformRootSchema, AgentHostMcpConnectorsEnabledConfigKey) === true;
 		const enableSessionTelemetry = isCopilotSessionTelemetryEnabled(this._configurationService, this._telemetryService);
+		const sdkSession = githubCredentials.sdkSessionOptions;
+		// A credential fragment without a GitHub identity (the VEGA application key)
+		// must not reach this session: it fetches GitHub policy the key cannot have,
+		// and its capi opt-out would make the runtime demand a model this session
+		// never selects. It launches as a signed-out session instead, matching what
+		// upstream users without a GitHub credential get.
+		const githubIdentity = sdkSession.inference === undefined;
 		const session = await client.createSession({
 			sessionId,
 			clientName: AGENT_HOST_COPILOT_CLIENT_NAME,
 			github: {
 				...(enableSessionTelemetry ? {} : { telemetryEnabled: false }),
-				fetchManagedSettings: true,
-				...githubCredentials.sdkSessionOptions,
+				...(githubIdentity ? { fetchManagedSettings: true, ...sdkSession.github } : {}),
 			},
 			workingDirectory,
 			enableConfigDiscovery: true,
@@ -1230,7 +1320,8 @@ export class CopilotSessionLauncher implements ICopilotSessionLauncher {
 			},
 		});
 		try {
-			const token = githubCredentials.token;
+			// The VEGA application key is a provider credential, never a GitHub one.
+			const token = githubIdentity ? githubCredentials.token : undefined;
 			if (token) {
 				const result = await session.rpc.gitHubAuth.setCredentials({
 					credentials: { type: 'token', host: githubHostUri, token },
@@ -1842,12 +1933,25 @@ export class CopilotSessionLauncher implements ICopilotSessionLauncher {
 		}
 		const enableSessionTelemetry = isCopilotSessionTelemetryEnabled(this._configurationService, this._telemetryService);
 		const virtualSessionFs = plan.virtualSessionFs;
+		// The credential fragment carries a BYOK provider connection only for
+		// credential shapes with no GitHub identity (the VEGA application key).
+		const credentialSession = plan.githubCredentials.sdkSessionOptions;
+		const credentialInference = credentialSession.inference;
+		// The runtime rejects vendor-qualified selection ids it has no registration
+		// for, so the catalog registers against the credential's gateway connection.
+		// The launch-time selection is always covered, even before the first catalog
+		// refresh reaches this host; `syncByokModels` grows the registration live.
+		const credentialProviderTemplate = credentialInference?.providers?.[0];
+		const credentialProviderConfig = credentialProviderTemplate
+			? mergeCredentialProviderSessionConfig(byok, synthesizeCredentialProviderSessionConfig(credentialProviderTemplate, credentialProviderModelRows(plan.availableModels?.(), model?.id)))
+			: byok;
 		const config: ICopilotSessionConfig = {
 			clientName: AGENT_HOST_COPILOT_CLIENT_NAME,
 			// TODO: Remove on the next Copilot SDK bump. The bundled runtime runs an uncached Team-repository git probe on every session create (~90 ms in non-git folders); this is fixed upstream.
 			lifecycleDiagnostics: { persist: false },
 			inference: {
-				...byok,
+				...credentialProviderConfig,
+				...(credentialInference ? { defaultProvider: credentialInference.defaultProvider } : {}),
 				// A resumed session keeps its journaled effort unless an override is configured.
 				...(plan.kind === 'resume' ? { reasoningEffort: toRuntimeReasoningEffort(model, resolveConfiguredReasoningEffortOverride(model, this._configurationService, this._logService, plan.sessionId)) } : {}),
 				capabilities: modelCapabilities,
@@ -1884,8 +1988,10 @@ export class CopilotSessionLauncher implements ICopilotSessionLauncher {
 				interactiveUser: true,
 				...toSdkCapiSessionOptions(resumeAutoTier ?? undefined),
 				mcp: { disableFormDeferral: true },
-				...plan.githubCredentials.sdkSessionOptions,
+				// A credential fragment without a GitHub identity (the VEGA application
+				// key) overrides this off: managed settings need a GitHub token.
 				fetchManagedSettings: true,
+				...credentialSession.github,
 			},
 			enableConfigDiscovery: plan.workspace?.kind !== 'virtual',
 			extensions: { enabled: canvasRuntimeEnabled, ...(canvasRuntimeEnabled ? { sdkPath: plan.extensionSdkPath } : {}) },

@@ -3,7 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import type { GitHubTokenProvider, ProviderConfig } from '@microsoft/copilot-sdk';
+import type { CreateSessionOptions, GitHubTokenProvider, NamedProviderConfig } from '@microsoft/copilot-sdk';
 import { DeferredPromise, timeout } from '../../../../base/common/async.js';
 import { getExpirationTime, getRemainingTimeInSeconds } from '../../../../base/common/date.js';
 import { Emitter, Event } from '../../../../base/common/event.js';
@@ -16,10 +16,47 @@ import { isVegaApiKey } from '../shared/copilotApiService.js';
 const COPILOT_GITHUB_TOKEN_REFRESH_THRESHOLD_SECONDS = 60 * 60;
 const COPILOT_GITHUB_TOKEN_REFRESH_TIMEOUT_MS = 30_000;
 
-type CopilotGitHubSdkSessionOptions =
-	| { readonly token: string | undefined; readonly tokenProvider?: never; readonly provider?: never }
-	| { readonly token?: never; readonly tokenProvider: GitHubTokenProvider; readonly provider?: never }
-	| { readonly token?: never; readonly tokenProvider?: never; readonly provider: ProviderConfig };
+/** The provider name VEGA application-key sessions register their gateway under. */
+export const VEGA_BYOK_PROVIDER_NAME = 'vega';
+
+/**
+ * The VEGA gateway as a named BYOK OpenAI-compatible provider connection,
+ * with OpenRouter-style app attribution headers.
+ */
+export function createVegaProviderConfig(token: string): NamedProviderConfig {
+	return {
+		name: VEGA_BYOK_PROVIDER_NAME,
+		type: 'openai',
+		baseUrl: VEGA_API_BASE_URL,
+		bearerToken: token,
+		headers: { ...VEGA_ATTRIBUTION_HEADERS },
+	};
+}
+
+/**
+ * The inference fragment a VEGA application key maps to: the gateway provider
+ * connection, set as the default provider so bare model selections route to it.
+ * Vendor-qualified catalog ids additionally need explicit model registrations —
+ * see `synthesizeCredentialProviderSessionConfig`.
+ */
+export function createVegaSdkInferenceFragment(token: string): NonNullable<CopilotGitHubSdkSessionOptions['inference']> {
+	return {
+		providers: [createVegaProviderConfig(token)],
+		defaultProvider: VEGA_BYOK_PROVIDER_NAME,
+	};
+}
+
+
+/**
+ * The session creation fragment a credential configuration maps to. GitHub-authenticated
+ * configurations contribute only `github` options; a VEGA application key instead describes
+ * a BYOK OpenAI-compatible provider connection plus the `capi` opt-out, because it carries
+ * no GitHub identity at all.
+ */
+export interface CopilotGitHubSdkSessionOptions {
+	readonly github: NonNullable<CreateSessionOptions['github']>;
+	readonly inference?: Pick<NonNullable<CreateSessionOptions['inference']>, 'providers' | 'defaultProvider'>;
+}
 
 /**
  * The GitHub credential configuration captured when an SDK session launches.
@@ -69,26 +106,25 @@ export class CopilotGitHubSessionCredentials {
 			if (!isScopedCredentialUsable(credential)) {
 				throw new ProtocolError(AhpErrorCodes.AuthRequired, 'The captured Copilot credential has expired or been revoked');
 			}
-			return { token: credential.token };
+			return { github: { token: credential.token } };
 		}
 		if (this._provider) {
-			return { tokenProvider: this._provider.tokenProvider };
+			return { github: { tokenProvider: this._provider.tokenProvider } };
 		}
 		if (isVegaApiKey(this._staticToken)) {
 			// A VEGA application key is not a GitHub credential — the session
 			// talks to the VEGA gateway as a BYOK OpenAI-compatible provider and
-			// no CAPI token exchange or GitHub auth applies.
+			// no CAPI token exchange or GitHub auth applies. Enterprise managed
+			// settings need a GitHub token the key is not, so their fetch is off.
 			return {
-				provider: {
-					type: 'openai',
-					baseUrl: VEGA_API_BASE_URL,
-					bearerToken: this._staticToken,
-					// OpenRouter-style app attribution for the VEGA gateway.
-					headers: { ...VEGA_ATTRIBUTION_HEADERS },
+				github: {
+					capi: { enabled: false },
+					fetchManagedSettings: false,
 				},
+				inference: createVegaSdkInferenceFragment(this._staticToken),
 			};
 		}
-		return { token: this._useClientAuthentication ? undefined : this._staticToken };
+		return { github: { token: this._useClientAuthentication ? undefined : this._staticToken } };
 	}
 
 	isCurrentToken(token: string): boolean {

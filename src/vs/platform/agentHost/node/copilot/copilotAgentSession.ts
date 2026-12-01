@@ -96,7 +96,8 @@ import { allowCopilotSdkExecution, restoreDeferredCopilotSdkExecution } from './
 import { getCopilotSdkToolResourceUri } from './copilotSdkMeta.js';
 import { isAutoModel } from './modelIdentifiers.js';
 import { readAgentCustomizationMeta } from '../../common/meta/agentCustomizationMeta.js';
-import { areCopilotCustomAgentHooksTrusted, clientToolNamesFromSnapshot, composeByokSessionConfig, findLocalModelDirectFamily, getCopilotAgentCustomization, getCopilotWorkingDirectoryTrust, isCopilotSessionTelemetryEnabled, isMcpServerExplicitlyProjected, resolveCopilotSessionManagedSettings, toSessionConfigMcpServers, type CopilotChatSurface, type CopilotSessionLaunchPlan, type IActiveClientSnapshot, type ICopilotClientToolConfiguration, type ICopilotSessionLauncher, type ICopilotSessionRuntime } from './copilotSessionLauncher.js';
+import { areCopilotCustomAgentHooksTrusted, clientToolNamesFromSnapshot, composeByokSessionConfig, findLocalModelDirectFamily, getCopilotAgentCustomization, getCopilotWorkingDirectoryTrust, isCopilotSessionTelemetryEnabled, isMcpServerExplicitlyProjected, mergeCredentialProviderSessionConfig, resolveCopilotSessionManagedSettings, synthesizeCredentialProviderSessionConfig, toSessionConfigMcpServers, type CopilotChatSurface, type CopilotSessionLaunchPlan, type IActiveClientSnapshot, type ICopilotClientToolConfiguration, type ICopilotSessionLauncher, type ICopilotSessionRuntime } from './copilotSessionLauncher.js';
+import { createVegaProviderConfig } from './copilotGitHubCredentials.js';
 import type { ICopilotCreatedWorktree, ICopilotProjectExtensionTrustReconciliation } from './copilotProjectExtensionLaunchPolicy.js';
 import { CLIENT_TOOL_SEARCH_REFERENCE_NAME, NON_DEFERRED_CLIENT_TOOL_NAMES, RUNTIME_TOOL_SEARCH_TOOL_NAME, searchToolsWithoutClient } from './toolSearchDeferral.js';
 import { ActiveClientToolSet, structuralToolsEqual } from '../activeClientState.js';
@@ -8628,7 +8629,15 @@ export class CopilotAgentSession extends Disposable {
 			if (this._store.isDisposed || !wrapper) {
 				return;
 			}
-			const current = await this._sessionLauncher.resolveByokSessionConfig(this.sessionId);
+			let current = await this._sessionLauncher.resolveByokSessionConfig(this.sessionId);
+			// A VEGA application key session registers its catalog against the
+			// gateway connection: vendor-qualified ids are rejected by the runtime
+			// without one, and the catalog can finish loading after the launch.
+			const credentialToken = this._launchPlan.githubCredentials.token;
+			if (isVegaApiKey(credentialToken)) {
+				const template = createVegaProviderConfig(credentialToken);
+				current = mergeCredentialProviderSessionConfig(current, synthesizeCredentialProviderSessionConfig(template, this._launchPlan.availableModels?.() ?? []));
+			}
 			const merged = composeByokSessionConfig(this._registeredByokConfig, current, this._launchPlan.localModelProvider?.contributeSessionConfig());
 			// A restart across the await swapped in a wrapper with its own launch
 			// config, so `merged` is no longer a valid basis for that session.

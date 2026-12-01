@@ -3,7 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import type { CopilotClient, CopilotSession, PermissionHandler, PermissionRequest, ResumeSessionOptions, CreateSessionOptions, Tool, Verbosity } from '@microsoft/copilot-sdk';
+import type { CopilotClient, CopilotSession, NamedProviderConfig, PermissionHandler, PermissionRequest, ResumeSessionOptions, CreateSessionOptions, Tool, Verbosity } from '@microsoft/copilot-sdk';
 import assert from 'assert';
 import { existsSync, mkdirSync, renameSync, writeFileSync } from 'fs';
 import { CopilotMcpServerLogs, mcpDiagnosticEntryToLogRecord } from '../../node/copilot/copilotMcpServerLogs.js';
@@ -71,7 +71,7 @@ import { ISessionSandboxPathService } from '../../node/sessionSandboxPathService
 import { IWorkspaceSandboxPathService, WorkspaceSandboxPathService } from '../../node/workspaceSandboxPathService.js';
 import { AgentHostStorageService } from '../../node/agentHostStorageService.js';
 import type { SandboxConfig, SandboxNetworkPolicy } from '../../node/copilot/sandboxConfigForSdk.js';
-import { composeByokSessionConfig, CopilotSessionLauncher, filterClientToolNames, findLocalModelDirectFamily, getCopilotAgentCustomization, getCopilotAgentSelection, getCopilotAgentSelectionName, getCopilotAutoTier, getCopilotCustomAgents, getCopilotRuntimeWorkingDirectory, getCopilotReasoningEffort, getCopilotWorkingDirectoryTrust, isCopilotReasoningEffort, mergeByokSessionConfig, synthesizeByokSessionConfig, withLocalModelSessionConfig, normalizeToolFilterPatterns, resolveConfiguredReasoningEffortOverride, resolveCopilotAutoTier, resolveCopilotReasoningEffort, toSdkToolFilterPatterns, type CopilotSessionLaunchPlan, type IActiveClientSnapshot, type ICopilotClientToolConfiguration, type ICopilotSessionRuntime } from '../../node/copilot/copilotSessionLauncher.js';
+import { composeByokSessionConfig, CopilotSessionLauncher, credentialProviderModelRows, filterClientToolNames, findLocalModelDirectFamily, getCopilotAgentCustomization, getCopilotAgentSelection, getCopilotAgentSelectionName, getCopilotAutoTier, getCopilotCustomAgents, getCopilotRuntimeWorkingDirectory, getCopilotReasoningEffort, getCopilotWorkingDirectoryTrust, isCopilotReasoningEffort, mergeByokSessionConfig, mergeCredentialProviderSessionConfig, synthesizeByokSessionConfig, synthesizeCredentialProviderSessionConfig, withLocalModelSessionConfig, normalizeToolFilterPatterns, resolveConfiguredReasoningEffortOverride, resolveCopilotAutoTier, resolveCopilotReasoningEffort, toSdkToolFilterPatterns, type CopilotSessionLaunchPlan, type IActiveClientSnapshot, type ICopilotClientToolConfiguration, type ICopilotSessionRuntime } from '../../node/copilot/copilotSessionLauncher.js';
 import { getSdkCustomAgentName } from '../../node/copilot/copilotPluginConverters.js';
 import { createUnmanagedCopilotSettings } from './copilotTestEvents.js';
 import { buildChatUri, buildDefaultChatUri, ROOT_STATE_URI, SessionStatus } from '../../common/state/sessionState.js';
@@ -1786,6 +1786,120 @@ suite('synthesizeByokSessionConfig', () => {
 		registration.dispose();
 
 		assert.deepStrictEqual(config.models, [{ id: 'claude', provider: 'acme', modelId: 'claude', name: 'Acme Claude' }]);
+	});
+});
+
+suite('synthesizeCredentialProviderSessionConfig', () => {
+
+	ensureNoDisposablesAreLeakedInTestSuite();
+
+	const template: NamedProviderConfig = {
+		name: 'vega',
+		type: 'openai',
+		baseUrl: 'https://api.vega.chat/api/v1',
+		bearerToken: 'sk-apivega-test-key',
+		headers: { 'HTTP-Referer': 'https://api.vega.chat' },
+	};
+
+	test('registers every vendor-qualified catalog id under a provider cloned from the template', () => {
+		const config = synthesizeCredentialProviderSessionConfig(template, [
+			{ id: 'openai/gpt-4o', name: 'GPT-4o', maxContextWindow: 128000, maxPromptTokens: 120000, maxOutputTokens: 4096 },
+			{ id: 'anthropic/claude-sonnet', name: 'Claude Sonnet' },
+		]);
+
+		assert.deepStrictEqual(config.providers, [
+			template,
+			{ ...template, name: 'openai' },
+			{ ...template, name: 'anthropic' },
+		]);
+		assert.deepStrictEqual(config.models, [
+			{ provider: 'openai', id: 'gpt-4o', wireModel: 'openai/gpt-4o', name: 'GPT-4o', maxPromptTokens: 120000, maxContextWindowTokens: 128000, maxOutputTokens: 4096 },
+			{ provider: 'anthropic', id: 'claude-sonnet', wireModel: 'anthropic/claude-sonnet', name: 'Claude Sonnet' },
+		]);
+	});
+
+	test('splits multi-slash ids at the first segment so selection ids stay verbatim', () => {
+		const config = synthesizeCredentialProviderSessionConfig(template, [
+			{ id: 'google/models/gemini-flash' },
+		]);
+
+		assert.deepStrictEqual(config.providers, [template, { ...template, name: 'google' }]);
+		assert.deepStrictEqual(config.models, [
+			{ provider: 'google', id: 'models/gemini-flash', wireModel: 'google/models/gemini-flash' },
+		]);
+	});
+
+	test('skips bare ids routed by the default provider and duplicate catalog entries', () => {
+		const config = synthesizeCredentialProviderSessionConfig(template, [
+			{ id: 'gpt-4o' },
+			{ id: 'openai/gpt-4o' },
+			{ id: 'openai/gpt-4o' },
+			{ id: 'trailing/' },
+			{ id: '/leading' },
+		]);
+
+		assert.deepStrictEqual(config.providers, [template, { ...template, name: 'openai' }]);
+		assert.deepStrictEqual(config.models, [
+			{ provider: 'openai', id: 'gpt-4o', wireModel: 'openai/gpt-4o' },
+		]);
+	});
+});
+
+suite('mergeCredentialProviderSessionConfig', () => {
+
+	ensureNoDisposablesAreLeakedInTestSuite();
+
+	const template: NamedProviderConfig = {
+		name: 'vega',
+		type: 'openai',
+		baseUrl: 'https://api.vega.chat/api/v1',
+		bearerToken: 'sk-apivega-test-key',
+	};
+	const credential = synthesizeCredentialProviderSessionConfig(template, [
+		{ id: 'openai/gpt-4o', name: 'GPT-4o' },
+		{ id: 'anthropic/claude-sonnet' },
+	]);
+
+	test('appends the credential registration onto an empty session config', () => {
+		assert.deepStrictEqual(mergeCredentialProviderSessionConfig({}, credential), credential);
+	});
+
+	test('keeps bridge entries and drops colliding credential providers with their models', () => {
+		const bridgeProvider: NamedProviderConfig = { name: 'openai', type: 'openai', wireApi: 'responses', baseUrl: 'http://127.0.0.1:1/v/openai' };
+		const byok = {
+			providers: [bridgeProvider],
+			models: [{ provider: 'openai', id: 'bridge-model' }],
+		};
+
+		const merged = mergeCredentialProviderSessionConfig(byok, credential);
+
+		assert.deepStrictEqual(merged, {
+			providers: [bridgeProvider, template, { ...template, name: 'anthropic' }],
+			models: [
+				{ provider: 'openai', id: 'bridge-model' },
+				{ provider: 'anthropic', id: 'claude-sonnet', wireModel: 'anthropic/claude-sonnet' },
+			],
+		});
+	});
+
+	test('returns the session config unchanged when nothing is new', () => {
+		const byok = mergeCredentialProviderSessionConfig({}, credential);
+		assert.strictEqual(mergeCredentialProviderSessionConfig(byok, credential), byok);
+	});
+});
+
+suite('credentialProviderModelRows', () => {
+
+	ensureNoDisposablesAreLeakedInTestSuite();
+
+	test('passes the catalog through when the selection is already in it', () => {
+		const rows = [{ id: 'openai/gpt-4o' }];
+		assert.strictEqual(credentialProviderModelRows(rows, 'openai/gpt-4o'), rows);
+	});
+
+	test('adds the launch selection missing from a not-yet-loaded catalog', () => {
+		assert.deepStrictEqual(credentialProviderModelRows([], 'openai/gpt-4o'), [{ id: 'openai/gpt-4o' }]);
+		assert.deepStrictEqual(credentialProviderModelRows(undefined, 'openai/gpt-4o'), [{ id: 'openai/gpt-4o' }]);
 	});
 });
 

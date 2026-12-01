@@ -83,19 +83,19 @@ suite('CopilotGitHubCredentials', () => {
 			providerSession: {
 				usesStaticToken: providerSession.usesStaticToken,
 				token: providerSession.token,
-				hasProvider: providerSession.sdkSessionOptions.tokenProvider !== undefined,
+				hasProvider: providerSession.sdkSessionOptions.github.tokenProvider !== undefined,
 			},
 		}, {
 			modeChange: { tokenChanged: true, modeChanged: true },
 			staticSession: {
 				usesStaticToken: true,
 				token: 'updated-static-token',
-				options: { token: 'updated-static-token' },
+				options: { github: { token: 'updated-static-token' } },
 			},
 			clientAuthenticatedSession: {
 				usesStaticToken: true,
 				token: 'static-token',
-				options: { token: undefined },
+				options: { github: { token: undefined } },
 			},
 			providerSession: {
 				usesStaticToken: false,
@@ -122,9 +122,9 @@ suite('CopilotGitHubCredentials', () => {
 			usesScopedCredential: first.usesScopedCredential,
 		}, {
 			legacy: 'desktop-rotated',
-			first: { token: 'first' },
+			first: { github: { token: 'first' } },
 			firstToken: 'first',
-			second: { token: 'second' },
+			second: { github: { token: 'second' } },
 			usesStaticToken: false,
 			usesScopedCredential: true,
 		});
@@ -141,7 +141,7 @@ suite('CopilotGitHubCredentials', () => {
 				usesStaticToken: session.usesStaticToken,
 				usesScopedCredential: session.usesScopedCredential,
 			}, {
-				options: { token: 'captured' }, usesStaticToken: false, usesScopedCredential: true,
+				options: { github: { token: 'captured' } }, usesStaticToken: false, usesScopedCredential: true,
 			});
 		});
 	}
@@ -156,7 +156,7 @@ suite('CopilotGitHubCredentials', () => {
 			usesStaticToken: session.usesStaticToken,
 			usesScopedCredential: session.usesScopedCredential,
 		}, {
-			options: { token: 'captured' }, token: 'captured', usesStaticToken: false, usesScopedCredential: true,
+			options: { github: { token: 'captured' } }, token: 'captured', usesStaticToken: false, usesScopedCredential: true,
 		});
 	});
 
@@ -168,7 +168,7 @@ suite('CopilotGitHubCredentials', () => {
 		await timeout(1_001);
 		assert.throws(() => session.sdkSessionOptions, { code: AhpErrorCodes.AuthRequired });
 		assert.deepStrictEqual({ before, token: session.token }, {
-			before: { token: 'captured' },
+			before: { github: { token: 'captured' } },
 			token: undefined,
 		});
 	}));
@@ -176,15 +176,23 @@ suite('CopilotGitHubCredentials', () => {
 	test('VEGA application-key sessions map to an openai provider with app attribution headers', () => {
 		const session = CopilotGitHubSessionCredentials.fromToken('sk-apivega-test-key');
 		assert.deepStrictEqual(session.sdkSessionOptions, {
-			provider: {
-				type: 'openai',
-				baseUrl: 'https://api.vega.chat/api/v1',
-				bearerToken: 'sk-apivega-test-key',
-				headers: {
-					'HTTP-Referer': 'https://api.vega.chat',
-					'X-OpenRouter-Title': 'VEGA',
-					'X-OpenRouter-Categories': 'general-chat',
-				},
+			github: {
+				capi: { enabled: false },
+				fetchManagedSettings: false,
+			},
+			inference: {
+				providers: [{
+					name: 'vega',
+					type: 'openai',
+					baseUrl: 'https://api.vega.chat/api/v1',
+					bearerToken: 'sk-apivega-test-key',
+					headers: {
+						'HTTP-Referer': 'https://api.vega.chat',
+						'X-OpenRouter-Title': 'VEGA',
+						'X-OpenRouter-Categories': 'general-chat',
+					},
+				}],
+				defaultProvider: 'vega',
 			},
 		});
 	});
