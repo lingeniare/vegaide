@@ -19,6 +19,7 @@ import { isMacintosh, isWeb } from '../../../../base/common/platform.js';
 import { PolicyCategory } from '../../../../base/common/policy.js';
 import { registerEditorFeature } from '../../../../editor/common/editorFeatures.js';
 import * as nls from '../../../../nls.js';
+import { ruLabel } from '../../../../platform/product/common/vegaBranding.js';
 import { AccessibleViewRegistry } from '../../../../platform/accessibility/browser/accessibleViewRegistry.js';
 import { AccessibleViewType } from '../../../../platform/accessibility/browser/accessibleView.js';
 import { ChatPetJumpGameAccessibleView } from './accessibility/chatPetJumpGameAccessibleView.js';
@@ -1952,12 +1953,12 @@ configurationRegistry.registerConfiguration({
 			enumItemLabels: [
 				nls.localize('chat.byokUtilityModelDefault.none.label', "None"),
 				nls.localize('chat.byokUtilityModelDefault.mainAgent.label', "Main Agent Model"),
-				nls.localize('chat.byokUtilityModelDefault.copilot.label', "VEGA IDE"),
+				ruLabel(nls.localize('chat.byokUtilityModelDefault.copilot.label', "VEGA IDE"), "ВЕГА IDE"),
 			],
 			markdownEnumDescriptions: [
 				nls.localize('chat.byokUtilityModelDefault.none.description', "Do not use a default utility model."),
 				nls.localize('chat.byokUtilityModelDefault.mainAgent.description', "Use the selected BYOK main agent model."),
-				nls.localize('chat.byokUtilityModelDefault.copilot.description', "Use the default VEGA IDE utility models."),
+				ruLabel(nls.localize('chat.byokUtilityModelDefault.copilot.description', "Use the default VEGA IDE utility models."), "Использовать модели утилит ВЕГА IDE по умолчанию."),
 			],
 			default: BYOKUtilityModelDefault.Copilot,
 			agentHost: { key: AgentHostByokUtilityModelDefaultConfigKey, scope: AgentHostConfigurationSyncScope.Local },
@@ -2424,7 +2425,7 @@ configurationRegistry.registerConfiguration({
 		},
 		[ChatAIDisabledSettingId]: {
 			type: 'boolean',
-			description: nls.localize('chat.disableAIFeatures', "Disable and hide built-in AI features provided by VEGA IDE, including chat and inline suggestions."),
+			description: ruLabel(nls.localize('chat.disableAIFeatures', "Disable and hide built-in AI features provided by VEGA IDE, including chat and inline suggestions."), "Отключите и скройте встроенные функции ИИ, предоставляемые ВЕГА IDE, включая чат и встроенные предложения."),
 			default: false,
 			scope: ConfigurationScope.WINDOW,
 		},
@@ -2578,7 +2579,7 @@ configurationRegistry.registerConfiguration({
 		},
 		'chat.extensionUnification.enabled': {
 			type: 'boolean',
-			description: nls.localize('chat.extensionUnification.enabled', "Enables the unification of VEGA IDE extensions. When enabled, all VEGA IDE functionality is served from the VEGA IDE Chat extension. When disabled, the VEGA IDE and VEGA IDE Chat extensions operate independently."),
+			description: ruLabel(nls.localize('chat.extensionUnification.enabled', "Enables the unification of VEGA IDE extensions. When enabled, all VEGA IDE functionality is served from the VEGA IDE Chat extension. When disabled, the VEGA IDE and VEGA IDE Chat extensions operate independently."), "Включает объединение расширений ВЕГА IDE. При включении все функции ВЕГА IDE обслуживаются через расширение чата ВЕГА IDE. При отключении расширения ВЕГА IDE и чата ВЕГА IDE работают независимо друг от друга."),
 			default: true,
 			tags: ['experimental'],
 			experiment: {

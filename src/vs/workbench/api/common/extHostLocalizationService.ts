@@ -96,7 +96,11 @@ export class ExtHostLocalizationService implements ExtHostLocalizationShape {
 	private async getBundleLocation(extension: IExtensionDescription): Promise<URI | undefined> {
 		if (extension.isBuiltin) {
 			const uri = await this._proxy.$fetchBuiltInBundleUri(extension.identifier.value, this.currentLanguage);
-			return URI.revive(uri);
+			if (uri) {
+				return URI.revive(uri);
+			}
+			// Built-in extensions the bundled language packs do not cover (e.g. VEGA's
+			// own extensions) can still ship their own l10n bundles.
 		}
 
 		return extension.l10n

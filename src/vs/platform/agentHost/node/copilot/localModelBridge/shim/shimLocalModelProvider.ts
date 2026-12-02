@@ -3107,7 +3107,7 @@ export function createNodeShimLocalModelProviderHost(options: INodeShimLocalMode
 		createCatalog: () => new ModelCatalog({ http, storage, log, telemetry, productVersion: options.productVersion }),
 		store: new LocalModelStore({ copilotHome: options.copilotHome, storage, log }),
 		downloader: new ModelDownloader({ http, log, telemetry }),
-		runtime: new LlamaCppRuntime({ storage, log, runner, platform, env, tempDir: path.join(options.tempDir, 'vscode-local-model-probe') }),
+		runtime: new LlamaCppRuntime({ storage, log, runner, platform, env, tempDir: path.join(options.tempDir, 'vegaide-local-model-probe') }),
 		gpuProbe: new GpuMemoryProbe(storage, runner, undefined, undefined, undefined, log),
 		createSupervisor: supervisorLog => new ServerSupervisor({
 			spawner: new NodeLongLivedProcessSpawner(platform),

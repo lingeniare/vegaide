@@ -10,6 +10,7 @@ import { Range } from '../../../../../../editor/common/core/range.js';
 import { Hover, HoverContext, HoverProvider } from '../../../../../../editor/common/languages.js';
 import { ITextModel } from '../../../../../../editor/common/model.js';
 import { localize } from '../../../../../../nls.js';
+import { ruLabel } from '../../../../../../platform/product/common/vegaBranding.js';
 import { ILanguageModelsService } from '../../languageModels.js';
 import { ILanguageModelToolsService, isToolSet, IToolSet } from '../../tools/languageModelToolsService.js';
 import { IChatModeService, isBuiltinChatMode } from '../../chatModes.js';
@@ -461,7 +462,7 @@ export class PromptHoverProvider implements HoverProvider {
 	private getHandsOffHover(attribute: IHeaderAttribute, position: Position, target: Target): Hover | undefined {
 		const handoffsBaseMessage = getAttributeDefinition(PromptHeaderAttributes.handOffs, PromptsType.agent, target)?.description!;
 		if (!isVSCodeOrDefaultTarget(target)) {
-			return this.createHover(handoffsBaseMessage + '\n\n' + localize('promptHeader.agent.handoffs.githubCopilot', 'Note: This attribute is not used in VEGA IDE or Claude targets.'), attribute.range);
+			return this.createHover(handoffsBaseMessage + '\n\n' + ruLabel(localize('promptHeader.agent.handoffs.githubCopilot', 'Note: This attribute is not used in VEGA IDE or Claude targets.'), 'Примечание. Этот атрибут не используется в целевых объектах ВЕГА IDE или Claude.'), attribute.range);
 		}
 		return this.createHover(handoffsBaseMessage, attribute.range);
 

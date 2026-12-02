@@ -9,6 +9,7 @@ import { IJSONSchemaSnippet } from '../../../../base/common/jsonSchema.js';
 import { isMacintosh, isWindows } from '../../../../base/common/platform.js';
 import { isString } from '../../../../base/common/types.js';
 import { localize } from '../../../../nls.js';
+import { ruLabel } from '../../../../platform/product/common/vegaBranding.js';
 import { ConfigurationScope, Extensions, IConfigurationRegistry, type IConfigurationPropertySchema } from '../../../../platform/configuration/common/configurationRegistry.js';
 import product from '../../../../platform/product/common/product.js';
 import { Registry } from '../../../../platform/registry/common/platform.js';
@@ -137,7 +138,7 @@ export const terminalConfiguration: IStringDictionary<IConfigurationPropertySche
 		description: localize('terminal.integrated.tabs.focusMode', "Controls whether focusing the terminal of a tab happens on double or single click.")
 	},
 	[TerminalSettingId.TabsAllowAgentCliTitle]: {
-		description: localize('terminal.integrated.tabs.allowAgentCliTitle', "Controls whether agentic CLIs (such as Claude Code, Codex, Command Code, Copilot CLI, and Gemini CLI) are allowed to set the terminal tab title via escape sequences. When disabled, the configured tab title template is used instead."),
+		description: ruLabel(localize('terminal.integrated.tabs.allowAgentCliTitle', "Controls whether agentic CLIs (such as Claude Code, Codex, Command Code, Copilot CLI, and Gemini CLI) are allowed to set the terminal tab title via escape sequences. When disabled, the configured tab title template is used instead."), "Определяет, разрешено ли агентным интерфейсам командной строки (таким как Claude Code, Codex, Command Code, Copilot CLI и Gemini CLI) задавать заголовок вкладки терминала с помощью escape-последовательностей. Если эта возможность отключена, вместо нее используется настроенный шаблон заголовка вкладки."),
 		type: 'boolean',
 		default: true,
 	},

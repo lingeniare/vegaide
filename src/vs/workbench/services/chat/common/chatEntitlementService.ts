@@ -27,7 +27,7 @@ import { URI } from '../../../../base/common/uri.js';
 import Severity from '../../../../base/common/severity.js';
 import { IWorkbenchEnvironmentService } from '../../environment/common/environmentService.js';
 import { isWeb } from '../../../../base/common/platform.js';
-import { withRuBrandNames } from '../../../../platform/product/common/vegaBranding.js';
+import { ruLabel, withRuBrandNames } from '../../../../platform/product/common/vegaBranding.js';
 import { ILifecycleService } from '../../lifecycle/common/lifecycle.js';
 import { Mutable } from '../../../../base/common/types.js';
 import { InstantiationType, registerSingleton } from '../../../../platform/instantiation/common/extensions.js';
@@ -1508,7 +1508,7 @@ export class ChatEntitlementRequests extends Disposable {
 		if (!this.lifecycleService.willShutdown) {
 			const { confirmed } = await this.dialogService.confirm({
 				type: Severity.Error,
-				message: localize('unknownSignUpError', "An error occurred while signing up for the Copilot Free plan. Would you like to try again?"),
+				message: ruLabel(localize('unknownSignUpError', "An error occurred while signing up for the Copilot Free plan. Would you like to try again?"), "При регистрации в плане Copilot Free произошла ошибка. Повторить попытку?"),
 				detail,
 				primaryButton: localize('retry', "Retry")
 			});
@@ -1525,7 +1525,7 @@ export class ChatEntitlementRequests extends Disposable {
 		if (!this.lifecycleService.willShutdown) {
 			this.dialogService.prompt({
 				type: Severity.Error,
-				message: localize('unprocessableSignUpError', "An error occurred while signing up for the Copilot Free plan."),
+				message: ruLabel(localize('unprocessableSignUpError', "An error occurred while signing up for the Copilot Free plan."), "При регистрации в плане Copilot Free произошла ошибка."),
 				detail: logDetails,
 				buttons: [
 					{

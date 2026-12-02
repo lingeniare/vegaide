@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { localize } from '../../../../nls.js';
+import { ruLabel } from '../../../../platform/product/common/vegaBranding.js';
 
 export const enum SurveyQuestionType {
 	Segment = 'segment',
@@ -56,7 +57,7 @@ export interface ISurveyDefinition {
  */
 export const CopilotPMFSurvey: ISurveyDefinition = {
 	id: 'copilot-pmf',
-	title: localize('survey.copilotPmf.title', "Help Us Improve VEGA IDE"),
+	title: ruLabel(localize('survey.copilotPmf.title', "Help Us Improve VEGA IDE"), "Помогите нам улучшить ВЕГА IDE"),
 	description: localize('survey.copilotPmf.description', "This short survey helps us understand how well Copilot fits into your workflow."),
 	questions: [
 		{

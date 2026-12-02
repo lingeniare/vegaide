@@ -7,6 +7,7 @@ import { isEmptyPattern, parse, splitGlobAware } from '../../../../../../base/co
 import { Iterable } from '../../../../../../base/common/iterator.js';
 import { Range } from '../../../../../../editor/common/core/range.js';
 import { localize } from '../../../../../../nls.js';
+import { ruLabel } from '../../../../../../platform/product/common/vegaBranding.js';
 import { IMarkerData, MarkerSeverity, MarkerTag } from '../../../../../../platform/markers/common/markers.js';
 import { ChatMode, IChatMode, IChatModeService } from '../../chatModes.js';
 import { ChatModeKind } from '../../constants.js';
@@ -582,7 +583,7 @@ export class PromptValidator {
 						break;
 					case PromptsType.agent:
 						if (target === Target.GitHubCopilot) {
-							report(toMarker(localize('promptValidator.unknownAttribute.github-agent', "Attribute '{0}' is not supported in custom VEGA IDE agent files. Supported: {1}.", attribute.key, supportedNames.value), attribute.range, MarkerSeverity.Hint, [MarkerTag.Unnecessary]));
+							report(toMarker(ruLabel(localize('promptValidator.unknownAttribute.github-agent', "Attribute '{0}' is not supported in custom VEGA IDE agent files. Supported: {1}.", attribute.key, supportedNames.value), `Атрибут '${attribute.key}' не поддерживается в настраиваемых файлах агента ВЕГА IDE. Поддерживается: ${supportedNames.value}.`), attribute.range, MarkerSeverity.Hint, [MarkerTag.Unnecessary]));
 						} else if (target === Target.Claude) {
 							// ignore for now as we don't have a full list of supported attributes for claude target
 						} else {

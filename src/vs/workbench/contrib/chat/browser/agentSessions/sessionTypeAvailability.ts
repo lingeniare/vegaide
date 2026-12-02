@@ -178,7 +178,7 @@ export function getSessionTypeUnavailableHover(availability: SessionTypeAvailabi
 		}
 		case SessionTypeAvailability.UpgradeRequired: {
 			const hover = new MarkdownString('', { isTrusted: { enabledCommands: ['workbench.action.chat.upgradePlan'] }, supportThemeIcons: true });
-			hover.appendMarkdown(localize('chat.sessionType.upgradeHover', "[Upgrade to Copilot Pro](command:workbench.action.chat.upgradePlan) to use this agent."));
+			hover.appendMarkdown(ruLabel(localize('chat.sessionType.upgradeHover', "[Upgrade to Copilot Pro](command:workbench.action.chat.upgradePlan) to use this agent."), "[Перейдите на Copilot Pro](command:workbench.action.chat.upgradePlan), чтобы использовать этого агента."));
 			return hover;
 		}
 		case SessionTypeAvailability.NoModels:

@@ -13,6 +13,7 @@ import { isAgentHostTarget, SessionType } from '../../common/chatSessionsService
 import { IChatRequestVariableEntry } from '../../common/attachments/chatVariableEntries.js';
 import { MenuId } from '../../../../../platform/actions/common/actions.js';
 import { isCopilotAgentHostSessionType } from '../../../../../platform/agentHost/common/agentHostSessionType.js';
+import { ruLabel } from '../../../../../platform/product/common/vegaBranding.js';
 import type { AgentSessionRefreshReason } from './agentSessionsModel.js';
 
 export const AgentSessionChatContextMenu = new MenuId('AgentSessionChatContext');
@@ -184,9 +185,9 @@ export function getAgentSessionProviderDescription(provider: AgentSessionTarget)
 		case AgentSessionProviders.Background:
 			return localize('chat.session.providerDescription.background', "Delegate tasks to a background agent running locally on your machine. The agent iterates via chat and works asynchronously in a Git worktree to implement changes isolated from your main workspace using the Copilot CLI.");
 		case AgentSessionProviders.Cloud:
-			return localize('chat.session.providerDescription.cloud', "Delegate tasks to the VEGA IDE coding agent. The agent iterates via chat and works asynchronously in the cloud to implement changes and pull requests as needed.");
+			return ruLabel(localize('chat.session.providerDescription.cloud', "Delegate tasks to the VEGA IDE coding agent. The agent iterates via chat and works asynchronously in the cloud to implement changes and pull requests as needed."), "Делегируйте задачи агенту написания кода ВЕГА IDE. Агент взаимодействует через чат и асинхронно работает в облаке, внося изменения и создавая запросы на слияние по мере необходимости.");
 		case AgentSessionProviders.AgentHostClaude:
-			return localize('chat.session.providerDescription.claude', "Delegate tasks to the Claude Agent SDK using the Claude models included in your Copilot subscription. The agent iterates via chat and works interactively to implement changes on your main workspace.");
+			return ruLabel(localize('chat.session.providerDescription.claude', "Delegate tasks to the Claude Agent SDK using the Claude models included in your Copilot subscription. The agent iterates via chat and works interactively to implement changes on your main workspace."), "Делегируйте задачи пакету SDK агента Claude, используя модели Claude, включённые в вашу подписку Copilot. Агент взаимодействует через чат и вносит изменения в ваше основное рабочее пространство в интерактивном режиме.");
 		case AgentSessionProviders.Codex:
 			return localize('chat.session.providerDescription.codex', "Open a new Codex session using the Codex extension from OpenAI. Codex sessions can be managed from the chat sessions view.");
 		case AgentSessionProviders.AgentHostCodex:

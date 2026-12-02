@@ -414,7 +414,7 @@ export class LlamaCppRuntime {
 		this._runner = _options.runner ?? new NodeProcessRunner();
 		this._platform = _options.platform ?? process.platform;
 		this._env = _options.env ?? process.env;
-		this._tempDir = _options.tempDir ?? path.join(os.tmpdir(), 'vscode-local-model-probe');
+		this._tempDir = _options.tempDir ?? path.join(os.tmpdir(), 'vegaide-local-model-probe');
 		this._resolveFile = _options.resolveFile ?? resolveLlamaServerFile;
 	}
 

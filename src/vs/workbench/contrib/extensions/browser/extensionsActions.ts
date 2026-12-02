@@ -5,6 +5,7 @@
 
 import './media/extensionActions.css';
 import { localize, localize2 } from '../../../../nls.js';
+import { ruLabel } from '../../../../platform/product/common/vegaBranding.js';
 import { IAction, Action, Separator, SubmenuAction, IActionChangeEvent } from '../../../../base/common/actions.js';
 import { Delayer, Promises, Throttler } from '../../../../base/common/async.js';
 import { Emitter, Event } from '../../../../base/common/event.js';
@@ -3033,7 +3034,7 @@ export class ExtensionStatusAction extends ExtensionAction {
 
 		// Unification
 		if (this.extension.enablementState === EnablementState.DisabledByUnification) {
-			this.updateStatus({ icon: infoIcon, message: new MarkdownString(localize('extension disabled because of unification', "All VEGA IDE functionality is now being served from the VEGA IDE Chat extension. To temporarily opt out of this extension unification, toggle the {0} setting.", '`chat.extensionUnification.enabled`')) }, true);
+			this.updateStatus({ icon: infoIcon, message: new MarkdownString(ruLabel(localize('extension disabled because of unification', "All VEGA IDE functionality is now being served from the VEGA IDE Chat extension. To temporarily opt out of this extension unification, toggle the {0} setting.", '`chat.extensionUnification.enabled`'), "Все функции ВЕГА IDE теперь обслуживаются через расширение чата ВЕГА IDE. Чтобы временно отказаться от этого объединения расширений, переключите параметр `chat.extensionUnification.enabled`.")) }, true);
 			return;
 		}
 

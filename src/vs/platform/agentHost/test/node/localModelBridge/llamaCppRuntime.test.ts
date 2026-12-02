@@ -63,7 +63,7 @@ const HELP_WITHOUT_FIT = N1X_HELP.split('\r\n').filter(line => !line.startsWith(
 const HELP_WITHOUT_DFLASH = N1X_HELP.replace('draft-dflash,', '');
 
 /** The architecture probe's synthetic model, as llama-server prints its path. */
-const PROBE_GGUF = 'C:\\Users\\u\\AppData\\Local\\Temp\\vscode-local-model-probe\\arch-AbCdEf\\architecture-probe.gguf';
+const PROBE_GGUF = 'C:\\Users\\u\\AppData\\Local\\Temp\\vegaide-local-model-probe\\arch-AbCdEf\\architecture-probe.gguf';
 
 /**
  * stderr of the architecture probe (`--model <synthetic> --host 127.0.0.1 --port 0 --fit off --n-gpu-layers 0`, the key in `LLAMA_API_KEY`),

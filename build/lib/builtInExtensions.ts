@@ -197,6 +197,62 @@ function writeControlFile(control: IControlFile): void {
 	fs.writeFileSync(controlFilePath, JSON.stringify(control, null, 2));
 }
 
+/**
+ * VEGA ships Russian as the default locale via the bundled MS-CEINTL language
+ * pack, which only covers upstream VS Code strings. The chat/sessions/agent-host
+ * surface is fork-specific, so its Russian translations live in a curated overlay
+ * (`build/i18n/<lang>.main.i18n.overlay.json`, shaped like the pack's `contents`
+ * map: module -> nls key -> translation) that is merged into the pack's
+ * `main.i18n.json` after download. The merge is idempotent and re-applied on
+ * every sync so it survives `isUpToDate` skips.
+ */
+async function applyLanguagePackOverlays(): Promise<void> {
+	const i18nDir = path.join(root, 'build', 'i18n');
+	if (!fs.existsSync(i18nDir)) {
+		return;
+	}
+
+	for (const overlayFile of fs.readdirSync(i18nDir).filter(f => f.endsWith('.main.i18n.overlay.json'))) {
+		const languageId = overlayFile.slice(0, -'.main.i18n.overlay.json'.length);
+		const overlay = JSON.parse(fs.readFileSync(path.join(i18nDir, overlayFile), 'utf8')) as Record<string, Record<string, string>>;
+
+		for (const extension of [...builtInExtensions, ...webBuiltInExtensions]) {
+			const extensionPath = getExtensionPath(extension);
+			const manifestPath = path.join(extensionPath, 'package.json');
+			if (!fs.existsSync(manifestPath)) {
+				continue;
+			}
+			const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+			const translation = manifest.contributes?.localizations
+				?.find((l: { languageId?: string }) => l.languageId === languageId)
+				?.translations?.find((t: { id?: string }) => t.id === 'vscode');
+			if (!translation?.path) {
+				continue;
+			}
+			const targetPath = path.join(extensionPath, translation.path);
+			if (!fs.existsSync(targetPath)) {
+				continue;
+			}
+			const pack = JSON.parse(fs.readFileSync(targetPath, 'utf8'));
+			pack.contents = pack.contents ?? {};
+			let changed = false;
+			for (const [module, strings] of Object.entries(overlay)) {
+				const target = (pack.contents[module] ??= {});
+				for (const [key, value] of Object.entries(strings)) {
+					if (target[key] !== value) {
+						target[key] = value;
+						changed = true;
+					}
+				}
+			}
+			if (changed) {
+				fs.writeFileSync(targetPath, JSON.stringify(pack));
+				log('[i18n]', `Applied ${overlayFile} overlay to ${extension.name}`);
+			}
+		}
+	}
+}
+
 export function getBuiltInExtensions(): Promise<void> {
 	log('Synchronizing built-in extensions...');
 	log(`You can manage built-in extensions with the ${ansiColors.cyan('--builtin')} flag`);
@@ -216,7 +272,11 @@ export function getBuiltInExtensions(): Promise<void> {
 	return new Promise((resolve, reject) => {
 		merge(streams)
 			.on('error', reject)
-			.on('end', resolve);
+			.on('end', () => {
+				applyLanguagePackOverlays()
+					.then(() => resolve())
+					.catch(reject);
+			});
 	});
 }
 

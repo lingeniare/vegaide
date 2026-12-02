@@ -5,6 +5,7 @@
 
 import { IJSONSchema } from '../../../../../base/common/jsonSchema.js';
 import * as nls from '../../../../../nls.js';
+import { ruLabel } from '../../../../../platform/product/common/vegaBranding.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { joinPath } from '../../../../../base/common/resources.js';
 import { isAbsolute } from '../../../../../base/common/path.js';
@@ -262,7 +263,7 @@ function buildLocalFormatHookProperties(validateLocalCommands: boolean): Record<
 export const hookFileSchema: IJSONSchema = {
 	$schema: 'http://json-schema.org/draft-07/schema#',
 	type: 'object',
-	description: nls.localize('hookFile.description', 'VEGA IDE hook configuration file. Hooks enable executing custom shell commands at strategic points in an agent\'s workflow.'),
+	description: ruLabel(nls.localize('hookFile.description', 'VEGA IDE hook configuration file. Hooks enable executing custom shell commands at strategic points in an agent\'s workflow.'), 'Файл конфигурации обработчиков ВЕГА IDE. Обработчики позволяют выполнять пользовательские команды оболочки в ключевых точках рабочего процесса агента.'),
 	additionalProperties: true,
 	required: ['hooks'],
 	properties: {
