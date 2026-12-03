@@ -233,7 +233,7 @@ const extensionPoint = ExtensionsRegistry.registerExtensionPoint<IChatSessionsEx
 					default: false
 				},
 				requiresCopilotSignIn: {
-					description: ruLabel(localize('chatSessionsExtPoint.requiresCopilotSignIn', 'Whether the chat session relies on a VEGA IDE account and so cannot be used until the user signs in. Defaults to false.'), 'Указывается, зависит ли сеанс чата от учётной записи ВЕГА IDE и, следовательно, не может ли он использоваться до тех пор, пока пользователь не войдет в систему. Значение по умолчанию — false.'),
+					description: ruLabel(localize('chatSessionsExtPoint.requiresCopilotSignIn', 'Whether the chat session relies on a VEGA IDE account and so cannot be used until the user signs in. Defaults to false.'), 'Указывает, зависит ли сеанс чата от учётной записи ВЕГА IDE и поэтому не может использоваться, пока пользователь не выполнит вход. По умолчанию — false.'),
 					type: 'boolean',
 					default: false
 				},

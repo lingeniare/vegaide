@@ -203,21 +203,37 @@ function writeControlFile(control: IControlFile): void {
  * surface is fork-specific, so its Russian translations live in a curated overlay
  * (`build/i18n/<lang>.main.i18n.overlay.json`, shaped like the pack's `contents`
  * map: module -> nls key -> translation) that is merged into the pack's
- * `main.i18n.json` after download. The merge is idempotent and re-applied on
- * every sync so it survives `isUpToDate` skips.
+ * `main.i18n.json` after download. The merge is idempotent.
+ *
+ * `extensionsDir` is scanned for extension folders rather than taken from
+ * product.json so the same pass works on every extensions output: the
+ * `.build/builtInExtensions` staging dir, the packaged `.build/extensions`, and
+ * `.build/web/extensions`. The packaged dirs must be re-overlaid after bundling
+ * because `getExtensionStream` can re-download a built-in extension straight
+ * from its VSIX when the staging copy is missing or stale, bypassing the overlay
+ * applied here.
  */
-async function applyLanguagePackOverlays(): Promise<void> {
+export async function applyLanguagePackOverlays(extensionsDir: string): Promise<void> {
 	const i18nDir = path.join(root, 'build', 'i18n');
-	if (!fs.existsSync(i18nDir)) {
+	if (!fs.existsSync(i18nDir) || !fs.existsSync(extensionsDir)) {
 		return;
 	}
 
-	for (const overlayFile of fs.readdirSync(i18nDir).filter(f => f.endsWith('.main.i18n.overlay.json'))) {
+	const overlayFiles = fs.readdirSync(i18nDir).filter(f => f.endsWith('.main.i18n.overlay.json'));
+	if (overlayFiles.length === 0) {
+		return;
+	}
+
+	const extensionNames = fs.readdirSync(extensionsDir, { withFileTypes: true })
+		.filter(entry => entry.isDirectory() && entry.name !== 'node_modules')
+		.map(entry => entry.name);
+
+	for (const overlayFile of overlayFiles) {
 		const languageId = overlayFile.slice(0, -'.main.i18n.overlay.json'.length);
 		const overlay = JSON.parse(fs.readFileSync(path.join(i18nDir, overlayFile), 'utf8')) as Record<string, Record<string, string>>;
 
-		for (const extension of [...builtInExtensions, ...webBuiltInExtensions]) {
-			const extensionPath = getExtensionPath(extension);
+		for (const extensionName of extensionNames) {
+			const extensionPath = path.join(extensionsDir, extensionName);
 			const manifestPath = path.join(extensionPath, 'package.json');
 			if (!fs.existsSync(manifestPath)) {
 				continue;
@@ -247,7 +263,7 @@ async function applyLanguagePackOverlays(): Promise<void> {
 			}
 			if (changed) {
 				fs.writeFileSync(targetPath, JSON.stringify(pack));
-				log('[i18n]', `Applied ${overlayFile} overlay to ${extension.name}`);
+				log('[i18n]', `Applied ${overlayFile} overlay to ${extensionName}`);
 			}
 		}
 	}
@@ -273,7 +289,7 @@ export function getBuiltInExtensions(): Promise<void> {
 		merge(streams)
 			.on('error', reject)
 			.on('end', () => {
-				applyLanguagePackOverlays()
+				applyLanguagePackOverlays(path.join(root, '.build', 'builtInExtensions'))
 					.then(() => resolve())
 					.catch(reject);
 			});

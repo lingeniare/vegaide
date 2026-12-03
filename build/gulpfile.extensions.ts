@@ -25,6 +25,7 @@ import { getCompilerOptionsFromTsConfig } from './lib/tsconfigUtils.ts';
 import * as util from './lib/util.ts';
 import watcher from './lib/watch/index.ts';
 import { BuildLifecycle } from './lib/buildEvents.ts';
+import { applyLanguagePackOverlays } from './lib/builtInExtensions.ts';
 
 const root = path.dirname(import.meta.dirname);
 const commit = getVersion(root);
@@ -260,12 +261,23 @@ export const cleanExtensionsBuildTask = task.define('clean-extensions-build', ut
 const bundleMarketplaceExtensionsBuildTask = task.define('bundle-marketplace-extensions-build', () => ext.packageMarketplaceExtensionsStream(false).pipe(gulp.dest('.build')));
 
 /**
+ * Merges the curated i18n overlays (`build/i18n/*.main.i18n.overlay.json`) into the language
+ * packs under `.build/extensions`. Runs after bundling because `getExtensionStream` can
+ * re-download a built-in extension straight from its VSIX when the `.build/builtInExtensions`
+ * staging copy is missing or stale, bypassing the overlays `getBuiltInExtensions` applied there.
+ */
+const applyI18nOverlaysBuildTask = task.define('apply-i18n-overlays-build', async () => {
+	await applyLanguagePackOverlays(path.join(root, '.build', 'extensions'));
+});
+
+/**
  * Compiles the non-native extensions for the build
  * @note this does not clean the directory ahead of it. See {@link cleanExtensionsBuildTask} for that.
  */
 export const compileNonNativeExtensionsBuildTask = task.define('compile-non-native-extensions-build', task.series(
 	bundleMarketplaceExtensionsBuildTask,
-	task.define('bundle-non-native-extensions-build', () => ext.packageNonNativeLocalExtensionsStream(false).pipe(gulp.dest('.build')))
+	task.define('bundle-non-native-extensions-build', () => ext.packageNonNativeLocalExtensionsStream(false).pipe(gulp.dest('.build'))),
+	applyI18nOverlaysBuildTask
 ));
 task.task(compileNonNativeExtensionsBuildTask);
 
@@ -296,6 +308,7 @@ export const compileAllExtensionsBuildTask = task.define('compile-extensions-bui
 	cleanExtensionsBuildTask,
 	bundleMarketplaceExtensionsBuildTask,
 	task.define('bundle-extensions-build', () => ext.packageAllLocalExtensionsStream(false).pipe(gulp.dest('.build'))),
+	applyI18nOverlaysBuildTask
 ));
 task.task(compileAllExtensionsBuildTask);
 
