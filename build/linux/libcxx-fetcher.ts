@@ -5,12 +5,29 @@
 
 import fs from 'fs';
 import path from 'path';
+import { createHash } from 'crypto';
 import debug from 'debug';
 import extract from 'extract-zip';
 import { downloadArtifact } from '@electron/get';
 import { getElectronVersion } from '../lib/electronVersion.ts';
 
 const d = debug('libcxx-fetcher');
+
+export async function verifyLibcxxArtifact(filePath: string, artifactName: string, checksums = fs.readFileSync(path.join(import.meta.dirname, '..', 'checksums', 'electron.txt'), 'utf8')): Promise<void> {
+	const expected = checksums.split(/\r?\n/).map(line => line.trim().split(/\s+/)).find(([, name]) => name === `*${artifactName}`)?.[0];
+	if (!expected || !/^[a-f0-9]{64}$/.test(expected)) {
+		throw new Error(`No pinned SHA-256 for ${artifactName}`);
+	}
+
+	const hash = createHash('sha256');
+	for await (const chunk of fs.createReadStream(filePath)) {
+		hash.update(chunk);
+	}
+	const actual = hash.digest('hex');
+	if (actual !== expected) {
+		throw new Error(`Checksum mismatch for ${artifactName} (expected ${expected}, actual ${actual})`);
+	}
+}
 
 export async function downloadLibcxxHeaders(outDir: string, electronVersion: string, lib_name: string): Promise<void> {
 	if (await fs.existsSync(path.resolve(outDir, 'include'))) {
@@ -27,6 +44,7 @@ export async function downloadLibcxxHeaders(outDir: string, electronVersion: str
 		artifactName: `${lib_name}_headers.zip`,
 	});
 
+	await verifyLibcxxArtifact(headers, `${lib_name}_headers.zip`);
 	d(`unpacking ${lib_name}_headers from ${headers}`);
 	await extract(headers, { dir: outDir });
 }
@@ -47,6 +65,7 @@ export async function downloadLibcxxObjects(outDir: string, electronVersion: str
 		arch: targetArch,
 	});
 
+	await verifyLibcxxArtifact(objects, `libcxx-objects-v${electronVersion}-linux-${targetArch}.zip`);
 	d(`unpacking libcxx-objects from ${objects}`);
 	await extract(objects, { dir: outDir });
 }
