@@ -80,6 +80,7 @@ function runPolicyExport(codeScript: string, outputPath: string, userDataPath: s
 	const env = { ...process.env };
 	delete env['VSCODE_PORTABLE'];
 	delete env['VSCODE_APPDATA'];
+	delete env['ELECTRON_RUN_AS_NODE'];
 	return new Promise((resolve, reject) => {
 		const child = spawn(codeScript, args, {
 			cwd: rootPath,
@@ -135,6 +136,16 @@ async function main(): Promise<void> {
 			console.log('GitHub authorization successful.');
 		}
 		process.env['GITHUB_TOKEN'] = token;
+	}
+
+	// VEGA IDE: the fork cannot fetch microsoft/vscode-distro (private repo, 404),
+	// so default to the repo-local reconstruction of the distro's
+	// extensionConfigurationPolicy entries. Update it when upstream distro adds
+	// extension policies (visible as missing github.copilot.* entries in the export).
+	if (!process.env['DISTRO_PRODUCT_JSON']) {
+		const localMixin = resolve(rootPath, 'build', 'lib', 'policies', 'distroExtensionConfigurationPolicy.json');
+		process.env['DISTRO_PRODUCT_JSON'] = localMixin;
+		console.log(`Using repo-local distro mixin at ${localMixin}`);
 	}
 
 	const codeScript = process.platform === 'win32'

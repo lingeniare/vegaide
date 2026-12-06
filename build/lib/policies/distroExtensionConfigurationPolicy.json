@@ -1,0 +1,27 @@
+{
+  "extensionConfigurationPolicy": {
+    "github.copilot.chat.reviewAgent.enabled": {
+      "name": "CopilotReviewAgent",
+      "category": "InteractiveSession",
+      "description": "Enables the code review agent.",
+      "minimumVersion": "1.104"
+    },
+    "github.copilot.chat.reviewSelection.enabled": {
+      "name": "CopilotReviewSelection",
+      "category": "InteractiveSession",
+      "description": "Enables code review on current selection.",
+      "minimumVersion": "1.104"
+    },
+    "github.copilot.nextEditSuggestions.enabled": {
+      "name": "CopilotNextEditSuggestions",
+      "category": "InteractiveSession",
+      "description": "Whether to enable next edit suggestions (NES). NES can propose a next edit based on your recent changes.",
+      "minimumVersion": "1.99"
+    },
+    "github.copilot.chat.claudeAgent.enabled": {
+      "policyReference": {
+        "name": "Claude3PIntegration"
+      }
+    }
+  }
+}
