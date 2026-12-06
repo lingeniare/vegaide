@@ -92,6 +92,7 @@ suite('Sessions - Account Menu', () => {
 			instantiationService.stub(IHoverService, hoverService);
 			instantiationService.stub(IDefaultAccountService, new class extends mock<IDefaultAccountService>() {
 				override readonly onDidChangeDefaultAccount = Event.None;
+				override readonly currentDefaultAccount = null;
 				override async getDefaultAccount() { return null; }
 			}());
 			instantiationService.stub(IAuthenticationService, new class extends mock<IAuthenticationService>() {
