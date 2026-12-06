@@ -68,25 +68,25 @@ export class WelcomeSignInCard extends Disposable {
 
 /** Renders the GitHub mark, and the title and benefits of a card style, or for the compact card, its one sentence. */
 export function renderWelcomeSignInCardContent(style: WelcomeSignInCardStyle): HTMLElement[] {
-	const mark = $('.welcome-sign-in-card-mark', { 'aria-hidden': 'true' }, $(ThemeIcon.asCSSSelector(Codicon.githubInverted)));
+	const mark = $('.welcome-sign-in-card-mark', { 'aria-hidden': 'true' }, $(ThemeIcon.asCSSSelector(Codicon.copilotCompact)));
 	if (style === WelcomeSignInStyle.CompactCard) {
-		return [mark, $('.welcome-sign-in-card-summary', {}, localize('welcomeSignIn.compact', "Sign in with GitHub to use GitHub Copilot and work with your pull requests, issues and repositories."))];
+		return [mark, $('.welcome-sign-in-card-summary', {}, localize('welcomeSignIn.compact', "Sign in to VEGA IDE to use Copilot chat, edits and agents."))];
 	}
 	const { title, benefits } = style === WelcomeSignInStyle.CopilotCard
 		? {
-			title: localize('welcomeSignIn.copilot.buildTitle', "Build software with GitHub Copilot agents"),
+			title: localize('welcomeSignIn.copilot.buildTitle', "Build software with Copilot agents"),
 			benefits: [
-				[Codicon.copilotCompact, localize('welcomeSignIn.copilot.free', "Try the free GitHub Copilot features")],
+				[Codicon.copilotCompact, localize('welcomeSignIn.copilot.free', "Try the free Copilot features")],
 				[Codicon.agentCompact, localize('welcomeSignIn.copilot.handOffTasks', "Hand off tasks to powerful agents that plan, code and test")],
 				[Codicon.windowCompact, localize('welcomeSignIn.copilot.agentsWindow', "Run several agents at once in the new Agents window")],
 			] as const,
 		}
 		: {
-			title: localize('welcomeSignIn.github.title', "Connect VS Code to GitHub"),
+			title: localize('welcomeSignIn.github.title', "Sign in to VEGA IDE"),
 			benefits: [
-				[Codicon.gitPullRequest, localize('welcomeSignIn.github.pullRequests', "Work with your pull requests and issues")],
-				[Codicon.repoCompact, localize('welcomeSignIn.github.repositories', "Clone and publish your repositories")],
-				[Codicon.copilotCompact, localize('welcomeSignIn.github.copilot', "Use GitHub Copilot to chat, edit and run agents")],
+				[Codicon.copilotCompact, localize('welcomeSignIn.github.copilot', "Use Copilot to chat, edit and run agents")],
+				[Codicon.agentCompact, localize('welcomeSignIn.copilot.handOffTasks', "Hand off tasks to powerful agents that plan, code and test")],
+				[Codicon.windowCompact, localize('welcomeSignIn.copilot.agentsWindow', "Run several agents at once in the new Agents window")],
 			] as const,
 		};
 	return [

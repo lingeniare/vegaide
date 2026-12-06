@@ -224,12 +224,12 @@ export function createAgentsBanner(
 		const isBanner = options.graphic?.shownDesign.read(reader) === AgentsWindowGraphicVariant.Banner;
 		// The banner's or card's text already explains the button, so it is their plain primary action.
 		const isPrimary = isBanner || shownSignInCard.read(reader) !== undefined;
-		const buttonText = signIn ? localize('agentsBanner.signIn', "Sign in to GitHub") : isBanner ? localize('agentsBanner.openAgentsWindow', "Open Agents Window") : label;
+		const buttonText = signIn ? localize('agentsBanner.signIn', "Sign in to VEGA IDE") : isBanner ? localize('agentsBanner.openAgentsWindow', "Open Agents Window") : label;
 		button.title = buttonText;
 		buttonLabel.textContent = buttonText;
 		button.classList.toggle('emphasis', isPrimary);
 		icon.style.display = isPrimary ? 'none' : '';
-		icon.classList.toggle('codicon-github', signIn);
+		icon.classList.toggle('codicon-copilot', signIn);
 		icon.classList.toggle('codicon-agent', !signIn);
 	}));
 
