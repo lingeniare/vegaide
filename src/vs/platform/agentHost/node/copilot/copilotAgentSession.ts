@@ -9912,7 +9912,7 @@ export class CopilotAgentSession extends Disposable {
 				managedApprovalRequired,
 				sandboxPathGrant,
 				...(acceptsFeedback ? { acceptsFeedback } : {}),
-				...(isPlaywrightClientTool ? { isPlaywrightClientTool: true } : {}),
+				...(isPlaywrightClientTool ? { isPlaywrightClientTool } : {}),
 			};
 			const pendingPermission = this._pendingPermissions.register(toolCallId, permissionMetadata);
 
