@@ -106,6 +106,8 @@ export interface ITabDescriptor {
 	 * light and dark themes, e.g. one an extension contributed.
 	 */
 	readonly icon?: ThemeIcon | { readonly light: URI; readonly dark: URI };
+	/** Optional class name added to the tab's rendered element. Must be a single class. */
+	readonly className?: string;
 }
 
 /**
@@ -405,6 +407,9 @@ export class TabbedActionListWidget extends Disposable {
 				tabStrip.appendChild(radio.domNode);
 				options.tabs.forEach((tab, index) => {
 					const element = radio.optionElements[index];
+					if (element && tab.className) {
+						element.classList.add(tab.className);
+					}
 					if (element && tab.icon && !ThemeIcon.isThemeIcon(tab.icon)) {
 						// A button only styles itself as a text button once it has text, which a tab
 						// showing just its image never gets, so it would lose the other tabs' styling.

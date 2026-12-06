@@ -8,7 +8,7 @@ import { MarkdownString } from '../../../../../base/common/htmlContent.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { TestConfigurationService } from '../../../../../platform/configuration/test/common/testConfigurationService.js';
 import { DEFAULT_LOCAL_TRANSCRIPTION_MODEL } from '../../../../../platform/localTranscription/common/localTranscription.js';
-import { DICTATION_MAI_MODEL_ID, DICTATION_MODEL_SETTING } from '../../browser/speechToText/chatSpeechToTextService.js';
+import { DICTATION_MAI_MODEL_ID, DICTATION_MODEL_SETTING, DICTATION_VEGA_MODEL_ID } from '../../browser/speechToText/chatSpeechToTextService.js';
 import { getDictationDownloadHoverMarkdown } from '../../browser/speechToText/dictationDownloadRing.js';
 import { getDictationHoverMarkdown, getVoiceModeHoverContent } from '../../browser/speechToText/micButtonHovers.js';
 
@@ -20,15 +20,18 @@ suite('MicButtonHovers', () => {
 		const onDevice = new TestConfigurationService({ [DICTATION_MODEL_SETTING]: DEFAULT_LOCAL_TRANSCRIPTION_MODEL });
 		const cloud = new TestConfigurationService({ [DICTATION_MODEL_SETTING]: DICTATION_MAI_MODEL_ID });
 		const webFallback = new TestConfigurationService({ [DICTATION_MODEL_SETTING]: DEFAULT_LOCAL_TRANSCRIPTION_MODEL });
+		const vega = new TestConfigurationService({ [DICTATION_MODEL_SETTING]: DICTATION_VEGA_MODEL_ID });
 
 		assert.deepStrictEqual({
 			onDevice: getDictationHoverMarkdown('Dictate', onDevice, false).value,
 			cloud: getDictationHoverMarkdown('Dictate', cloud, false).value,
 			webFallback: getDictationHoverMarkdown('Dictate', webFallback, true).value,
+			vega: getDictationHoverMarkdown('Dictate', vega, false).value,
 		}, {
 			onDevice: '**Dictate**\n\nTypes what you say into the input. Transcribes on-device with the Nemotron 3.5 ASR multilingual model.',
 			cloud: '**Dictate**\n\nTypes what you say into the input. Transcribes in the cloud with the MAI speech model.',
 			webFallback: '**Dictate**\n\nTypes what you say into the input. Transcribes in the cloud with the MAI speech model.',
+			vega: '**Dictate**\n\nTypes what you say into the input. Sends audio to VEGA IDE for transcription with MAI Transcribe 2.5.',
 		});
 	});
 

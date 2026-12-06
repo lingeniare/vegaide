@@ -15,7 +15,7 @@ import { createMarkdownCommandLink } from '../../../../base/common/htmlContent.j
 import { Disposable, DisposableMap, DisposableStore } from '../../../../base/common/lifecycle.js';
 import { Schemas } from '../../../../base/common/network.js';
 import { autorun, observableFromEvent } from '../../../../base/common/observable.js';
-import { isMacintosh, isWeb } from '../../../../base/common/platform.js';
+import { isMacintosh } from '../../../../base/common/platform.js';
 import { PolicyCategory } from '../../../../base/common/policy.js';
 import { registerEditorFeature } from '../../../../editor/common/editorFeatures.js';
 import * as nls from '../../../../nls.js';
@@ -160,7 +160,7 @@ import { CustomizationsTelemetryContribution, CustomizationsTelemetryService, IC
 import { ChatSubmitRequestHandlerService, IChatSubmitRequestHandlerService } from './chatSubmitRequestHandlerService.js';
 import { PromptsDebugContribution } from './promptsDebugContribution.js';
 import { PromptLanguageFeaturesProvider } from './promptSyntax/promptFileContributions.js';
-import { ChatSpeechToTextService, DICTATION_MAI_MODEL_ID, DictationSettingId, IChatSpeechToTextService } from './speechToText/chatSpeechToTextService.js';
+import { ChatSpeechToTextService, DICTATION_MAI_MODEL_ID, DICTATION_VEGA_MAI_MODEL_ID, DICTATION_VEGA_MODEL_ID, DictationSettingId, IChatSpeechToTextService } from './speechToText/chatSpeechToTextService.js';
 import { IVoiceCodeTranscriptionClient, VoiceCodeTranscriptionClient } from './speechToText/voiceCodeTranscriptionClient.js';
 import './telemetry/chatEditorTopologyTelemetry.js';
 import './telemetry/chatModelCountTelemetry.js';
@@ -389,17 +389,20 @@ configurationRegistry.registerConfiguration({
 			enum: [
 				DEFAULT_LOCAL_TRANSCRIPTION_MODEL,
 				DICTATION_MAI_MODEL_ID,
+				DICTATION_VEGA_MODEL_ID,
 			],
 			enumItemLabels: [
 				nls.localize('dictation.model.nemotronMultilingual.label', "Nemotron 3.5 ASR (Multilingual) — On-Device"),
 				nls.localize('dictation.model.mai.label', "MAI — Cloud"),
+				ruLabel(nls.localize('dictation.model.vega.label', "VEGA IDE — Cloud"), 'ВЕГА IDE — облако'),
 			],
 			markdownEnumDescriptions: [
 				nls.localize('dictation.model.nemotronMultilingual', "NVIDIA Nemotron 3.5 multilingual streaming RNN-T, run on-device through Microsoft Foundry Local. Works offline; no audio leaves the device. Automatic language selection follows the Voice Mode language setting; when that setting is Automatic, dictation uses the configured display language when supported, then the system or browser locale, with model detection as a fallback. Downloaded on first use and cached on disk."),
 				nls.localize('dictation.model.mai', "Cloud transcription through the same Microsoft AI voice service used by Voice Mode. Requires a network connection and GitHub sign-in; audio is streamed to the service."),
+				ruLabel(nls.localize('dictation.model.vega', "Transcribes audio with MAI Transcribe 2.5 through the signed-in VEGA IDE account. Audio is sent to the service and usage is billed to the account."), 'Распознаёт речь с помощью MAI Transcribe 2.5 через учётную запись ВЕГА IDE. Аудио отправляется сервису, а использование оплачивается с этой учётной записи.'),
 			],
-			markdownDescription: nls.localize('dictation.model', "The model used for dictation. On-device models download on first use and run locally through Microsoft Foundry Local; the cloud option streams audio to the Microsoft AI voice service. On the web, user and default on-device selections use cloud transcription because local transcription is unsupported. If policy requires on-device transcription, dictation is unavailable on the web."),
-			default: isWeb ? DICTATION_MAI_MODEL_ID : DEFAULT_LOCAL_TRANSCRIPTION_MODEL,
+			markdownDescription: ruLabel(nls.localize('dictation.model.vegaDescription', "The model used for dictation. On-device transcription works offline; cloud models send audio to their respective services. On the web, an on-device selection uses MAI unless a policy requires local transcription."), 'Модель для диктовки. Локальное распознавание работает без интернета; облачные модели отправляют аудио соответствующим сервисам. В веб-версии вместо локальной модели используется MAI, если политика не требует локального распознавания.'),
+			default: DICTATION_VEGA_MODEL_ID,
 			tags: ['experimental'],
 			experiment: { mode: 'auto' },
 			policy: {
@@ -419,6 +422,10 @@ configurationRegistry.registerConfiguration({
 						{
 							key: 'dictation.model.mai.policy',
 							value: nls.localize('dictation.model.mai.policy', "Use the cloud transcription service. Audio is streamed to the service.")
+						},
+						{
+							key: 'dictation.model.vega.policy',
+							value: nls.localize('dictation.model.vega.policy', "Use VEGA IDE cloud transcription. Audio is sent to the service.")
 						},
 					]
 				},
@@ -2903,14 +2910,18 @@ Registry.as<IConfigurationMigrationRegistry>(Extensions.ConfigurationMigration).
 		}
 	},
 	{
-		// Existing users may have the former English-only default stored
-		// explicitly. Move them to the multilingual replacement as well.
+		// Existing users may have legacy model ids stored explicitly: the former
+		// English-only default moves to the multilingual replacement, and the raw
+		// transcription model id the VEGA backend once exposed moves to its sentinel.
 		key: 'dictation.model',
-		migrateFn: value => ({
-			value: value === 'nemotron-speech-streaming-en-0.6b'
-				? DEFAULT_LOCAL_TRANSCRIPTION_MODEL
-				: value
-		})
+		migrateFn: value => {
+			if (value === 'nemotron-speech-streaming-en-0.6b') {
+				value = DEFAULT_LOCAL_TRANSCRIPTION_MODEL;
+			} else if (value === DICTATION_VEGA_MAI_MODEL_ID) {
+				value = DICTATION_VEGA_MODEL_ID;
+			}
+			return { value };
+		}
 	},
 	{
 		// Dictation settings were regrouped under the top-level `dictation.*`

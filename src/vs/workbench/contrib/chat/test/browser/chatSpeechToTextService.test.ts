@@ -21,6 +21,7 @@ import { NullLogService } from '../../../../../platform/log/common/log.js';
 import { AccessibilitySignal } from '../../../../../platform/accessibilitySignal/browser/accessibilitySignalService.js';
 import { IVoiceCodeTranscriptionClient, IVoiceCodeTranscriptionError } from '../../browser/speechToText/voiceCodeTranscriptionClient.js';
 import { ILocalTranscriptionModelStatus, LocalTranscriptionModelState } from '../../../../../platform/localTranscription/common/localTranscription.js';
+import { VegaDictationSession } from '../../browser/speechToText/vegaDictationSession.js';
 
 type CleanupTestService = {
 	_configurationService: {
@@ -42,10 +43,11 @@ type CleanupTestService = {
 
 type ConfiguredTestService = {
 	_configurationService: { getValue: () => boolean };
-	_getBackend: () => 'mai';
+	_getBackend: () => 'mai' | 'vega';
 	_isEntitledForBackend: () => boolean;
 	_transcriptionWsUrl: () => string;
 	_hasGitHubSession: boolean;
+	_hasVegaSession: boolean;
 	_localTranscription: { isSupported: boolean };
 	readonly isConfigured: boolean;
 };
@@ -94,7 +96,7 @@ type MaiTeardownTestService = FinalizationTestService & {
 
 type StopTestService = {
 	_sessionGeneration: number;
-	_activeBackend: 'nemo' | 'mai';
+	_activeBackend: 'nemo' | 'mai' | 'vega';
 	_maiReceivedFinal: boolean;
 	_finalizedText: string;
 	_deltaText: string;
@@ -233,6 +235,46 @@ suite('ChatSpeechToTextService', () => {
 		const signedIn = service.isConfigured;
 
 		assert.deepStrictEqual({ signedOut, signedIn }, { signedOut: false, signedIn: true });
+	});
+
+	test('requires a VEGA IDE session for VEGA IDE dictation', () => {
+		const service = Object.create(ChatSpeechToTextService.prototype) as ConfiguredTestService;
+		service._configurationService = { getValue: () => true };
+		service._getBackend = () => 'vega';
+		service._isEntitledForBackend = () => true;
+		service._hasVegaSession = false;
+		assert.strictEqual(service.isConfigured, false);
+		service._hasVegaSession = true;
+		assert.strictEqual(service.isConfigured, true);
+	});
+
+	test('starts VEGA IDE dictation with the fixed model and account session', async () => {
+		const fetchStub = sinon.stub(globalThis, 'fetch').resolves(new Response(JSON.stringify({ text: 'transcript' })));
+		try {
+			const calls: unknown[][] = [];
+			const service = Object.create(ChatSpeechToTextService.prototype) as {
+				_activeBackend: string;
+				_sessionGeneration: number;
+				_authenticationService: { getSessions: (...args: unknown[]) => Promise<{ accessToken: string }[]> };
+				_vegaSession: VegaDictationSession;
+				_emitTranscript: () => void;
+				_startBackendSession: (window: Window & typeof globalThis, generation: number) => Promise<void>;
+			};
+			service._activeBackend = 'vega';
+			service._sessionGeneration = 1;
+			service._authenticationService = { getSessions: async (...args) => { calls.push(args); return [{ accessToken: 'account-key' }]; } };
+			service._emitTranscript = () => { };
+			await service._startBackendSession(mainWindow, 1);
+			service._vegaSession.push(new Float32Array(16_000).fill(0.1), new Uint8Array(32_000));
+			assert.strictEqual(await service._vegaSession.finish(), 'transcript');
+			assert.deepStrictEqual(calls, [['vega', undefined, { silent: true }]]);
+			const request = fetchStub.firstCall.args[1]!;
+			assert.strictEqual(JSON.parse(request.body as string).model, 'microsoft/mai-transcribe-2.5');
+			assert.strictEqual((request.headers as Record<string, string>).Authorization, 'Bearer account-key');
+			service._vegaSession.cancel();
+		} finally {
+			fetchStub.restore();
+		}
 	});
 
 	test('returns the streamed transcript when on-device finalization times out', async () => {
@@ -574,6 +616,32 @@ suite('ChatSpeechToTextService', () => {
 		});
 	}
 
+	test('preserves segments completed during VEGA IDE finalization when a later segment fails', async () => {
+		const notifications: string[] = [];
+		const service = Object.create(ChatSpeechToTextService.prototype) as StopTestService;
+		service._sessionGeneration = 0;
+		service._activeBackend = 'vega';
+		service._maiReceivedFinal = false;
+		service._finalizedText = 'first';
+		service._deltaText = '';
+		service._sessionErrorCode = '';
+		service._flushCapture = undefined;
+		service._finishBackend = async () => {
+			service._finalizedText = 'first second';
+			throw new Error('HTTP 402');
+		};
+		service._stopCapture = () => { };
+		service._setState = () => { };
+		service._accessibilitySignalService = { playSignal: () => { } };
+		service._configurationService = { getValue: () => false };
+		service._logService = { trace: () => { }, error: () => { } };
+		service._notificationService = { error: message => notifications.push(message) };
+		service._logSessionTelemetry = () => { };
+		service._teardown = () => { };
+		assert.strictEqual(await service._stopAndTranscribe(0), 'first second');
+		assert.deepStrictEqual(notifications, ['Could not finish cloud dictation: HTTP 402']);
+	});
+
 	test('fails a session while on-device startup is in progress', () => {
 		const calls: string[] = [];
 		const service = Object.create(ChatSpeechToTextService.prototype) as StartupFailureTestService;
@@ -718,6 +786,13 @@ suite('ChatSpeechToTextService', () => {
 			webWithMaiPolicy: resolveDictationBackend('nemotron-3.5-asr-streaming-0.6b', 'mai', true),
 			desktopWithLocalModel: resolveDictationBackend('nemotron-3.5-asr-streaming-0.6b', undefined, false),
 			desktopWithMai: resolveDictationBackend('mai', undefined, false),
+			desktopWithVega: resolveDictationBackend('vega', undefined, false),
+			webWithVega: resolveDictationBackend('vega', undefined, true),
+			desktopWithVegaMai: resolveDictationBackend('microsoft/mai-transcribe-2.5', undefined, false),
+			webWithVegaMai: resolveDictationBackend('microsoft/mai-transcribe-2.5', undefined, true),
+			policyWithVegaMai: resolveDictationBackend('vega', 'microsoft/mai-transcribe-2.5', false),
+			localPolicyWithVegaMai: resolveDictationBackend('microsoft/mai-transcribe-2.5', 'nemotron-3.5-asr-streaming-0.6b', false),
+			policyLocalWithVega: resolveDictationBackend('vega', 'nemotron-3.5-asr-streaming-0.6b', false),
 		}, {
 			webWithLocalModel: 'mai',
 			webWithMai: 'mai',
@@ -725,6 +800,13 @@ suite('ChatSpeechToTextService', () => {
 			webWithMaiPolicy: 'mai',
 			desktopWithLocalModel: 'nemo',
 			desktopWithMai: 'mai',
+			desktopWithVega: 'vega',
+			webWithVega: 'vega',
+			desktopWithVegaMai: 'vega',
+			webWithVegaMai: 'vega',
+			policyWithVegaMai: 'vega',
+			localPolicyWithVegaMai: 'nemo',
+			policyLocalWithVega: 'nemo',
 		});
 	});
 

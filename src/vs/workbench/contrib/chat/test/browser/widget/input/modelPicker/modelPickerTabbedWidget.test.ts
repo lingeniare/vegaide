@@ -3461,7 +3461,7 @@ suite('TabbedModelPicker', () => {
 			vegaPricingResponse: { data: [{ id: 'priced', prompt_usd_per_1m: 12.34, completion_usd_per_1m: 56.78, request_usd: 0.05, currency: 'RUB' }] },
 		});
 		await timeout(0);
-		const tabs = Array.from(result.popup.querySelectorAll('.chat-model-picker-tabbar [role="radio"]'), tab => tab.getAttribute('aria-label'));
+		const tab = element(result.popup, '.chat-model-picker-tabbar [role="radio"]');
 		const rows = listRows(result.popup);
 		const pricedRow = Array.from(result.popup.querySelectorAll<HTMLElement>('.chat-model-picker-model'))
 			.find(row => row.querySelector('.title')?.textContent === 'Priced');
@@ -3469,7 +3469,13 @@ suite('TabbedModelPicker', () => {
 		const card = element(result.popup, '.chat-model-card');
 		const pricingBody = card.querySelector<HTMLElement>('.chat-model-card-pricing-body');
 		assert.deepStrictEqual({
-			tabs, rows,
+			tab: {
+				ariaLabel: tab.getAttribute('aria-label'),
+				label: tab.textContent,
+				hasIcon: !!tab.querySelector('.codicon'),
+				hasVegaClass: tab.classList.contains('chat-model-picker-vega-tab'),
+			},
+			rows,
 			multiplierInRow: pricedRow?.textContent?.includes('1x'),
 			detailsLabel: pricedRow?.querySelector('.action-list-item-toolbar .action-label')?.textContent,
 			pricingCaption: card.querySelector('.chat-model-card-pricing-caption')?.textContent,
@@ -3482,7 +3488,7 @@ suite('TabbedModelPicker', () => {
 			maxContextInCard: card.textContent?.includes('Max context'),
 			selections: result.selections,
 		}, {
-			tabs: ['VEGA IDE'],
+			tab: { ariaLabel: 'VEGA IDE', label: 'VEGA IDE', hasIcon: false, hasVegaClass: true },
 			rows: ['First', 'Fixed', 'Priced', 'Second'],
 			multiplierInRow: false,
 			detailsLabel: '',

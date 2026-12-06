@@ -41,6 +41,8 @@ import { resolveDictationLanguage } from './dictationLanguage.js';
 import { ChatEntitlement, IChatEntitlementService } from '../../../../services/chat/common/chatEntitlementService.js';
 import { IVoiceCodeTranscription, IVoiceCodeTranscriptionClient } from './voiceCodeTranscriptionClient.js';
 import { getTranscriptionWebSocketUrl } from '../voiceClient/voiceEndpoint.js';
+import { VegaDictationSession } from './vegaDictationSession.js';
+import { ruLabel } from '../../../../../platform/product/common/vegaBranding.js';
 
 export const IChatSpeechToTextService = createDecorator<IChatSpeechToTextService>('chatSpeechToTextService');
 
@@ -124,6 +126,9 @@ export const enum DictationSettingId {
 
 /** `dictation.model` sentinel selecting the cloud transcription backend. */
 export const DICTATION_MAI_MODEL_ID = 'mai';
+export const DICTATION_VEGA_MODEL_ID = 'vega';
+// Accept the previously exposed model ID as an alias for existing settings.
+export const DICTATION_VEGA_MAI_MODEL_ID = 'microsoft/mai-transcribe-2.5';
 
 /**
  * Experimental: when enabled, the final dictation transcript is passed through a
@@ -154,7 +159,7 @@ type DictationCleanupModel = 'none' | 'copilot-utility-small' | 'gpt-5.6-luna';
  * - `nemo`: an on-device model via {@link ILocalTranscriptionService} (Foundry Local).
  * - `mai`: the cloud transcription service.
  */
-type DictationBackend = 'nemo' | 'mai';
+type DictationBackend = 'nemo' | 'mai' | 'vega';
 
 type BackendFinalizationResult = {
 	readonly text: string | undefined;
@@ -167,6 +172,9 @@ export function isDictationEntitled(entitlement: ChatEntitlement, isInternal: bo
 
 export function resolveDictationBackend(configuredModel: string | undefined, policyModel: string | undefined, web: boolean): DictationBackend {
 	const model = policyModel ?? configuredModel;
+	if (model === DICTATION_VEGA_MODEL_ID || model === DICTATION_VEGA_MAI_MODEL_ID) {
+		return 'vega';
+	}
 	return (web && policyModel === undefined) || model === DICTATION_MAI_MODEL_ID ? 'mai' : 'nemo';
 }
 
@@ -448,6 +456,9 @@ export class ChatSpeechToTextService extends Disposable implements IChatSpeechTo
 	private _startInProgress: number | undefined;
 	private _hasGitHubSession = false;
 	private _githubSessionGeneration = 0;
+	private _hasVegaSession = false;
+	private _vegaSessionGeneration = 0;
+	private _vegaSession: VegaDictationSession | undefined;
 
 	get isBusy(): boolean {
 		return this._state !== ChatSpeechToTextState.Idle || this._pendingStart !== undefined || this._pendingStop !== undefined || this._startInProgress !== undefined;
@@ -499,6 +510,9 @@ export class ChatSpeechToTextService extends Disposable implements IChatSpeechTo
 		}
 		if (backend === 'mai') {
 			return !!this._transcriptionWsUrl() && this._hasGitHubSession;
+		}
+		if (backend === 'vega') {
+			return this._hasVegaSession;
 		}
 		// On-device transcription needs no configuration — the model downloads
 		// on first use. It is only unavailable where the platform lacks native
@@ -573,20 +587,32 @@ export class ChatSpeechToTextService extends Disposable implements IChatSpeechTo
 		this._usesMaiContextKey = ChatContextKeys.speechToTextUsesMai.bindTo(contextKeyService);
 		this._updateConfiguredContextKey();
 		void this._refreshGitHubSession();
+		void this._refreshVegaSession();
 		this._register(this._authenticationService.onDidChangeSessions(e => {
 			if (e.providerId === 'github') {
 				void this._refreshGitHubSession();
+			}
+			if (e.providerId === 'vega') {
+				void this._refreshVegaSession();
 			}
 		}));
 		this._register(this._authenticationService.onDidRegisterAuthenticationProvider(e => {
 			if (e.id === 'github') {
 				void this._refreshGitHubSession();
 			}
+			if (e.id === 'vega') {
+				void this._refreshVegaSession();
+			}
 		}));
 		this._register(this._authenticationService.onDidUnregisterAuthenticationProvider(e => {
 			if (e.id === 'github') {
 				this._githubSessionGeneration++;
 				this._hasGitHubSession = false;
+				this._updateConfiguredContextKey();
+			}
+			if (e.id === 'vega') {
+				this._vegaSessionGeneration++;
+				this._hasVegaSession = false;
 				this._updateConfiguredContextKey();
 			}
 		}));
@@ -688,6 +714,20 @@ export class ChatSpeechToTextService extends Disposable implements IChatSpeechTo
 			}
 		} catch (err) {
 			this._logService.warn('[chat-stt] could not refresh GitHub session state for cloud dictation', err);
+		}
+	}
+
+	private async _refreshVegaSession(): Promise<void> {
+		const generation = ++this._vegaSessionGeneration;
+		try {
+			const sessions = await this._authenticationService.getSessions('vega', undefined, { silent: true });
+			if (generation !== this._vegaSessionGeneration || this._store.isDisposed) {
+				return;
+			}
+			this._hasVegaSession = sessions.length > 0;
+			this._updateConfiguredContextKey();
+		} catch (err) {
+			this._logService.warn('[chat-stt] could not refresh VEGA IDE session state for cloud dictation', err);
 		}
 	}
 
@@ -944,6 +984,26 @@ export class ChatSpeechToTextService extends Disposable implements IChatSpeechTo
 	private async _startBackendSession(window: Window & typeof globalThis, generation: number): Promise<void> {
 		if (this._activeBackend === 'mai') {
 			return this._startMaiSession(window, generation);
+		}
+		if (this._activeBackend === 'vega') {
+			const sessions = await this._authenticationService.getSessions('vega', undefined, { silent: true });
+			if (generation !== this._sessionGeneration) {
+				return;
+			}
+			if (!sessions[0]) {
+				throw new Error(ruLabel(localize('chatStt.vegaSignIn', "Sign in to VEGA IDE to use cloud dictation."), 'Войдите в ВЕГА IDE, чтобы использовать облачную диктовку.'));
+			}
+			this._vegaSession = new VegaDictationSession(sessions[0].accessToken, text => {
+				if (generation === this._sessionGeneration) {
+					this._emitTranscript(text, text, false);
+				}
+			}, error => {
+				if (generation === this._sessionGeneration && this._state === ChatSpeechToTextState.Recording) {
+					this._logService.error('[chat-stt] VEGA IDE transcription failed', error);
+					this._failSession('transcribe', ruLabel(localize('chatStt.vegaError', "Cloud dictation failed: {0}", toErrorMessage(error)), `Ошибка облачной диктовки: ${toErrorMessage(error)}`));
+				}
+			});
+			return;
 		}
 		return this._startLocalSession(window, generation);
 	}
@@ -1352,6 +1412,9 @@ export class ChatSpeechToTextService extends Disposable implements IChatSpeechTo
 			this._logService.error('[chat-stt] final transcription failed', err);
 			if (this._activeBackend === 'nemo') {
 				this._notificationService.error(localize('chatStt.localTranscribeError', "Could not finish on-device speech-to-text: {0}", toErrorMessage(err)));
+			} else if (this._activeBackend === 'vega') {
+				text = this._transcript;
+				this._notificationService.error(ruLabel(localize('chatStt.vegaFinishError', "Could not finish cloud dictation: {0}", toErrorMessage(err)), `Не удалось завершить облачную диктовку: ${toErrorMessage(err)}`));
 			}
 		}
 
@@ -1519,6 +1582,9 @@ export class ChatSpeechToTextService extends Disposable implements IChatSpeechTo
 	 * short wait for the backend's final `transcription`.
 	 */
 	private async _finishBackend(): Promise<BackendFinalizationResult> {
+		if (this._activeBackend === 'vega') {
+			return { text: await this._vegaSession!.finish(), timedOut: false };
+		}
 		if (this._activeBackend === 'mai') {
 			const finalTranscript = this._maiFinalTranscript = new DeferredPromise<void>();
 			this._transcriptionClient.sendPttEnd(this._maiTurnId);
@@ -1574,6 +1640,10 @@ export class ChatSpeechToTextService extends Disposable implements IChatSpeechTo
 
 	/** Abort the active backend's session, discarding any transcript in flight. */
 	private _cancelBackend(): void {
+		if (this._activeBackend === 'vega') {
+			this._vegaSession?.cancel();
+			return;
+		}
 		if (this._activeBackend === 'mai') {
 			this._transcriptionClient.disconnect();
 			return;
@@ -1624,6 +1694,10 @@ export class ChatSpeechToTextService extends Disposable implements IChatSpeechTo
 			this._firstAudioMs = Date.now();
 		}
 		const buffer = encodeRawPcm16Buffer(samples);
+		if (this._activeBackend === 'vega') {
+			this._vegaSession?.push(samples, buffer.buffer);
+			return;
+		}
 		if (this._activeBackend === 'mai') {
 			try {
 				this._transcriptionClient.sendPttAudioChunk(this._maiTurnId, encodeBase64(buffer));
@@ -1717,6 +1791,8 @@ export class ChatSpeechToTextService extends Disposable implements IChatSpeechTo
 		if (this._activeBackend === 'mai') {
 			this._transcriptionClient.disconnect();
 		}
+		this._vegaSession?.cancel();
+		this._vegaSession = undefined;
 		// Do not retain transcript text beyond the session that produced it.
 		this._finalizedText = '';
 		this._deltaText = '';

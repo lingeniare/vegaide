@@ -36,6 +36,7 @@ import { ILogService } from '../../../../../../../platform/log/common/log.js';
 import { defaultButtonStyles, defaultSelectBoxStyles } from '../../../../../../../platform/theme/browser/defaultStyles.js';
 import { IOpenerService } from '../../../../../../../platform/opener/common/opener.js';
 import { IProductService } from '../../../../../../../platform/product/common/productService.js';
+import { withRuBrandNames } from '../../../../../../../platform/product/common/vegaBranding.js';
 import { IRequestService } from '../../../../../../../platform/request/common/request.js';
 import { Link } from '../../../../../../../platform/opener/browser/link.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../../../../platform/storage/common/storage.js';
@@ -518,12 +519,16 @@ export class TabbedModelPicker extends Disposable {
 		this._widget.show<IActionWidgetDropdownAction>({
 			user: 'ChatTabbedModelPicker',
 			anchor,
-			tabs: destinations.map((destination): ITabDescriptor => ({
-				id: destination.id,
-				label: destination.label,
-				icon: destination.icon,
-				tooltip: destination.label,
-			})),
+			tabs: destinations.map((destination): ITabDescriptor => {
+				const isBuiltInVega = this._isVegaProduct && destination.id === MODEL_PICKER_BUILT_IN_DESTINATION;
+				return {
+					id: destination.id,
+					label: isBuiltInVega ? withRuBrandNames('VEGA IDE') : destination.label,
+					icon: isBuiltInVega ? undefined : destination.icon,
+					className: isBuiltInVega ? 'chat-model-picker-vega-tab' : undefined,
+					tooltip: destination.label,
+				};
+			}),
 			initialTab: this._activeDestination,
 			// The built-in provider fixes the popup's height, unless all it lists is what an
 			// upgrade would unlock, which is too short to hold another provider's models.

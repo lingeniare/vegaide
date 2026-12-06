@@ -1037,14 +1037,19 @@
                     {
                         "key": "dictation.model.mai.policy",
                         "value": "Use the cloud transcription service. Audio is streamed to the service."
+                    },
+                    {
+                        "key": "dictation.model.vega.policy",
+                        "value": "Use VEGA IDE cloud transcription. Audio is sent to the service."
                     }
                 ]
             },
             "type": "string",
-            "default": "nemotron-3.5-asr-streaming-0.6b",
+            "default": "vega",
             "enum": [
                 "nemotron-3.5-asr-streaming-0.6b",
-                "mai"
+                "mai",
+                "vega"
             ],
             "included": true,
             "agentHost": {

@@ -8,6 +8,7 @@ import { escapeMarkdownSyntaxTokens, MarkdownString } from '../../../../../base/
 import { isWeb } from '../../../../../base/common/platform.js';
 import { localize } from '../../../../../nls.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
+import { ruLabel } from '../../../../../platform/product/common/vegaBranding.js';
 import { DEFAULT_LOCAL_TRANSCRIPTION_MODEL } from '../../../../../platform/localTranscription/common/localTranscription.js';
 import { DICTATION_MODEL_SETTING, resolveDictationBackend } from './chatSpeechToTextService.js';
 
@@ -36,7 +37,11 @@ function asHoverContent(title: string, description: string): IManagedHoverConten
 function getDictationDescription(configurationService: IConfigurationService, web: boolean): string {
 	const modelId = configurationService.getValue<string>(DICTATION_MODEL_SETTING)?.trim();
 	const policyModelId = configurationService.inspect<string>(DICTATION_MODEL_SETTING).policyValue?.trim();
-	if (resolveDictationBackend(modelId, policyModelId, web) === 'mai') {
+	const backend = resolveDictationBackend(modelId, policyModelId, web);
+	if (backend === 'vega') {
+		return ruLabel(localize('dictation.hover.vegaMai', "Types what you say into the input. Sends audio to VEGA IDE for transcription with MAI Transcribe 2.5."), 'Вводит произнесённое в поле ввода. Отправляет аудио в ВЕГА IDE для распознавания с помощью MAI Transcribe 2.5.');
+	}
+	if (backend === 'mai') {
 		return localize('dictation.hover.cloud', "Types what you say into the input. Transcribes in the cloud with the MAI speech model.");
 	}
 	if (!modelId || modelId === DEFAULT_LOCAL_TRANSCRIPTION_MODEL) {
