@@ -8,7 +8,7 @@
 AppId={#AppId}
 AppName={#NameLong}
 AppVerName={#NameVersion}
-AppPublisher=VEGA
+AppPublisher=Getmyai.io
 AppPublisherURL=https://vega.codes/
 AppSupportURL=https://vega.codes/
 AppUpdatesURL=https://vega.codes/

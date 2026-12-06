@@ -121,7 +121,7 @@ The setup wizard's license page shows the **VEGA IDE EULA**, not upstream MIT:
 - If a `licenses/` dir is ever created, **every** `[Languages]` entry needs `licenses/LICENSE-<lang>.rtf` — the ISPP check is `DirExists` only, a missing file fails the compile.
 - `copyrightFilter` in `build/filters.ts` excludes `!**/*.rtf` — without it hygiene demands the C-style MS header in the doc.
 - `product.json` license fields: `licenseUrl`/`serverLicenseUrl` = `https://vega.codes/offer` (Help → View License), `licenseName` = `LicenseRef-proprietary` (feeds rpm `License:` and appdata `project_license`/`metadata_license` via `@@LICENSE@@`). Dev fallbacks mirror in `src/vs/platform/product/common/product.ts`.
-- Publisher metadata: `code.iss` `AppPublisher`/`AppPublisherURL`/`AppSupportURL`/`AppUpdatesURL` = VEGA / vega.codes; `rcedit` stamps in `patchWin32DependenciesTask` (`gulpfile.vscode.ts`, `gulpfile.reh.ts`) write `CompanyName: VEGA` + `Copyright (C) 2026 VEGA` into bundled `*.node`/`rg.exe`.
+- Publisher metadata: `code.iss` `AppPublisher`/`AppPublisherURL`/`AppSupportURL`/`AppUpdatesURL` = Getmyai.io / vega.codes; `rcedit` stamps in `patchWin32DependenciesTask` (`gulpfile.vscode.ts`, `gulpfile.reh.ts`) write `CompanyName: Getmyai.io` + `Copyright (C) 2026 VEGA` into bundled `*.node`/`rg.exe`.
 - `UpdatingVisualStudioCode` in all 13 `build/win32/i18n/messages.*.isl` is the inno_updater.exe progress caption — keep it translated as "VEGA IDE".
 - Legal entity for docs: ИП Филиппов Дмитрий Семенович, ОГРНИП 324595800091282, ИНН 590310081811, mail@vega.chat (source: officevega.com/oferta). Model: free personal/non-commercial + qualifying NCOs, paid for business.
 
