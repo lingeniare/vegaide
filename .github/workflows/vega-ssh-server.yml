@@ -1,0 +1,140 @@
+name: VEGA IDE SSH server
+
+on:
+  push:
+    tags:
+      - 'v[0-9]*'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the server archive to GitHub Releases for this commit
+        type: boolean
+        default: false
+
+permissions: {}
+
+env:
+  ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+
+jobs:
+  build:
+    name: Build Linux x64 server
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.x'
+      - uses: ./.github/actions/setup-pnpm
+      - uses: ./.github/actions/install-linux-packages
+
+      - name: Install build dependencies
+        working-directory: build
+        run: |
+          set -e
+
+          for i in {1..5}; do
+            pnpm install --frozen-lockfile && break
+            if [ $i -eq 5 ]; then
+              echo "pnpm install failed too many times" >&2
+              exit 1
+            fi
+            echo "pnpm install failed $i, trying again..."
+          done
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Install dependencies
+        shell: bash
+        run: |
+          set -e
+
+          source ./build/azure-pipelines/linux/setup-env.sh
+
+          pnpm run preinstall
+
+          for i in {1..5}; do
+            pnpm install --frozen-lockfile && break
+            if [ $i -eq 5 ]; then
+              echo "pnpm install failed too many times" >&2
+              exit 1
+            fi
+            echo "pnpm install failed $i, trying again..."
+          done
+        env:
+          npm_config_arch: x64
+          VSCODE_ARCH: x64
+          ONNXRUNTIME_NODE_INSTALL: skip
+          FOUNDRY_LOCAL_SKIP_INSTALL: '1'
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Build the server
+        run: pnpm run gulp vscode-reh-linux-x64-min
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Check server runtime requirements
+        shell: bash
+        run: ./build/azure-pipelines/linux/verify-glibc-requirements.sh
+        env:
+          SEARCH_PATH: ${{ github.workspace }}/../vscode-reh-linux-x64
+          EXPECTED_GLIBC_VERSION: '2.28'
+          EXPECTED_GLIBCXX_VERSION: '3.4.25'
+          VSCODE_SYSROOT_DIR: ${{ github.workspace }}/.build/sysroots/glibc-2.28-gcc-8.5.0
+          VSCODE_ARCH: x64
+          npm_config_arch: x64
+
+      - name: Verify and archive the server
+        shell: bash
+        run: |
+          server=../vscode-reh-linux-x64
+          test "$(node -p "require('$server/product.json').commit")" = "$GITHUB_SHA"
+          test -x "$server/bin/vegaide-server"
+          "$server/bin/vegaide-server" --version
+          tar -C .. -czf vegaide-reh-linux-x64.tar.gz vscode-reh-linux-x64
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vegaide-reh-linux-x64
+          path: vegaide-reh-linux-x64.tar.gz
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.repository == 'lingeniare/vegaide' && (github.event_name == 'push' || inputs.publish)
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    concurrency:
+      group: vega-ssh-server-${{ github.sha }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: vegaide-reh-linux-x64
+          path: artifacts
+      - name: Publish the server for this commit
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          tag="ssh-$GITHUB_SHA"
+          asset=vegaide-reh-linux-x64.tar.gz
+          if assets=$(gh release view "$tag" --json assets --jq '.assets[].name'); then
+            if ! grep -Fxq "$asset" <<< "$assets"; then
+              gh release upload "$tag" "artifacts/$asset"
+            fi
+          else
+            gh release create "$tag" "artifacts/$asset" \
+              --target "$GITHUB_SHA" --title "VEGA IDE SSH server $GITHUB_SHA" \
+              --notes "Linux x64 server for VEGA IDE commit $GITHUB_SHA." --latest=false
+          fi

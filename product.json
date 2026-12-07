@@ -13,6 +13,7 @@
 	"serverLicensePrompt": "",
 	"serverApplicationName": "vegaide-server",
 	"serverDataFolderName": ".vegaide-server",
+	"serverDownloadUrlTemplate": "https://github.com/lingeniare/vegaide/releases/download/ssh-${commit}/vegaide-reh-${os}-${arch}.tar.gz",
 	"tunnelApplicationName": "vegaide-tunnel",
 	"win32DirName": "VEGA IDE",
 	"win32NameVersion": "VEGA IDE",
@@ -58,6 +59,7 @@
 			"name": "jeanp413.open-remote-ssh",
 			"version": "0.6.2",
 			"sha256": "0ef955eb76d553663be16e27a1814fa4eca5f9760cbc7c95874e485c7f336248",
+			"clientOnly": true,
 			"repo": "https://github.com/jeanp413/open-remote-ssh",
 			"metadata": {
 				"id": "9fc16cea-08e2-4ae5-bf75-224004d722ff",
