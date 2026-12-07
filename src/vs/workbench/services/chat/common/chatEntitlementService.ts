@@ -1415,7 +1415,7 @@ export class ChatEntitlementRequests extends Disposable {
 		return this.resolveEntitlement(defaultAccount, token);
 	}
 
-	async signUpFree(): Promise<true /* signed up */ | false /* already signed up */ | { errorCode: number } /* error */ | undefined /* no session */> {
+	async signUpFree(): Promise<true /* signed up */ | false /* already signed up or unsupported */ | { errorCode: number } /* error */ | undefined /* no session */> {
 		const sessions = await this.getSessions();
 		if (sessions.length === 0) {
 			return undefined;
@@ -1424,12 +1424,16 @@ export class ChatEntitlementRequests extends Disposable {
 		return this.doSignUpFree(sessions);
 	}
 
-	private async doSignUpFree(sessions: AuthenticationSession[]): Promise<true /* signed up */ | false /* already signed up */ | { errorCode: number } /* error */> {
+	private async doSignUpFree(sessions: AuthenticationSession[]): Promise<true /* signed up */ | false /* already signed up or unsupported */ | { errorCode: number } /* error */> {
 		if (this._simulatedEntitlement !== undefined) {
 			// Never sign up the actual account while simulating (also on retries), continue as a Free user instead
 			this.logService.info('[chat entitlement]: simulating sign-up for Copilot Free');
 			await this.setSimulatedEntitlement(ChatEntitlement.Free);
 			return true;
+		}
+
+		if (!defaultChatAgent.entitlementSignupLimitedUrl) {
+			return false;
 		}
 
 		const body = {

@@ -434,10 +434,6 @@
 	padding: var(--vscode-spacing-sizeNone) var(--vscode-spacing-size60);
 }
 
-.action-widget .chat-model-picker-tabbar .monaco-custom-radio .monaco-button.chat-model-picker-vega-tab {
-	flex-shrink: 0;
-}
-
 .action-widget .chat-model-picker-tabbar .monaco-custom-radio .monaco-button.active > span:not(.codicon) {
 	min-width: 0;
 	overflow: hidden;

@@ -7,14 +7,15 @@ import fs from 'fs';
 import path from 'path';
 import os from 'os';
 import rimraf from 'rimraf';
-import { merge } from './streams.ts';
-import { rename } from './gulp/facade.ts';
+import { mapStreamSync, merge } from './streams.ts';
+import { buffer, rename } from './gulp/facade.ts';
 import vfs from 'vinyl-fs';
 import * as ext from './extensions.ts';
 import { getCurrentExtensionTarget, getPlatformSpecificAssetName } from './extensionTarget.ts';
 import fancyLog from 'fancy-log';
 import ansiColors from 'ansi-colors';
 import { Readable, Stream } from 'stream';
+import type File from 'vinyl';
 
 export interface IExtensionDefinition {
 	name: string;
@@ -47,6 +48,55 @@ const builtInExtensions = productjson.builtInExtensions as IExtensionDefinition[
 const webBuiltInExtensions = productjson.webBuiltInExtensions as IExtensionDefinition[] || [];
 const controlFilePath = path.join(os.homedir(), '.vegaide-dev', 'extensions', 'control.json');
 const ENABLE_LOGGING = !process.env['VSCODE_BUILD_BUILTIN_EXTENSIONS_SILENCE_PLEASE'];
+const OPEN_REMOTE_SSH = 'jeanp413.open-remote-ssh';
+const OPEN_REMOTE_SSH_ENTRY = path.join('lib', 'extension.js');
+
+function patchOpenRemoteSsh(source: string): string {
+	// Open Remote SSH 0.6.2 reads the raw product.json. Only packaged VEGA IDE has a commit there.
+	const original = 'commit:e.commit,quality:e.quality,release:e.release';
+	const replacement = `commit:await (async function resolveVegaServerCommit() {
+		const isCommit = value => typeof value === 'string' && /^[0-9a-f]{40}$/i.test(value);
+		if (isCommit(e.commit)) {
+			return e.commit;
+		}
+		if (process.env.VSCODE_DEV) {
+			try {
+				const execFile = require('node:util').promisify(require('node:child_process').execFile);
+				const { stdout } = await execFile('git', ['rev-parse', '--verify', 'HEAD'], {
+					cwd: a.env.appRoot, timeout: 5000, windowsHide: true
+				});
+				const commit = stdout.trim();
+				if (isCommit(commit)) {
+					return commit;
+				}
+			} catch {
+				// Report missing build identity before starting the SSH server install.
+			}
+		}
+		throw new Error('Could not determine the VEGA IDE commit for Remote SSH. Launch a packaged build or start from a Git checkout with Git on PATH.');
+	})(),quality:e.quality,release:e.release`;
+	if (source.includes(replacement)) {
+		return source;
+	}
+	const index = source.indexOf(original);
+	if (index === -1 || source.indexOf(original, index + original.length) !== -1) {
+		throw new Error('The bundled Open Remote SSH server configuration could not be patched. Check the pinned extension version.');
+	}
+	return source.replace(original, () => replacement);
+}
+
+function nameExtensionStream(input: Stream, extension: IExtensionDefinition): Stream {
+	if (extension.name === OPEN_REMOTE_SSH) {
+		input = input.pipe(buffer())
+			.pipe(mapStreamSync((file: File) => {
+				if (file.relative === OPEN_REMOTE_SSH_ENTRY && file.isBuffer()) {
+					file.contents = Buffer.from(patchOpenRemoteSsh(file.contents.toString('utf8')));
+				}
+				return file;
+			}));
+	}
+	return input.pipe(rename(p => p.dirname = `${extension.name}/${p.dirname}`));
+}
 
 function log(...messages: string[]): void {
 	if (ENABLE_LOGGING) {
@@ -95,7 +145,7 @@ function getExtensionDownloadStream(extension: IExtensionDefinition) {
 		input = ext.fromGithub(extension);
 	}
 
-	return input.pipe(rename(p => p.dirname = `${extension.name}/${p.dirname}`));
+	return nameExtensionStream(input, extension);
 }
 
 function resolvePlatformSpecificAsset(extension: IExtensionDefinition): { assetName: string; sha256: string } | undefined {
@@ -121,8 +171,7 @@ export function getExtensionStream(extension: IExtensionDefinition) {
 	// if the extension exists on disk, use those files instead of downloading anew
 	if (isUpToDate(extension)) {
 		log('[extensions]', `${extension.name}@${extension.version} up to date`, ansiColors.green('✔︎'));
-		return vfs.src(['**'], { cwd: getExtensionPath(extension), dot: true })
-			.pipe(rename(p => p.dirname = `${extension.name}/${p.dirname}`));
+		return nameExtensionStream(vfs.src(['**'], { cwd: getExtensionPath(extension), dot: true }), extension);
 	}
 
 	return getExtensionDownloadStream(extension);
@@ -132,6 +181,14 @@ function syncMarketplaceExtension(extension: IExtensionDefinition): Stream {
 	const galleryServiceUrl = productjson.extensionsGallery?.serviceUrl;
 	const source = ansiColors.blue(galleryServiceUrl ? '[marketplace]' : '[github]');
 	if (isUpToDate(extension)) {
+		if (extension.name === OPEN_REMOTE_SSH) {
+			const entryPath = path.join(getExtensionPath(extension), OPEN_REMOTE_SSH_ENTRY);
+			const original = fs.readFileSync(entryPath, 'utf8');
+			const patched = patchOpenRemoteSsh(original);
+			if (patched !== original) {
+				fs.writeFileSync(entryPath, patched);
+			}
+		}
 		log(source, `${extension.name}@${extension.version}`, ansiColors.green('✔︎'));
 		return Readable.from([]);
 	}

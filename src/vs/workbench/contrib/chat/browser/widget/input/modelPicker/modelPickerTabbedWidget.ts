@@ -315,13 +315,14 @@ export class TabbedModelPicker extends Disposable {
 		return language === 'ru' ? 'rub' : 'usd';
 	}
 
-	/** Starts the one-time pricing fetch; cards re-render once the catalog lands. */
+	/** Loads missing prices for the current models and refreshes their cards. */
 	private _ensureVegaPricing(): void {
-		if (!this._isVegaProduct || this._vegaPricing) {
+		if (!this._isVegaProduct || !this._models.length) {
 			return;
 		}
-		void getVegaPricing(this._authenticationService, this._requestService, this._logService, CancellationToken.None, this._vegaCurrency).then(pricing => {
-			if (!this._store.isDisposed && pricing?.size) {
+		const models = this._models;
+		void getVegaPricing(this._authenticationService, this._requestService, this._logService, CancellationToken.None, this._vegaCurrency, models).then(pricing => {
+			if (!this._store.isDisposed && this._models === models && pricing) {
 				this._vegaPricing = pricing;
 				this.refresh();
 			}
@@ -336,10 +337,10 @@ export class TabbedModelPicker extends Disposable {
 				context.comparison.start();
 			}
 		}
-		this._ensureVegaPricing();
 		this._anchor = anchor;
 		this._selectionVersion++;
 		this._models = context.models;
+		this._ensureVegaPricing();
 		this._comparisonModels = context.comparisonModels;
 		const pickerContext = this._filterModelsForEntitlement(context);
 		this._context = pickerContext;
@@ -432,6 +433,7 @@ export class TabbedModelPicker extends Disposable {
 		}
 		if (models) {
 			this._models = models;
+			this._ensureVegaPricing();
 			if (comparisonModels !== undefined) {
 				this._comparisonModels = comparisonModels;
 			}

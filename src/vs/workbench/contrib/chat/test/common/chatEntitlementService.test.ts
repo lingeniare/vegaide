@@ -786,7 +786,7 @@ suite('ChatEntitlementService', () => {
 	});
 });
 
-suite('ChatEntitlementRequests with a Microsoft default account', () => {
+suite('ChatEntitlementRequests with a default account', () => {
 	const store = ensureNoDisposablesAreLeakedInTestSuite();
 
 	const microsoftAccount: IDefaultAccount = {
@@ -806,10 +806,14 @@ suite('ChatEntitlementRequests with a Microsoft default account', () => {
 		const storageService = store.add(new TestStorageService());
 		instantiationService.stub(ITelemetryService, NullTelemetryService);
 		instantiationService.stub(ILogService, new NullLogService());
-		instantiationService.stub(IRequestService, {});
-		instantiationService.stub(IDialogService, {});
+		instantiationService.stub(IRequestService, {
+			request: async () => assert.fail('Unexpected Copilot Free sign-up request'),
+		});
+		instantiationService.stub(IDialogService, {
+			confirm: async () => assert.fail('Unexpected Copilot Free sign-up dialog'),
+		});
 		instantiationService.stub(IOpenerService, {});
-		instantiationService.stub(ILifecycleService, {});
+		instantiationService.stub(ILifecycleService, { willShutdown: false });
 		instantiationService.stub(IStorageService, storageService);
 		instantiationService.stub(IDefaultAccountService, {
 			getDefaultAccount: async () => defaultAccount,
@@ -823,8 +827,22 @@ suite('ChatEntitlementRequests with a Microsoft default account', () => {
 		const context = store.add(new ChatEntitlementContext(contextKeyService, storageService, new NullLogService(), new TestConfigurationService(), NullTelemetryService));
 		const requests = store.add(instantiationService.createInstance(ChatEntitlementRequests, context, { clearQuotas: () => { }, acceptQuotas: () => { } }));
 		const internals = requests as unknown as { getSessions(): Promise<AuthenticationSession[]>; resolve(): Promise<void>; state: { entitlement: ChatEntitlement } };
-		return { internals, contextKeyService };
+		return { requests, internals, contextKeyService };
 	}
+
+	test('skips Copilot Free sign-up for a saved VEGA session while entitlements are unresolved', async () => {
+		const { requests, internals } = createRequests({
+			authenticationProvider: { id: 'vega', name: 'VEGA IDE', enterprise: false },
+			accountName: 'alice',
+			sessionId: 'g1',
+			enterprise: false,
+		});
+		await internals.resolve();
+
+		assert.strictEqual((await internals.getSessions()).length, 1);
+		assert.strictEqual(await requests.signUpFree(), false);
+		assert.strictEqual(internals.state.entitlement, ChatEntitlement.Unresolved);
+	});
 
 	test('sessions of the window are not used for a default account that is not a GitHub account', async () => {
 		const microsoft = createRequests(microsoftAccount);
