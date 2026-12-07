@@ -2478,7 +2478,7 @@ configurationRegistry.registerConfiguration({
 		},
 		[ChatConfiguration.WelcomePageSignInEnabled]: {
 			type: 'boolean',
-			description: nls.localize('chat.welcomePage.signIn.enabled', "Controls whether the Welcome page shows a GitHub sign-in button instead of the Agents window button when signed out."),
+			description: nls.localize('chat.welcomePage.signIn.enabled', "Controls whether the Welcome page shows a sign-in button instead of the Agents window button when signed out."),
 			default: true,
 			tags: ['experimental'],
 			experiment: { mode: 'auto' },
@@ -2489,7 +2489,7 @@ configurationRegistry.registerConfiguration({
 			enumDescriptions: [
 				nls.localize('chat.welcomePage.signIn.style.button', "Show a sign-in button."),
 				nls.localize('chat.welcomePage.signIn.style.copilotCard', "Show a card that lists what Copilot does, with a sign-in button."),
-				nls.localize('chat.welcomePage.signIn.style.githubCard', "Show a card that lists what working with GitHub brings, such as pull requests, issues and Copilot, with a sign-in button."),
+				nls.localize('chat.welcomePage.signIn.style.githubCard', "Show a card that lists what signing in to VEGA IDE brings, such as Copilot chat, edits and agents, with a sign-in button."),
 				nls.localize('chat.welcomePage.signIn.style.compactCard', "Show a card that sums up what signing in brings in one sentence, with a sign-in button."),
 			],
 			markdownDescription: nls.localize('chat.welcomePage.signIn.style', "Controls how the Welcome page asks you to sign in when signed out. Applies only while {0} is enabled.", '`#chat.welcomePage.signIn.enabled#`'),

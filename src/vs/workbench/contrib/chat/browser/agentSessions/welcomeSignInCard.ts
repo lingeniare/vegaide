@@ -28,7 +28,7 @@ export function resetWelcomeSignInCardHidden(storageService: IStorageService): v
 
 /**
  * The content of the card selected by {@link ChatConfiguration.WelcomePageSignInStyle}, which explains to signed-out users what
- * signing in with GitHub brings. The banner that hosts it decides when it is shown and adds its sign-in button.
+ * signing in brings. The banner that hosts it decides when it is shown and adds its sign-in button.
  */
 export class WelcomeSignInCard extends Disposable {
 
@@ -66,7 +66,7 @@ export class WelcomeSignInCard extends Disposable {
 	}
 }
 
-/** Renders the GitHub mark, and the title and benefits of a card style, or for the compact card, its one sentence. */
+/** Renders the sign-in mark, and the title and benefits of a card style, or for the compact card, its one sentence. */
 export function renderWelcomeSignInCardContent(style: WelcomeSignInCardStyle): HTMLElement[] {
 	const mark = $('.welcome-sign-in-card-mark', { 'aria-hidden': 'true' }, $(ThemeIcon.asCSSSelector(Codicon.copilotCompact)));
 	if (style === WelcomeSignInStyle.CompactCard) {

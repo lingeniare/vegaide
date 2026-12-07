@@ -94,7 +94,7 @@
 	flex: none;
 	width: 16px;
 	height: 16px;
-	background: url('../../../../../../sessions/browser/media/sessions-icon.svg') center / contain no-repeat;
+	background: url('../../../../../browser/media/code-icon.png') center / contain no-repeat;
 }
 
 .agents-window-banner-title {
