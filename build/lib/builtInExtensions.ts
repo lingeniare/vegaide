@@ -50,6 +50,19 @@ const controlFilePath = path.join(os.homedir(), '.vegaide-dev', 'extensions', 'c
 const ENABLE_LOGGING = !process.env['VSCODE_BUILD_BUILTIN_EXTENSIONS_SILENCE_PLEASE'];
 const OPEN_REMOTE_SSH = 'jeanp413.open-remote-ssh';
 const OPEN_REMOTE_SSH_ENTRY = path.join('lib', 'extension.js');
+const OPEN_REMOTE_SSH_SETUP = path.join('lib', 'scripts', 'server-setup.sh');
+
+function patchOpenRemoteSshSetup(source: string): string {
+	const original = '--accept-server-license-terms &> $SERVER_LOGFILE &';
+	const replacement = '--accept-server-license-terms 9>&- &> $SERVER_LOGFILE &';
+	if (source.includes(replacement)) {
+		return source;
+	}
+	if (!source.includes(original) || source.indexOf(original) !== source.lastIndexOf(original)) {
+		throw new Error('The bundled Open Remote SSH setup script could not be patched. Check the pinned extension version.');
+	}
+	return source.replace(original, replacement);
+}
 
 function patchOpenRemoteSsh(source: string): string {
 	// Open Remote SSH 0.6.2 reads the raw product.json. Only packaged VEGA IDE has a commit there.
@@ -91,6 +104,9 @@ function nameExtensionStream(input: Stream, extension: IExtensionDefinition): St
 			.pipe(mapStreamSync((file: File) => {
 				if (file.relative === OPEN_REMOTE_SSH_ENTRY && file.isBuffer()) {
 					file.contents = Buffer.from(patchOpenRemoteSsh(file.contents.toString('utf8')));
+				}
+				if (file.relative === OPEN_REMOTE_SSH_SETUP && file.isBuffer()) {
+					file.contents = Buffer.from(patchOpenRemoteSshSetup(file.contents.toString('utf8')));
 				}
 				return file;
 			}));
@@ -187,6 +203,12 @@ function syncMarketplaceExtension(extension: IExtensionDefinition): Stream {
 			const patched = patchOpenRemoteSsh(original);
 			if (patched !== original) {
 				fs.writeFileSync(entryPath, patched);
+			}
+			const setupPath = path.join(getExtensionPath(extension), OPEN_REMOTE_SSH_SETUP);
+			const setup = fs.readFileSync(setupPath, 'utf8');
+			const patchedSetup = patchOpenRemoteSshSetup(setup);
+			if (patchedSetup !== setup) {
+				fs.writeFileSync(setupPath, patchedSetup);
 			}
 		}
 		log(source, `${extension.name}@${extension.version}`, ansiColors.green('✔︎'));
