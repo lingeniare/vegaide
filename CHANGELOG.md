@@ -3,6 +3,84 @@
 Все значимые изменения VEGA IDE. Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версионирование — [SemVer](https://semver.org/lang/ru/).
 
+## [1.149.1] — 2026-12-08
+
+Патч-релиз поверх **VEGA IDE 1.149.0**: исправления интеграции с VEGA/OpenRouter,
+публикации Remote SSH-сервера и отображения цен в выборе модели.
+
+### Исправлено
+
+- **Каталог моделей VEGA.** Поле `endpoints` ответа `/api/v1/models` теперь считается
+  авторитетным: в интерактивный выбор попадают только текстовые модели с
+  `/api/v1/chat/completions`. Batch-only, image/video и extraction-модели больше не
+  появляются как чат-модели. Embeddings регистрируются только при наличии подходящей
+  строки каталога с `/api/v1/embeddings`.
+- **Параметры запросов.** Список `supported_parameters` применяется при сборке запроса:
+  корректно выбираются `max_tokens`/`max_completion_tokens`, отсекаются неподдерживаемые
+  sampling- и tool-параметры, а лимит output tokens ограничивается данными каталога и
+  `per_request_limits`. Это устраняет ошибки HTTP 400 у провайдеров, которые отклоняют
+  неизвестные поля, включая завышенный лимит MiniMax M4.
+- **Reasoning.** Учитываются опубликованные каталогом уровни `reasoning_effort` и их
+  default; для OpenRouter-провайдеров reasoning из tool-call ходов возвращается в
+  provider-native полях (`reasoning_content`/`reasoning`), а не в проприетарном формате CAPI.
+- **Copilot Auto скрыт для VEGA.** Псевдомодель Auto требует CAPI `/auto`, которого нет
+  у OpenRouter-совместимого шлюза VEGA; вместо гарантированного 404 используется обычная
+  модель по умолчанию. Внутренняя utility-модель выбирается детерминированно среди маленьких
+  tool-capable моделей, а не по порядку строк каталога.
+- **Agent Host.** VEGA-модели передают в Copilot runtime реальные capabilities
+  (vision, tool calls, reasoning effort), регистрируются по vendor-prefix'ам и сохраняют
+  правильный behavior id для суффиксных идентификаторов. При пустом списке интерактивных
+  моделей VEGA больше не подставляется нерабочий Auto.
+- **Ошибки API.** HTML-страницы 404 от gateway заменяются понятным сообщением об отсутствии
+  API endpoint вместо вывода сырой разметки в чат и журналы.
+- **Цены в выборе модели.** Каталог `/pricing` больше не читается постранично целиком:
+  цены запрашиваются точечно для показанных моделей (`model`/`search`), обновляются при
+  смене списка моделей и не зависят от первых десяти страниц полного каталога.
+- **Copilot Free signup.** Если у текущего chat provider нет signup endpoint, поток завершается
+  как unsupported без попытки POST в пустой URL.
+- **Remote SSH.** Добавлена публикация Linux x64 remote extension host в GitHub Releases
+  по тегу `ssh-<commit>`; встроенный Open Remote SSH получает патч, который определяет commit
+  в dev-запуске и скачивает сервер ровно того же коммита, что и клиент.
+
+### Сборка
+
+- Workflow **VEGA IDE SSH server** запускается для `damaged-dolphin` и версионных тегов,
+  проверяет glibc-требования и публикует `vegaide-reh-linux-x64.tar.gz`.
+- Скачивание встроенных расширений стало воспроизводимее: стейджинг Open Remote SSH
+  патчится и переиспользуется без потери изменений.
+
+### Проверено
+
+- `pnpm run compile` — 0 ошибок (клиент + расширение Copilot).
+- `vitest` расширения copilot по изменённым endpoint/fetch-областям — 86/86.
+- `scripts\test.bat` по затронутым областям — 461 passing, 1 pending
+  (`copilotApiService`, `copilotSessionLauncher`, `modelPickerVegaPricing`, `chatEntitlementService`).
+
+## [1.149.0] — 2026-12-07
+
+Обновление базы до **Microsoft VS Code 1.149.0** через `upstream/release/1.148` и
+`upstream/release/1.149`. Подробности об upstream-изменениях: release notes VS Code
+[1.148](https://code.visualstudio.com/updates/v1_148) и
+[1.149](https://code.visualstudio.com/updates/v1_149).
+
+### Обновление до VS Code 1.148–1.149
+
+- Обновления Agents и Sessions: Inbox, draft requests, Send Later, управление сессиями
+  и интеграция с Copilot Agent Host.
+- HTML preview и нативные визуальные ответы агентов, улучшения Integrated Browser.
+- Улучшения терминала, поиска, webview service worker, редактора и встроенных расширений.
+- Обновления Model Routers, model picker и BYOK-инфраструктуры upstream.
+
+### VEGA IDE
+
+- Исправлены welcome/sign-in тексты и русская локализация бренда VEGA IDE.
+- Исправлена сборка Windows: значок баннера Agents использует актуальную иконку приложения.
+- Добавлены облачный dictation backend VEGA и вкладка VEGA в выборе модели.
+- Выполнен порт VEGA BYOK-интеграции на multi-provider архитектуру Copilot SDK 2.x.
+- Усилены проверки checksum встроенных расширений и воспроизводимость `export-policy-data`.
+- Исправления Agent Host, MCP permissions, HTML preview, terminal cwd trust,
+  chat session index, Quick Open memory и webview cache из пост-merge серии.
+
 ## [1.147.0] — 2026-11-23
 
 Обновление базы до **Microsoft VS Code 1.147.0** (ветка `upstream/release/1.147`, тег `1.147.0`,
@@ -138,5 +216,7 @@
 - `pnpm run compile` — 0 ошибок (клиент + расширение Copilot).
 - `pnpm run valid-layers-check`, ESLint по изменённым файлам — ок.
 
+[1.149.1]: https://github.com/lingeniare/vegaide/releases/tag/v1.149.1
+[1.149.0]: https://github.com/lingeniare/vegaide/releases/tag/v1.149.0
 [1.147.0]: https://github.com/lingeniare/vegaide/releases/tag/v1.147.0
 [1.146.0]: https://github.com/lingeniare/vegaide/releases/tag/v1.146.0
