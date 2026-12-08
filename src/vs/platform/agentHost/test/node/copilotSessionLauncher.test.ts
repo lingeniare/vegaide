@@ -1798,7 +1798,7 @@ suite('synthesizeCredentialProviderSessionConfig', () => {
 		type: 'openai',
 		baseUrl: 'https://api.vega.chat/api/v1',
 		bearerToken: 'sk-apivega-test-key',
-		headers: { 'HTTP-Referer': 'https://api.vega.chat' },
+		headers: { 'HTTP-Referer': 'https://vega.chat' },
 	};
 
 	test('registers every vendor-qualified catalog id under a provider cloned from the template', () => {
@@ -1815,6 +1815,42 @@ suite('synthesizeCredentialProviderSessionConfig', () => {
 		assert.deepStrictEqual(config.models, [
 			{ provider: 'openai', id: 'gpt-4o', wireModel: 'openai/gpt-4o', name: 'GPT-4o', maxPromptTokens: 120000, maxContextWindowTokens: 128000, maxOutputTokens: 4096 },
 			{ provider: 'anthropic', id: 'claude-sonnet', wireModel: 'anthropic/claude-sonnet', name: 'Claude Sonnet' },
+		]);
+	});
+
+	test('propagates catalog capability overrides into SDK model registrations', () => {
+		const config = synthesizeCredentialProviderSessionConfig(template, [
+			{
+				id: 'openai/gpt-5.2-codex',
+				supportsVision: true,
+				supportsToolCalls: false,
+				supportsReasoningEffort: true,
+			},
+		]);
+
+		assert.deepStrictEqual(config.models, [
+			{
+				provider: 'openai',
+				id: 'gpt-5.2-codex',
+				wireModel: 'openai/gpt-5.2-codex',
+				capabilities: {
+					supports: {
+						vision: true,
+						toolCalls: false,
+						reasoningEffort: true,
+					},
+				},
+			},
+		]);
+	});
+
+	test('uses the variant base as the behavior model while preserving the variant wire id', () => {
+		const config = synthesizeCredentialProviderSessionConfig(template, [
+			{ id: 'z-ai/glm-5.2:tee' },
+		]);
+
+		assert.deepStrictEqual(config.models, [
+			{ provider: 'z-ai', id: 'glm-5.2:tee', wireModel: 'z-ai/glm-5.2:tee', modelId: 'glm-5.2' },
 		]);
 	});
 

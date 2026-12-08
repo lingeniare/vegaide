@@ -342,6 +342,8 @@ export interface IChatEndpoint extends IEndpoint {
 	readonly minThinkingBudget?: number;
 	readonly maxThinkingBudget?: number;
 	readonly supportsReasoningEffort?: string[];
+	/** Catalog-declared default reasoning effort, when one is published. */
+	readonly defaultReasoningEffort?: string;
 	readonly supportsToolSearch?: boolean;
 	readonly supportsContextEditing?: boolean;
 	readonly supportsToolCalls: boolean;

@@ -239,6 +239,35 @@ describe('CopilotChatEndpoint - Reasoning Properties', () => {
 			expect(messages[0].reasoning_opaque).toBeUndefined();
 			expect(messages[0].reasoning_text).toBeUndefined();
 		});
+
+		it('uses OpenRouter reasoning fields instead of CAPI fields for VEGA catalog models', () => {
+			const endpoint = new CopilotChatEndpoint(
+				{ ...modelMetadata, echoReasoningContent: true },
+				mockServices.domainService,
+				mockServices.capiClientService,
+				mockServices.fetcherService,
+				mockServices.envService,
+				mockServices.telemetryService,
+				mockServices.authService,
+				mockServices.chatMLFetcher,
+				mockServices.tokenizerProvider,
+				mockServices.instantiationService,
+				mockServices.configurationService,
+				mockServices.expService,
+				mockServices.chatWebSocketService,
+				mockServices.logService
+			);
+
+			const body = endpoint.createRequestBody(createTestOptions([
+				createThinkingMessage('openrouter-thinking-1', 'provider reasoning process')
+			]));
+			const messages = body.messages as any[];
+
+			expect(messages[0].reasoning_content).toBe('provider reasoning process');
+			expect(messages[0].reasoning).toBe('provider reasoning process');
+			expect(messages[0].reasoning_opaque).toBeUndefined();
+			expect(messages[0].reasoning_text).toBeUndefined();
+		});
 	});
 });
 
@@ -329,6 +358,60 @@ describe('CopilotChatEndpoint - Chat Completions token parameter (#328418)', () 
 		expect(body).toEqual({
 			max_tokens: 4096
 		});
+	});
+
+	it('uses the VEGA catalog token parameter and strips unsupported request controls', () => {
+		const endpoint = createEndpoint('openai/gpt-5.2-codex', 'gpt-5.2-codex', 'GPT-5.2 Codex', false);
+		const metadata = endpoint.modelMetadata;
+		metadata.supportedParameters = ['tools', 'max_completion_tokens', 'reasoning_effort'];
+		metadata.chatCompletionsTokenParameter = 'max_completion_tokens';
+
+		const body: IEndpointBody = {
+			max_tokens: 4096,
+			temperature: 0.2,
+			reasoning_effort: 'high',
+		};
+		endpoint.interceptBody(body);
+
+		expect(body).toEqual({
+			max_completion_tokens: 4096,
+			reasoning_effort: 'high',
+		});
+	});
+
+	it('strips CAPI-only message extensions for VEGA chat completions', () => {
+		const endpoint = createEndpoint('openai/gpt-4o-mini', 'gpt-4o-mini', 'GPT-4o mini', false);
+		endpoint.modelMetadata.supportedParameters = ['tools', 'max_tokens'];
+		endpoint.modelMetadata.chatCompletionsTokenParameter = 'max_tokens';
+
+		const body: IEndpointBody = {
+			messages: [{
+				role: OpenAI.ChatRole.User,
+				content: [{ type: 'image_url', image_url: { url: 'data:image/png;base64,aaaa', media_type: 'image/png' } }],
+				copilot_references: [],
+				copilot_confirmations: [],
+				copilot_cache_control: { type: 'ephemeral' },
+				cot_id: 'cot-1',
+				cot_summary: 'hidden',
+			} as unknown as CAPIChatMessage],
+		};
+		endpoint.interceptBody(body);
+
+		expect(body.messages).toEqual([{
+			role: OpenAI.ChatRole.User,
+			content: [{ type: 'image_url', image_url: { url: 'data:image/png;base64,aaaa' } }],
+		}]);
+	});
+
+	it('omits output token limits when the VEGA catalog supports neither token parameter', () => {
+		const endpoint = createEndpoint('openrouter/fusion', 'fusion', 'Fusion', false);
+		endpoint.modelMetadata.supportedParameters = ['tools'];
+		endpoint.modelMetadata.chatCompletionsTokenParameter = 'none';
+
+		const body: IEndpointBody = { max_tokens: 4096 };
+		endpoint.interceptBody(body);
+
+		expect(body).toEqual({});
 	});
 
 	it('sends max_completion_tokens when enabled', () => {
@@ -805,6 +888,15 @@ describe('ChatEndpoint - CAPI reasoning effort', () => {
 		const endpoint = createEndpoint(createReasoningModelMetadata('gemini-2.5-pro'));
 		const body = endpoint.createRequestBody(createOptions('high'));
 		expect(body.reasoning_effort).toBeUndefined();
+	});
+
+	it('uses the catalog-declared default effort when the user made no selection', () => {
+		const endpoint = createEndpoint({
+			...createReasoningModelMetadata('gpt-5.2-codex', ['low', 'medium', 'high']),
+			defaultReasoningEffort: 'medium',
+		});
+		const body = endpoint.createRequestBody(createOptions());
+		expect(body.reasoning_effort).toBe('medium');
 	});
 });
 

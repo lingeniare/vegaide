@@ -23,7 +23,7 @@ export const VEGA_OPENAI_BASE = `${VEGA_API_ORIGIN}/api/v1`;
  * application for the gateway's app attribution and rankings.
  */
 export const VEGA_ATTRIBUTION_HEADERS: Record<string, string> = {
-	'HTTP-Referer': VEGA_API_ORIGIN,
+	'HTTP-Referer': 'https://api.vega.chat',
 	'X-OpenRouter-Title': 'VEGA',
 	'X-OpenRouter-Categories': 'general-chat',
 };

@@ -737,6 +737,11 @@ suite('reasoning effort schema', () => {
 		assert.strictEqual(pickDefaultReasoningEffort(['low', 'medium', 'high'], 'some-other-family'), 'medium');
 	});
 
+	test('catalog-declared default wins when valid and is ignored when unsupported', () => {
+		assert.strictEqual(pickDefaultReasoningEffort(['low', 'medium', 'high'], 'gpt-5', 'high'), 'high');
+		assert.strictEqual(pickDefaultReasoningEffort(['low', 'medium', 'high'], 'gpt-5', 'xhigh'), 'medium');
+	});
+
 	test('falls back to first advertised level when preferred is missing', () => {
 		// Claude without 'high' → first
 		assert.strictEqual(pickDefaultReasoningEffort(['low', 'medium'], 'claude-haiku'), 'low');

@@ -21,7 +21,7 @@ import { IRequestLogger } from '../../requestLogger/common/requestLogger';
 import { IExperimentationService } from '../../telemetry/common/nullExperimentationService';
 import { getModelCapabilityOverride } from '../common/chatModelCapabilities';
 import { IChatModelInformation, ICompletionModelInformation, IEmbeddingModelInformation, IModelAPIResponse, isChatModelInformation, isCompletionModelInformation, isEmbeddingModelInformation } from '../common/endpointProvider';
-import { isVegaModelEntry, toVegaModelInformation } from '../common/vegaModelAdapter';
+import { isVegaModelEntry, selectVegaUtilityModel, shouldIncludeVegaModelEntry, toVegaModelInformation } from '../common/vegaModelAdapter';
 
 export type EmbeddingsModelFamily = 'text-embedding-3-small' | 'metis';
 
@@ -294,17 +294,24 @@ export class ModelMetadataFetcher extends Disposable implements IModelMetadataFe
 			}
 
 			this._familyMap.clear();
+			this._copilotUtilityModel = undefined;
 
 			const rawData: unknown = (await response.json()).data;
 			// VEGA returns OpenRouter-shaped entries which lack the CAPI
 			// `capabilities` payload; normalize those into the CAPI shape.
 			const data: IModelAPIResponse[] = Array.isArray(rawData)
-				? rawData.map(entry => isVegaModelEntry(entry) ? toVegaModelInformation(entry) : entry as IModelAPIResponse)
+				? rawData.flatMap(entry => {
+					if (!isVegaModelEntry(entry)) {
+						return [entry as IModelAPIResponse];
+					}
+					return shouldIncludeVegaModelEntry(entry) ? [toVegaModelInformation(entry)] : [];
+				})
 				: [];
 			if (data.length && !data.some(model => model.is_chat_fallback)) {
 				// The utility/default model must exist; VEGA listings carry no
-				// fallback flag, so the first chat model takes the role.
-				const fallback = data.find(model => model.capabilities.type === 'chat');
+				// fallback flag. Prefer stable small tool-capable utility models
+				// over relying on catalog ordering.
+				const fallback = selectVegaUtilityModel(data);
 				if (fallback) {
 					fallback.is_chat_fallback = true;
 					fallback.is_chat_default = true;

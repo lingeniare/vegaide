@@ -1764,9 +1764,15 @@ export class ChatMLFetcherImpl extends AbstractChatMLFetcher {
 
 			if (response.status === 404) {
 				let errorReason: string;
+				const isHtmlErrorPage = (response.headers.get('content-type') ?? '').includes('text/html')
+					|| /^\s*(?:<!doctype\s+html|<html[\s>])/i.test(text);
 
-				// Check if response body is valid JSON
-				if (!jsonData) {
+				// OpenRouter-compatible gateways may let unmatched API routes fall
+				// through to a Next.js HTML 404 page. Surfacing that document raw
+				// makes the chat error unreadable and reveals no useful detail.
+				if (isHtmlErrorPage) {
+					errorReason = `The requested API endpoint was not found on the server (HTTP 404).`;
+				} else if (!jsonData) {
 					errorReason = text;
 				} else {
 					errorReason = JSON.stringify(jsonData);

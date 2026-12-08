@@ -4,6 +4,14 @@ This file provides instructions for AI coding agents working with the VS Code co
 
 For detailed project overview, architecture, coding guidelines, and validation steps, see the [Copilot Instructions](.github/copilot-instructions.md).
 
+## Remote SSH server releases
+
+- `.github/workflows/vega-ssh-server.yml` builds and publishes the Linux x64 remote extension host for every push to `damaged-dolphin` and every `v[0-9]*` tag. A branch push builds the pushed tip. Earlier commits in a multi-commit push need a separate manual run if they are used as clients.
+- Open Remote SSH reads `product.json` `serverDownloadUrlTemplate` and downloads `vegaide-reh-linux-x64.tar.gz` from the GitHub release tagged `ssh-<full client commit>`. The remote server and packaged client must use the same commit. Dev runs use the checkout's `git rev-parse HEAD`. Unpushed commits and other branches need a matching published server before connecting.
+- Wait for both **Build Linux x64 server** and **publish** in GitHub Actions before testing SSH. Verify the release asset and its public download URL if installation returns HTTP 404. The workflow currently publishes Linux x64 only.
+- To build a commit manually, run **VEGA IDE SSH server** through GitHub Actions with the desired branch or tag selected and `publish` enabled. Confirm the workflow's `headSha` matches the client commit. Publishing requires GitHub Actions permission to write repository contents.
+- Do not substitute another commit's server archive or disable strict server validation to work around a missing build. Preserve commit-keyed URLs and the server build's commit check.
+
 ## UI branding
 
 The product is **VEGA IDE**. Every user-visible product name — window title, sign-in and setup dialogs, terms footers, walkthroughs, output channels, account/provider labels — must read `VEGA IDE`. Never write `GitHub Copilot`, `VEGA Code`, `VEGA Copilot`, `API VEGA`, `VEGA's`, or a bare `VEGA` as the product name in strings shown to users. Feature and plan names keep bare `Copilot` (`Copilot Pro`, `Copilot CLI`, `Copilot Edits`).
@@ -46,6 +54,7 @@ The product icon is a raster PNG (terminal window on a dark rounded square; sour
 - **Every fetch in `vegaApi.ts` must keep `AbortSignal.timeout(REQUEST_TIMEOUT_MS)` (15 s)** — api.vega.chat can blackhole TCP connects, and a bare fetch hangs ~60 s+ on the OS TCP timeout, which looked like a dead sign-in button. The onboarding button also goes `busy`/disabled for the whole `signIn()` await and shows a `withProgress` notification during `requestDeviceCode`, so add new API calls with a signal too — never a naked `fetch`.
 - `defaultAccountService.signIn()` first waits on `initBarrier` (the startup `provider.refresh()`); for provider id `vega`, token entitlements are short-circuited offline (`defaultAccount.ts`), but entitlements/MCP-registry requests still hit the network when signed in.
 - **Every request to `api.vega.chat` carries OpenRouter app attribution headers** (`HTTP-Referer: https://api.vega.chat`, `X-OpenRouter-Title: VEGA`, `X-OpenRouter-Categories: general-chat`), declared once per package as `VEGA_ATTRIBUTION_HEADERS`: `extensions/vega-authentication/src/vegaApi.ts` (merged into `JSON_HEADERS`), `extensions/copilot/src/platform/authentication/common/vega.ts` (injected by `FetcherService.fetch`/`createWebSocket` for any api.vega.chat URL), `src/vs/platform/agentHost/common/githubEndpoints.ts` (agent-host `CopilotApiService` fetch wrapper + Copilot SDK `ProviderConfig.headers`, plus the workbench `/pricing` catalog fetch). New api.vega.chat call sites should merge them the same way; caller headers always win on collision.
+- The VEGA `/api/v1/models` catalog is OpenRouter-shaped. Its `endpoints` array is authoritative: only rows with `/api/v1/chat/completions` and text output are interactive chat models (`:batch`, image, video, and extraction rows must stay out of the picker), and `/api/v1/embeddings` rows are required before registering embeddings. `supported_parameters` is the request-control allowlist (`tools`, sampling controls, `max_tokens` vs `max_completion_tokens`, `reasoning_effort`); do not hard-code those capabilities. Copilot Auto must stay hidden for VEGA unless the gateway implements CAPI's `/auto` protocol.
 
 ## UI localization (Russian default)
 

@@ -138,10 +138,15 @@ function readTelemetryRequestId(headers: Headers, name: string): string | undefi
 	return value && value.length <= 128 && /^[a-z0-9:-]+$/i.test(value) ? value : undefined;
 }
 
+interface IUtilityModelSelection {
+	readonly id: string;
+	readonly supportedParameters?: readonly string[];
+}
+
 interface ICachedClient {
 	readonly capiClient: CAPIClient;
 	readonly expiresAt: number;
-	readonly utilityModelIdsByFamily: Map<string, string>;
+	readonly utilityModelIdsByFamily: Map<string, IUtilityModelSelection>;
 	/** The raw Copilot entitlement SKU returned by `/copilot_internal/user`, when present. */
 	readonly copilotSku?: string;
 	/** GitHub login returned by `/copilot_internal/user`, when present. */
@@ -290,6 +295,53 @@ function rewriteVegaRequestUrl(url: string | URL): string | URL {
 	return url;
 }
 
+function vegaModelEndpoints(model: Record<string, unknown>): readonly string[] | undefined {
+	return Array.isArray(model['endpoints']) ? model['endpoints'].filter((endpoint): endpoint is string => typeof endpoint === 'string') : undefined;
+}
+
+function vegaModelOutputModalities(model: Record<string, unknown>): readonly string[] {
+	const architecture = model['architecture'] as { output_modalities?: unknown; modality?: unknown } | undefined;
+	if (Array.isArray(architecture?.output_modalities)) {
+		return architecture.output_modalities.filter((modality): modality is string => typeof modality === 'string');
+	}
+	const modality = typeof architecture?.modality === 'string' ? architecture.modality : 'text->text';
+	return modality.split('->')[1]?.split('+') ?? ['text'];
+}
+
+function hasVegaEndpoint(model: Record<string, unknown>, endpoint: string): boolean {
+	const endpoints = vegaModelEndpoints(model);
+	// Older catalog snapshots did not publish endpoints; preserve the historical
+	// chat assumption for them. Once published, the list is authoritative.
+	return endpoints === undefined || endpoints.includes(endpoint);
+}
+
+/** Whether an OpenRouter catalog row can serve interactive Chat Completions traffic. */
+function isVegaInteractiveChatModel(model: Record<string, unknown>): boolean {
+	return hasVegaEndpoint(model, '/api/v1/chat/completions') && vegaModelOutputModalities(model).includes('text');
+}
+
+/** Marks a deterministic small utility/default model instead of depending on catalog order. */
+function markVegaFallbackModel(models: CCAModel[]): CCAModel[] {
+	if (models.some(model => model.is_chat_fallback)) {
+		return models;
+	}
+	const preferredUtilityIds = [
+		'openai/gpt-4o-mini',
+		'openai/gpt-4.1-mini',
+		'openai/gpt-5-mini',
+		'anthropic/claude-haiku-4.5',
+	];
+	const supportsTools = (model: CCAModel): boolean => model.capabilities?.supports?.tool_calls === true;
+	const fallback = preferredUtilityIds.map(id => models.find(model => model.id === id && supportsTools(model))).find(model => model !== undefined)
+		?? models.find(supportsTools)
+		?? models[0];
+	if (fallback) {
+		fallback.is_chat_fallback = true;
+		fallback.is_chat_default = true;
+	}
+	return models;
+}
+
 /**
  * Normalize an OpenRouter-style model record (as served by
  * `GET api.vega.chat/api/v1/models`) into the {@link CCAModel} shape
@@ -300,8 +352,26 @@ function normalizeVegaModel(model: Record<string, unknown>): CCAModel {
 	const architecture = model['architecture'] as { input_modalities?: unknown } | undefined;
 	const topProvider = model['top_provider'] as { max_completion_tokens?: number; context_length?: number } | undefined;
 	const contextLength = typeof model['context_length'] === 'number' ? model['context_length'] : topProvider?.context_length;
-	const vision = Array.isArray(architecture?.input_modalities) && architecture.input_modalities.includes('image');
-	const isAnthropic = id.startsWith('anthropic/');
+	const inputModalities = Array.isArray(architecture?.input_modalities) ? architecture.input_modalities : [];
+	const vision = inputModalities.includes('image');
+	const supportedParameters = Array.isArray(model['supported_parameters'])
+		? model['supported_parameters'].filter((parameter): parameter is string => typeof parameter === 'string')
+		: [];
+	const supportsTools = supportedParameters.includes('tools');
+	const reasoning = model['reasoning'] as { supported_efforts?: unknown } | undefined;
+	const reasoningEfforts = reasoning?.supported_efforts === null
+		? ['max', 'xhigh', 'high', 'medium', 'low', 'minimal', 'none']
+		: Array.isArray(reasoning?.supported_efforts)
+			? reasoning.supported_efforts.filter((effort): effort is string => typeof effort === 'string')
+			: undefined;
+	const catalogEndpoints = vegaModelEndpoints(model);
+	const supportedEndpoints = Array.isArray(model['supported_endpoints'])
+		? model['supported_endpoints'] as string[]
+		: [
+			...(catalogEndpoints === undefined || catalogEndpoints.includes('/api/v1/chat/completions') ? ['/chat/completions'] : []),
+			...(catalogEndpoints?.includes('/api/v1/responses') ? ['/responses'] : []),
+			...(catalogEndpoints?.includes('/api/v1/messages') ? ['/v1/messages'] : []),
+		];
 	// VEGA/OpenRouter pricing is USD per token; the downstream normalizer
 	// scales `input_price` by `1e6 / batch_size`, so with batch_size 1 the
 	// raw per-token values land as per-million-token prices.
@@ -320,6 +390,13 @@ function normalizeVegaModel(model: Record<string, unknown>): CCAModel {
 			context_max: contextLength,
 		},
 	} : undefined;
+	const supports = {
+		streaming: true,
+		tool_calls: supportsTools,
+		parallel_tool_calls: supportedParameters.includes('parallel_tool_calls'),
+		vision,
+		...(reasoningEfforts?.length ? { reasoning_effort: reasoningEfforts } : {}),
+	};
 	return {
 		...model,
 		id,
@@ -334,11 +411,9 @@ function normalizeVegaModel(model: Record<string, unknown>): CCAModel {
 		preview: model['preview'] === true,
 		policy: (model['policy'] as CCAModel['policy']) ?? { state: 'enabled', terms: '' },
 		billing: (model['billing'] as CCAModel['billing']) ?? { is_premium: false, multiplier: 0, restricted_to: [], token_prices: tokenPrices },
-		supported_endpoints: Array.isArray(model['supported_endpoints'])
-			? model['supported_endpoints'] as string[]
-			: (isAnthropic ? ['/v1/messages', '/chat/completions', '/responses'] : ['/chat/completions', '/responses']),
+		supported_endpoints: supportedEndpoints,
 		capabilities: (model['capabilities'] as CCAModel['capabilities']) ?? {
-			family: id.split('/').pop() ?? id,
+			family: id.includes('/') ? id.slice(id.indexOf('/') + 1) : id,
 			type: 'chat',
 			object: 'model_capabilities',
 			tokenizer: 'o200k_base',
@@ -347,12 +422,7 @@ function normalizeVegaModel(model: Record<string, unknown>): CCAModel {
 				max_output_tokens: topProvider?.max_completion_tokens ?? Math.min(contextLength ?? 128_000, 8_192),
 				max_prompt_tokens: contextLength ?? 128_000,
 			},
-			supports: {
-				streaming: true,
-				tool_calls: true,
-				parallel_tool_calls: true,
-				vision,
-			},
+			supports,
 		},
 	} as CCAModel;
 }
@@ -458,6 +528,9 @@ export class CopilotApiError extends Error {
  * `messages`); pass `"CAPI models request failed"` for the `models()` path.
  */
 function buildCopilotApiHttpError(status: number, statusText: string, bodyText: string, prefix = 'CAPI request failed'): CopilotApiError {
+	if (/^\s*(?:<!doctype\s+html|<html[\s>])/i.test(bodyText)) {
+		bodyText = `The server returned an HTML error page instead of an API response (HTTP ${status}).`;
+	}
 	let envelope: Anthropic.ErrorResponse | undefined;
 	if (bodyText) {
 		try {
@@ -804,9 +877,13 @@ export class CopilotApiService extends Disposable implements ICopilotApiService 
 
 		const json = await response.json();
 		const data = json.data ?? [];
-		// VEGA serves OpenRouter-shaped records; lift them into the CCA model
-		// shape so downstream capability/picker logic keeps working.
-		return isVegaApiKey(githubToken) ? data.map(normalizeVegaModel) : data;
+		// VEGA serves OpenRouter-shaped records; lift interactive chat rows into
+		// the CCA model shape so downstream capability/picker logic keeps working.
+		// Rows exclusive to batches, images, videos, or extractions are not valid
+		// interactive Copilot models even though they share the public catalog.
+		return isVegaApiKey(githubToken)
+			? markVegaFallbackModel(data.filter(isVegaInteractiveChatModel).map(normalizeVegaModel))
+			: data;
 	}
 
 	async responses(
@@ -869,18 +946,25 @@ export class CopilotApiService extends Disposable implements ICopilotApiService 
 			// Attribute the call to the account whose credential sends it, even if
 			// the signed-in account changes before the call completes.
 			call.gitHubTelemetry = toUtilityModelCallGitHubTelemetry(entry);
-			const modelId = call.modelId = await this._resolveUtilityModelId(githubToken, UTILITY_DEFAULT_MODEL_FAMILY);
+			const utilityModel = await this._resolveUtilityModel(githubToken, UTILITY_DEFAULT_MODEL_FAMILY);
+			const modelId = call.modelId = utilityModel.id;
 			const requestId = call.requestId = generateUuid();
 
 			this._logService.debug('[CopilotApiService] POST chat completions', `model=${modelId} requestId=${requestId}`);
 
+			const supportedParameters = isVegaApiKey(githubToken) ? utilityModel.supportedParameters : undefined;
+			const supportsParameter = (parameter: string) => !supportedParameters || supportedParameters.includes(parameter);
+			const tokenLimit = request.maxTokens === undefined ? {}
+				: supportsParameter('max_tokens') ? { max_tokens: request.maxTokens }
+					: supportsParameter('max_completion_tokens') ? { max_completion_tokens: request.maxTokens }
+						: {};
 			const body = JSON.stringify({
 				model: modelId,
 				messages: request.messages.map(m => ({ role: m.role, content: m.content })),
 				stream: false,
-				temperature: request.temperature ?? UTILITY_DEFAULT_TEMPERATURE,
-				top_p: UTILITY_DEFAULT_TOP_P,
-				max_tokens: request.maxTokens,
+				...(supportsParameter('temperature') ? { temperature: request.temperature ?? UTILITY_DEFAULT_TEMPERATURE } : {}),
+				...(supportsParameter('top_p') ? { top_p: UTILITY_DEFAULT_TOP_P } : {}),
+				...tokenLimit,
 			});
 
 			const response = call.response = await capiClient.makeRequest<Response>(
@@ -1437,7 +1521,7 @@ export class CopilotApiService extends Disposable implements ICopilotApiService 
 	 * `gpt-4o-mini`). Cached with the per-GitHub-token CAPI client so
 	 * endpoint or authentication invalidation also clears the model id.
 	 */
-	private async _resolveUtilityModelId(githubToken: string, modelFamily: string): Promise<string> {
+	private async _resolveUtilityModel(githubToken: string, modelFamily: string): Promise<IUtilityModelSelection> {
 		const entry = await this._getEntryForToken(githubToken);
 		const cached = entry.utilityModelIdsByFamily.get(modelFamily);
 		if (cached) {
@@ -1454,8 +1538,12 @@ export class CopilotApiService extends Disposable implements ICopilotApiService 
 			throw new Error(`No CAPI model available for family '${modelFamily}'`);
 		}
 
-		entry.utilityModelIdsByFamily.set(modelFamily, match.id);
-		return match.id;
+		const supportedParameters = Array.isArray((match as unknown as { supported_parameters?: unknown }).supported_parameters)
+			? (match as unknown as { supported_parameters: unknown[] }).supported_parameters.filter((parameter): parameter is string => typeof parameter === 'string')
+			: undefined;
+		const selection = { id: match.id, supportedParameters };
+		entry.utilityModelIdsByFamily.set(modelFamily, selection);
+		return selection;
 	}
 
 	// #endregion

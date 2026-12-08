@@ -20,9 +20,12 @@ import type { LanguageModelChatInformation, LanguageModelConfigurationSchema } f
  *  - other families   → 'medium' if available
  *  - fallback         → the first advertised level
  */
-export function pickDefaultReasoningEffort(effortLevels: readonly string[], family: string): string | undefined {
+export function pickDefaultReasoningEffort(effortLevels: readonly string[], family: string, declaredDefault?: string): string | undefined {
 	if (effortLevels.length === 0) {
 		return undefined;
+	}
+	if (declaredDefault && effortLevels.includes(declaredDefault)) {
+		return declaredDefault;
 	}
 	const lowerFamily = family.toLowerCase();
 	const defaultsToMedium = /^claude-(?:opus|haiku)-5[.-]5(?![.\d])/.test(lowerFamily);
@@ -75,14 +78,14 @@ export function getReasoningEffortLabel(level: string): string {
  * and localized descriptions so the picker stays consistent across the
  * Copilot and BYOK code paths.
  */
-export function buildReasoningEffortSchemaProperty(effortLevels: readonly string[], family: string): NonNullable<LanguageModelConfigurationSchema['properties']>[string] {
+export function buildReasoningEffortSchemaProperty(effortLevels: readonly string[], family: string, declaredDefault?: string): NonNullable<LanguageModelConfigurationSchema['properties']>[string] {
 	return {
 		type: 'string',
 		title: l10n.t('Effort Level'),
 		enum: effortLevels,
 		enumItemLabels: effortLevels.map(getReasoningEffortLabel),
 		enumDescriptions: effortLevels.map(getReasoningEffortDescription),
-		default: pickDefaultReasoningEffort(effortLevels, family),
+		default: pickDefaultReasoningEffort(effortLevels, family, declaredDefault),
 		group: 'navigation',
 	};
 }

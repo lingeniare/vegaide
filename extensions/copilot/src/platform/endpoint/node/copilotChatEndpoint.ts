@@ -73,10 +73,23 @@ export class CopilotChatEndpoint extends ChatEndpoint {
 	}
 
 	protected override getCompletionsCallback(): RawMessageConversionCallback | undefined {
+		const echoOpenRouterReasoning = !!this.modelMetadata.echoReasoningContent;
 		return (out, data) => {
-			if (data && data.id) {
+			if (!data) {
+				return;
+			}
+			const text = Array.isArray(data.text) ? data.text.join('') : data.text;
+			if (echoOpenRouterReasoning) {
+				// VEGA/OpenRouter upstreams such as DeepSeek/Kimi/Moonshot require
+				// reasoning from assistant tool-call turns to be replayed using these
+				// provider-native fields. Do not send CAPI's proprietary spelling there.
+				out.reasoning_content = text;
+				out.reasoning = text;
+				return;
+			}
+			if (data.id) {
 				out.reasoning_opaque = data.id;
-				out.reasoning_text = Array.isArray(data.text) ? data.text.join('') : data.text;
+				out.reasoning_text = text;
 			}
 		};
 	}

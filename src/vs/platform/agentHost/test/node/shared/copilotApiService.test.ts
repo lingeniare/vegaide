@@ -1333,6 +1333,36 @@ suite('CopilotApiService', () => {
 			assert.strictEqual(JSON.parse(capturedBody ?? '{}').max_tokens, 32);
 		});
 
+		test('VEGA utility completions honor supported_parameters and token parameter selection', async () => {
+			let capturedBody: string | undefined;
+			const service = createService(async (input, init) => {
+				const url = getUrl(input);
+				if (url.endsWith('/models')) {
+					return modelsResponse([{
+						id: 'openai/gpt-4o-mini',
+						endpoints: ['/api/v1/chat/completions'],
+						architecture: { output_modalities: ['text'] },
+						supported_parameters: ['tools', 'max_completion_tokens'],
+					}]);
+				}
+				capturedBody = init?.body as string;
+				return new Response(JSON.stringify({ choices: [{ message: { content: 'Generated title' } }] }), { status: 200 });
+			});
+
+			await service.utilityChatCompletion('sk-apivega-test-key', {
+				messages: [{ role: 'user', content: 'Generate a title' }],
+				maxTokens: 32,
+				telemetry: { source: 'title' },
+			});
+
+			const body = JSON.parse(capturedBody ?? '{}');
+			assert.strictEqual(body.model, 'openai/gpt-4o-mini');
+			assert.strictEqual(body.max_completion_tokens, 32);
+			assert.strictEqual(body.max_tokens, undefined);
+			assert.strictEqual(body.temperature, undefined);
+			assert.strictEqual(body.top_p, undefined);
+		});
+
 		test('uses the GitHub OAuth token directly for utility completions', async () => {
 			const requests: Array<{ url: string; authorization: string | undefined }> = [];
 			const service = createService(async (input, init) => {
@@ -2166,6 +2196,26 @@ suite('CopilotApiService', () => {
 			);
 		});
 
+		test('non-2xx with HTML body: synthesizes a concise api_error instead of the document', async () => {
+			const { fetch: fetchFn } = routingFetch(
+				() => new Response('<!doctype html><html><body>Next.js 404 page</body></html>', { status: 404, statusText: 'Not Found' }),
+			);
+			const service = createService(fetchFn);
+
+			const err = await captureCopilotApiError(service.messages('gh-tok', baseRequest));
+			assert.deepStrictEqual(
+				{ status: err.status, envelope: err.envelope },
+				{
+					status: 404,
+					envelope: {
+						type: 'error',
+						error: { type: 'api_error', message: 'The server returned an HTML error page instead of an API response (HTTP 404).' },
+						request_id: null,
+					},
+				},
+			);
+		});
+
 		test('non-2xx with empty body: synthesizes api_error envelope using status text', async () => {
 			const { fetch: fetchFn } = routingFetch(
 				() => new Response('', { status: 502, statusText: 'Bad Gateway' }),
@@ -2526,6 +2576,59 @@ suite('CopilotApiService', () => {
 
 			const result = await service.models('gh-tok');
 			assert.deepStrictEqual(result, []);
+		});
+
+		test('VEGA catalog filtering drops batch-only and non-chat endpoint rows', async () => {
+			const service = createService(async () => modelsResponse([
+				{ id: 'openai/gpt-4o-mini', endpoints: ['/api/v1/chat/completions'], architecture: { output_modalities: ['text'] } },
+				{ id: 'openai/gpt-5:batch', endpoints: ['/api/v1/batches'], architecture: { output_modalities: ['text'] } },
+				{ id: 'openai/image-1', endpoints: ['/api/v1/images'], architecture: { output_modalities: ['image'] } },
+			]));
+
+			const result = await service.models('sk-apivega-test-key');
+			assert.deepStrictEqual(result.map(model => model.id), ['openai/gpt-4o-mini']);
+		});
+
+		test('VEGA normalization honors supported_parameters and reasoning metadata', async () => {
+			const service = createService(async () => modelsResponse([
+				{
+					id: 'openai/gpt-5.2-codex',
+					endpoints: ['/api/v1/chat/completions', '/api/v1/responses'],
+					architecture: { input_modalities: ['text', 'image'], output_modalities: ['text'] },
+					supported_parameters: ['max_completion_tokens', 'reasoning_effort'],
+					reasoning: { supported_efforts: ['low', 'medium', 'high'], default_effort: 'medium' },
+				},
+			]));
+
+			const [model] = await service.models('sk-apivega-test-key');
+			assert.strictEqual(model.capabilities.supports.tool_calls, false);
+			assert.strictEqual(model.capabilities.supports.parallel_tool_calls, false);
+			assert.strictEqual(model.capabilities.supports.vision, true);
+			assert.deepStrictEqual((model.capabilities.supports as unknown as { reasoning_effort?: string[] }).reasoning_effort, ['low', 'medium', 'high']);
+			assert.deepStrictEqual(model.supported_endpoints, ['/chat/completions', '/responses']);
+		});
+
+		test('VEGA fallback model is deterministic rather than catalog-order dependent', async () => {
+			const service = createService(async () => modelsResponse([
+				{ id: 'stealth/tinsel-alpha', endpoints: ['/api/v1/chat/completions'], architecture: { output_modalities: ['text'] } },
+				{ id: 'openai/gpt-4o-mini', endpoints: ['/api/v1/chat/completions'], architecture: { output_modalities: ['text'] }, supported_parameters: ['tools'] },
+			]));
+
+			const result = await service.models('sk-apivega-test-key');
+			const fallback = result.find(model => model.is_chat_fallback);
+			assert.strictEqual(fallback?.id, 'openai/gpt-4o-mini');
+			assert.strictEqual(fallback?.is_chat_default, true);
+		});
+
+		test('VEGA fallback selection skips models without tool support', async () => {
+			const service = createService(async () => modelsResponse([
+				{ id: 'first/no-tools', endpoints: ['/api/v1/chat/completions'], architecture: { output_modalities: ['text'] }, supported_parameters: [] },
+				{ id: 'openai/gpt-4o-mini', endpoints: ['/api/v1/chat/completions'], architecture: { output_modalities: ['text'] }, supported_parameters: [] },
+				{ id: 'vendor/tool-capable', endpoints: ['/api/v1/chat/completions'], architecture: { output_modalities: ['text'] }, supported_parameters: ['tools'] },
+			]));
+
+			const result = await service.models('sk-apivega-test-key');
+			assert.strictEqual(result.find(model => model.is_chat_fallback)?.id, 'vendor/tool-capable');
 		});
 
 		test('sends Bearer token in Authorization header', async () => {

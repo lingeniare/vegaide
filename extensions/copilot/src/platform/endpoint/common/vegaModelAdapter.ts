@@ -28,11 +28,20 @@ export interface IVegaModelEntry {
 		readonly is_moderated?: boolean;
 	};
 	readonly supported_parameters?: readonly string[];
+	readonly endpoints?: readonly string[];
+	readonly reasoning?: {
+		readonly mandatory?: boolean;
+		readonly default_enabled?: boolean;
+		readonly supported_efforts?: readonly string[] | null;
+		readonly default_effort?: string;
+	};
 	readonly pricing?: { readonly prompt?: string; readonly completion?: string };
 }
 
 const DEFAULT_CONTEXT_WINDOW = 128000;
 const DEFAULT_MAX_OUTPUT_TOKENS = 4096;
+const VEGA_CHAT_COMPLETIONS_ENDPOINT = '/api/v1/chat/completions';
+const VEGA_EMBEDDINGS_ENDPOINT = '/api/v1/embeddings';
 
 /** Detects an OpenRouter-shaped model entry (i.e. not a CAPI `capabilities` payload). */
 export function isVegaModelEntry(model: unknown): model is IVegaModelEntry {
@@ -62,21 +71,119 @@ function outputModalities(entry: IVegaModelEntry): readonly string[] {
 	return modality.split('->')[1].split('+');
 }
 
+function hasEndpoint(entry: IVegaModelEntry, endpoint: string): boolean {
+	// Older catalog snapshots did not publish `endpoints`; preserve the
+	// historical assumption for those entries. When the field is present it is
+	// authoritative — batch-only and image/video/extraction models must not be
+	// advertised as interactive chat models.
+	return entry.endpoints === undefined || entry.endpoints.includes(endpoint);
+}
+
+/** Whether the OpenRouter entry can serve interactive Chat Completions traffic. */
+export function isVegaChatModelEntry(entry: IVegaModelEntry): boolean {
+	return hasEndpoint(entry, VEGA_CHAT_COMPLETIONS_ENDPOINT) && outputModalities(entry).includes('text');
+}
+
+/** Whether the OpenRouter entry can serve embeddings traffic. */
+export function isVegaEmbeddingModelEntry(entry: IVegaModelEntry): boolean {
+	return hasEndpoint(entry, VEGA_EMBEDDINGS_ENDPOINT) && outputModalities(entry).some(m => m === 'embeddings' || m === 'embedding');
+}
+
+/** Whether the catalog entry belongs in the client-side model metadata at all. */
+export function shouldIncludeVegaModelEntry(entry: IVegaModelEntry): boolean {
+	return isVegaChatModelEntry(entry) || isVegaEmbeddingModelEntry(entry);
+}
+
+function tokenizerType(entry: IVegaModelEntry): TokenizerType {
+	switch (entry.architecture?.tokenizer) {
+		case 'Llama3':
+			return TokenizerType.Llama3;
+		case 'GPT':
+		default:
+			// OpenRouter does not expose exact tokenizer implementations for most
+			// vendors. O200K is the closest common approximation; Llama3 is the
+			// only non-OpenAI tokenizer this client can count exactly.
+			return TokenizerType.O200K;
+	}
+}
+
+function modelFamily(id: string): string {
+	return id.includes('/') ? id.slice(id.indexOf('/') + 1) : id;
+}
+
+const GATEWAY_REASONING_EFFORTS = ['max', 'xhigh', 'high', 'medium', 'low', 'minimal', 'none'] as const;
+
+function supportedReasoningEfforts(entry: IVegaModelEntry): readonly string[] | undefined {
+	const efforts = entry.reasoning?.supported_efforts;
+	if (efforts === null) {
+		// OpenRouter publishes null when the model accepts every gateway effort level.
+		return GATEWAY_REASONING_EFFORTS;
+	}
+	return efforts;
+}
+
+function defaultReasoningEffort(entry: IVegaModelEntry, supportedEfforts: readonly string[] | undefined): string | undefined {
+	const declaredDefault = entry.reasoning?.default_effort;
+	if (entry.reasoning?.default_enabled === false && !entry.reasoning.mandatory && supportedEfforts?.includes('none')) {
+		// `reasoning_effort` enables reasoning as a side effect. A catalog row whose
+		// default state is explicitly off must not be turned on merely because the
+		// picker populated its declared default effort.
+		return 'none';
+	}
+	return declaredDefault;
+}
+
+function tokenParameter(entry: IVegaModelEntry): 'max_tokens' | 'max_completion_tokens' | 'none' | undefined {
+	if (!entry.supported_parameters) {
+		return undefined;
+	}
+	if (entry.supported_parameters.includes('max_tokens')) {
+		return 'max_tokens';
+	}
+	if (entry.supported_parameters.includes('max_completion_tokens')) {
+		return 'max_completion_tokens';
+	}
+	return 'none';
+}
+
+const preferredUtilityModelIds = [
+	'openai/gpt-4o-mini',
+	'openai/gpt-4.1-mini',
+	'openai/gpt-5-mini',
+	'anthropic/claude-haiku-4.5',
+];
+
+/**
+ * Selects the deterministic utility/default model for an OpenRouter-shaped
+ * catalog. Utility flows may issue tool calls, so catalog order and
+ * tool-less chat models are only a last resort.
+ */
+export function selectVegaUtilityModel(models: readonly IModelAPIResponse[]): IChatModelInformation | undefined {
+	const chatModels = models.filter((model): model is IChatModelInformation => model.capabilities.type === 'chat');
+	const toolCapable = chatModels.filter(model => !!model.capabilities.supports.tool_calls);
+	return preferredUtilityModelIds
+		.map(id => toolCapable.find(model => model.id === id))
+		.find(model => model !== undefined)
+		?? toolCapable[0]
+		?? chatModels[0];
+}
+
 /**
  * Normalizes a VEGA model listing entry into the CAPI `IModelAPIResponse`
- * shape consumed by the endpoint provider and model picker. All models are
- * routed over the chat completions wire API (`/chat/completions`), which
- * VEGA serves OpenAI-compatibly for every listed model.
+ * shape consumed by the endpoint provider and model picker. Interactive models
+ * are routed over the chat completions wire API (`/chat/completions`), the one
+ * OpenAI-compatible wire format common to the whole catalog.
  */
 export function toVegaModelInformation(entry: IVegaModelEntry): IModelAPIResponse {
 	const contextWindow = entry.context_length ?? entry.top_provider?.context_length ?? DEFAULT_CONTEXT_WINDOW;
 	const maxOutputTokens = entry.top_provider?.max_completion_tokens ?? DEFAULT_MAX_OUTPUT_TOKENS;
 	const inputs = inputModalities(entry);
-	const outputs = outputModalities(entry);
 	const supportsTools = supportsParameter(entry, 'tools');
-	const supportsVision = inputs.some(m => m === 'image' || m === 'file');
+	const supportsVision = inputs.includes('image');
 	const supportsReasoning = supportsParameter(entry, 'reasoning') || supportsParameter(entry, 'include_reasoning');
-	const isEmbedding = outputs.some(m => m === 'embeddings' || m === 'embedding');
+	const reasoningEfforts = supportedReasoningEfforts(entry);
+	const isEmbedding = isVegaEmbeddingModelEntry(entry) && !isVegaChatModelEntry(entry);
+	const family = modelFamily(entry.id);
 
 	const base = {
 		id: entry.id,
@@ -95,19 +202,23 @@ export function toVegaModelInformation(entry: IVegaModelEntry): IModelAPIRespons
 			...base,
 			capabilities: {
 				type: 'embeddings',
-				family: entry.id,
-				tokenizer: TokenizerType.O200K,
+				family,
+				tokenizer: tokenizerType(entry),
 				limits: { max_inputs: 1 },
 			},
 		} satisfies IEmbeddingModelInformation;
 	}
 
-	return {
+	const chatModel: IChatModelInformation = {
 		...base,
+		supportedParameters: entry.supported_parameters,
+		chatCompletionsTokenParameter: tokenParameter(entry),
+		echoReasoningContent: supportsReasoning,
+		defaultReasoningEffort: defaultReasoningEffort(entry, reasoningEfforts),
 		capabilities: {
 			type: 'chat',
-			family: entry.id,
-			tokenizer: TokenizerType.O200K,
+			family,
+			tokenizer: tokenizerType(entry),
 			limits: {
 				max_prompt_tokens: contextWindow,
 				max_output_tokens: maxOutputTokens,
@@ -116,10 +227,13 @@ export function toVegaModelInformation(entry: IVegaModelEntry): IModelAPIRespons
 			supports: {
 				streaming: true,
 				tool_calls: supportsTools,
-				parallel_tool_calls: supportsTools,
+				parallel_tool_calls: supportsParameter(entry, 'parallel_tool_calls'),
 				vision: supportsVision,
+				prediction: supportsParameter(entry, 'prediction'),
 				thinking: supportsReasoning,
+				reasoning_effort: reasoningEfforts ? [...reasoningEfforts] : undefined,
 			},
 		},
-	} satisfies IChatModelInformation;
+	};
+	return chatModel;
 }

@@ -157,6 +157,23 @@ describe('ChatMLFetcherImpl retry logic', () => {
 			expect(mockFetcherService.fetchCallCount).toBe(1);
 		});
 
+		it('sanitizes an HTML gateway 404 page instead of surfacing the document', async () => {
+			mockFetcherService.queueResponse(Response.fromText(
+				404,
+				'Not Found',
+				new FakeHeaders(new Map([['content-type', 'text/html; charset=utf-8']])),
+				'<!doctype html><html><body>Next.js 404 page</body></html>',
+				'node-fetch'
+			));
+
+			const result = await fetcher.fetchMany(createBaseOpts(), cancellationTokenSource.token);
+
+			expect(result.type).toBe(ChatFetchResponseType.NotFound);
+			if (result.type === ChatFetchResponseType.NotFound) {
+				expect(result.reason).toBe('The requested API endpoint was not found on the server (HTTP 404).');
+			}
+		});
+
 		it('does not retry when enableRetryOnError is false', async () => {
 			mockFetcherService.queueResponse(createErrorResponse(500, 'Internal Server Error'));
 

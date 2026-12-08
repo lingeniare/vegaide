@@ -982,6 +982,9 @@ export interface ICredentialProviderModelRow {
 	readonly maxContextWindow?: number;
 	readonly maxOutputTokens?: number;
 	readonly maxPromptTokens?: number;
+	readonly supportsVision?: boolean;
+	readonly supportsToolCalls?: boolean;
+	readonly supportsReasoningEffort?: boolean;
 }
 
 export function synthesizeCredentialProviderSessionConfig(template: NamedProviderConfig, models: readonly ICredentialProviderModelRow[]): ICopilotByokSessionConfig {
@@ -998,14 +1001,23 @@ export function synthesizeCredentialProviderSessionConfig(template: NamedProvide
 		if (!providers.has(vendor)) {
 			providers.set(vendor, { ...template, name: vendor });
 		}
+		const capabilitySupports = {
+			...(model.supportsVision !== undefined ? { vision: model.supportsVision } : {}),
+			...(model.supportsToolCalls !== undefined ? { toolCalls: model.supportsToolCalls } : {}),
+			...(model.supportsReasoningEffort !== undefined ? { reasoningEffort: model.supportsReasoningEffort } : {}),
+		};
+		const localId = model.id.slice(slash + 1);
+		const behaviorBaseId = localId.split(':', 1)[0];
 		registered.push({
 			provider: vendor,
-			id: model.id.slice(slash + 1),
+			id: localId,
 			wireModel: model.id,
+			...(behaviorBaseId !== localId ? { modelId: behaviorBaseId } : {}),
 			...(model.name !== undefined ? { name: model.name } : {}),
 			...(model.maxPromptTokens !== undefined ? { maxPromptTokens: model.maxPromptTokens } : {}),
 			...(model.maxContextWindow !== undefined ? { maxContextWindowTokens: model.maxContextWindow } : {}),
 			...(model.maxOutputTokens !== undefined ? { maxOutputTokens: model.maxOutputTokens } : {}),
+			...(Object.keys(capabilitySupports).length ? { capabilities: { supports: capabilitySupports } } : {}),
 		});
 	}
 	return {

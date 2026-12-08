@@ -211,6 +211,7 @@ export class ChatEndpoint implements IChatEndpoint {
 	public readonly minThinkingBudget?: number;
 	public readonly maxThinkingBudget?: number;
 	public readonly supportsReasoningEffort?: string[];
+	public readonly defaultReasoningEffort?: string;
 	private readonly _supportsToolSearch: boolean | undefined;
 	public get supportsToolSearch(): boolean | undefined {
 		return this._supportsToolSearch;
@@ -275,6 +276,7 @@ export class ChatEndpoint implements IChatEndpoint {
 		this.minThinkingBudget = modelMetadata.capabilities.supports.min_thinking_budget;
 		this.maxThinkingBudget = modelMetadata.capabilities.supports.max_thinking_budget;
 		this.supportsReasoningEffort = modelMetadata.capabilities.supports.reasoning_effort;
+		this.defaultReasoningEffort = modelMetadata.defaultReasoningEffort;
 		this._supportsToolSearch = modelMetadata.capabilities.supports.tool_search ?? modelSupportsToolSearch(this);
 		this.supportsContextEditing = modelMetadata.capabilities.supports.context_editing ?? modelSupportsContextEditing(this);
 		this._supportsStreaming = !!modelMetadata.capabilities.supports.streaming;
@@ -384,6 +386,7 @@ export class ChatEndpoint implements IChatEndpoint {
 		// We really shouldn't make requests to models that don't support tool calls with tools though
 		if (body && !this.supportsToolCalls) {
 			delete body['tools'];
+			delete body['tool_choice'];
 		}
 
 		// If the model doesn't support streaming, don't ask for a streamed request
@@ -391,15 +394,66 @@ export class ChatEndpoint implements IChatEndpoint {
 			body.stream = false;
 		}
 
-		if (body && this.customModel && this.apiType === 'chatCompletions') {
+		if (body && this.apiType === 'chatCompletions') {
 			// Server-provided custom-model metadata does not reliably identify the underlying OpenAI-compatible provider.
-			const tokenParameter = this._configurationService.getExperimentBasedConfig(ConfigKey.Advanced.ChatCompletionsTokenParameter, this._expService);
+			// OpenRouter-compatible catalogs (VEGA) instead carry an explicit parameter allowlist.
+			const configuredTokenParameter = this.customModel
+				? this._configurationService.getExperimentBasedConfig(ConfigKey.Advanced.ChatCompletionsTokenParameter, this._expService)
+				: undefined;
+			const tokenParameter = this.modelMetadata.chatCompletionsTokenParameter ?? configuredTokenParameter;
 			if (tokenParameter === 'max_tokens' && body.max_completion_tokens !== undefined) {
 				body.max_tokens = body.max_completion_tokens;
 				delete body.max_completion_tokens;
 			} else if (tokenParameter === 'max_completion_tokens' && body.max_tokens !== undefined) {
 				body.max_completion_tokens = body.max_tokens;
 				delete body.max_tokens;
+			} else if (tokenParameter === 'none') {
+				delete body.max_tokens;
+				delete body.max_completion_tokens;
+			}
+
+			const supportedParameters = this.modelMetadata.supportedParameters;
+			if (supportedParameters) {
+				if (Array.isArray(body.messages)) {
+					for (const message of body.messages as CAPIChatMessage[]) {
+						delete message.copilot_references;
+						delete message.copilot_confirmations;
+						delete message.copilot_cache_control;
+						delete (message as { cot_id?: string }).cot_id;
+						delete (message as { cot_summary?: string }).cot_summary;
+						if (Array.isArray(message.content)) {
+							for (const part of message.content) {
+								if (part.type === 'image_url' && part.image_url && typeof part.image_url === 'object') {
+									delete (part.image_url as { media_type?: string }).media_type;
+								}
+							}
+						}
+					}
+				}
+				// OpenRouter's `supported_parameters` is authoritative for these
+				// optional request controls. Some upstream providers reject unknown
+				// controls with HTTP 400 instead of ignoring them.
+				for (const parameter of [
+					'temperature',
+					'top_p',
+					'top_k',
+					'frequency_penalty',
+					'presence_penalty',
+					'logit_bias',
+					'logprobs',
+					'top_logprobs',
+					'seed',
+					'stop',
+					'tool_choice',
+					'response_format',
+					'reasoning_effort',
+					'prediction',
+					'parallel_tool_calls',
+				] as const) {
+					if (!supportedParameters.includes(parameter)) {
+						delete (body as Record<string, unknown>)[parameter];
+					}
+				}
 			}
 		}
 
@@ -463,7 +517,27 @@ export class ChatEndpoint implements IChatEndpoint {
 	}
 
 	protected getCompletionsCallback(): RawMessageConversionCallback | undefined {
-		return undefined;
+		if (!this.modelMetadata.echoReasoningContent) {
+			return undefined;
+		}
+		const supportsThinking = !!this.modelMetadata.capabilities.supports.thinking;
+		return (out, data) => {
+			if (!data) {
+				return;
+			}
+			const text = Array.isArray(data.text) ? data.text.join('') : data.text;
+			if (data.id) {
+				out.cot_id = data.id;
+				out.cot_summary = text;
+			}
+			if (supportsThinking) {
+				// OpenRouter-compatible upstreams such as DeepSeek/Kimi/Moonshot
+				// require reasoning from assistant tool-call turns to be replayed in
+				// the next request. Echo both spellings used by their providers.
+				out.reasoning_content = text;
+				out.reasoning = text;
+			}
+		};
 	}
 
 	protected customizeMessagesBody(body: IEndpointBody): IEndpointBody {
@@ -494,15 +568,17 @@ export class ChatEndpoint implements IChatEndpoint {
 		// own body builders), the CAPI chat-completions path does not, so the UI
 		// thinking-effort selection (surfaced via modelCapabilities) and the
 		// ReasoningEffortOverride setting would otherwise be dropped. The override
-		// setting takes precedence over the UI selection; both are validated
-		// against the levels the model advertises.
+		// setting takes precedence over the UI selection, which in turn takes
+		// precedence over the catalog default; all are validated against the
+		// levels the model advertises.
 		// Keep the raw value so an explicitly empty `[]` (server declares no accepted
 		// levels) is distinguished from `undefined` (no declaration) and still surfaces
 		// a dropped client/override value below.
 		const declaredLevels = this.supportsReasoningEffort;
 		if (declaredLevels !== undefined) {
 			const candidateEffort = this._configurationService.getConfig(ConfigKey.Advanced.ReasoningEffortOverride)
-				?? options.modelCapabilities?.reasoningEffort;
+				?? options.modelCapabilities?.reasoningEffort
+				?? this.defaultReasoningEffort;
 			if (typeof candidateEffort === 'string' && candidateEffort.length > 0) {
 				if (declaredLevels.includes(candidateEffort)) {
 					body.reasoning_effort = candidateEffort;

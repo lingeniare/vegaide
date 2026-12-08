@@ -2,6 +2,8 @@ name: VEGA IDE SSH server
 
 on:
   push:
+    branches:
+      - damaged-dolphin
     tags:
       - 'v[0-9]*'
   workflow_dispatch:

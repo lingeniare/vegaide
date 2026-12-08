@@ -8,6 +8,7 @@ import { Raw } from '@vscode/prompt-tsx';
 import * as vscode from 'vscode';
 import { IAuthenticationService } from '../../../platform/authentication/common/authentication';
 import { CopilotToken } from '../../../platform/authentication/common/copilotToken';
+import { isVegaAuthSession } from '../../../platform/authentication/common/vega';
 import { IBlockedExtensionService } from '../../../platform/chat/common/blockedExtensionService';
 import { ChatFetchResponseType, ChatLocation, getErrorDetailsFromChatFetchError } from '../../../platform/chat/common/commonTypes';
 import { getTextPart } from '../../../platform/chat/common/globalStringUtils';
@@ -130,7 +131,7 @@ function buildConfigurationSchema(endpoint: IChatEndpoint): { configurationSchem
 	// Reasoning effort config
 	const effortLevels = endpoint.supportsReasoningEffort;
 	if (effortLevels && effortLevels.length > 1) {
-		properties.reasoningEffort = buildReasoningEffortSchemaProperty(effortLevels, endpoint.family.toLowerCase());
+		properties.reasoningEffort = buildReasoningEffortSchemaProperty(effortLevels, endpoint.family.toLowerCase(), endpoint.defaultReasoningEffort);
 	}
 
 	// Context size config
@@ -295,6 +296,10 @@ export class LanguageModelAccess extends Disposable implements IExtensionContrib
 		});
 	}
 
+	private get _isVegaBackend(): boolean {
+		return isVegaAuthSession(this._authenticationService.anySession) || this._authenticationService.copilotToken?.sku === 'vega';
+	}
+
 	private async _provideLanguageModelChatInfo(options: { silent: boolean }, token: vscode.CancellationToken): Promise<vscode.LanguageModelChatInformation[]> {
 		const session = await this._getToken();
 		if (!session) {
@@ -309,11 +314,20 @@ export class LanguageModelAccess extends Disposable implements IExtensionContrib
 			return this._currentModels;
 		}
 		const chatEndpoints = allEndpoints.filter(e => e.showInModelPicker || e.model === 'gpt-4o-mini');
-		const autoEndpoint = await this._automodeService.resolveAutoModePickerEndpoint(allEndpoints);
-		chatEndpoints.push(autoEndpoint);
+		// Copilot Auto is a CAPI-specific routing service (`POST /auto`). The
+		// OpenRouter-compatible VEGA gateway does not implement that API or its
+		// session tokens, so publishing the pseudo-model would produce a guaranteed
+		// 404 on the first turn.
+		const autoModeSupported = !this._isVegaBackend;
+		const autoEndpoint = autoModeSupported ? await this._automodeService.resolveAutoModePickerEndpoint(allEndpoints) : undefined;
+		if (autoEndpoint) {
+			chatEndpoints.push(autoEndpoint);
+		}
 		let defaultChatEndpoint: IChatEndpoint;
 		const defaultExpModel = this._expService.getTreatmentVariable<string>('chat.defaultLanguageModel')?.replace('copilot/', '');
-		if (this._authenticationService.copilotToken?.isNoAuthUser || !defaultExpModel || defaultExpModel === AutoChatEndpoint.pseudoModelId) {
+		if (!autoEndpoint) {
+			defaultChatEndpoint = chatEndpoints.find(e => e.isFallback) ?? chatEndpoints[0] ?? allEndpoints[0];
+		} else if (this._authenticationService.copilotToken?.isNoAuthUser || !defaultExpModel || defaultExpModel === AutoChatEndpoint.pseudoModelId) {
 			// No auth, no experiment, and exp that sets auto to default all get default model
 			defaultChatEndpoint = autoEndpoint;
 		} else {
@@ -391,7 +405,7 @@ export class LanguageModelAccess extends Disposable implements IExtensionContrib
 					[ApiChatLocation.Panel]: isDefault,
 					[ApiChatLocation.Terminal]: isDefault,
 					[ApiChatLocation.Notebook]: isDefault,
-					[ApiChatLocation.Editor]: endpoint instanceof AutoChatEndpoint, // inline chat gets 'Auto' by default
+					[ApiChatLocation.Editor]: endpoint instanceof AutoChatEndpoint || (!autoEndpoint && isDefault), // inline chat gets 'Auto' by default when available
 				},
 				isUserSelectable: endpoint.showInModelPicker,
 				warningText: warnings?.texts,
@@ -523,6 +537,9 @@ export class LanguageModelAccess extends Disposable implements IExtensionContrib
 
 	private async _getEndpointForModel(model: vscode.LanguageModelChatInformation, autoRoutingContext?: IAutoModeRoutingRequest) {
 		if (model.id === AutoChatEndpoint.pseudoModelId) {
+			if (this._isVegaBackend) {
+				throw new Error('Copilot Auto is not available with the VEGA backend because api.vega.chat does not implement the CAPI auto-routing endpoint. Select a concrete model instead.');
+			}
 			const allEndpoints = await this._endpointProvider.getAllChatEndpoints();
 			if (!allEndpoints.length) {
 				return undefined;
@@ -577,7 +594,7 @@ export class LanguageModelAccess extends Disposable implements IExtensionContrib
 		let endpoint: IChatEndpoint | undefined;
 		if (model.id === AutoChatEndpoint.pseudoModelId) {
 			const allEndpoints = await this._endpointProvider.getAllChatEndpoints();
-			endpoint = allEndpoints.length ? await this._automodeService.resolveAutoModePickerEndpoint(allEndpoints) : undefined;
+			endpoint = allEndpoints.length && !this._isVegaBackend ? await this._automodeService.resolveAutoModePickerEndpoint(allEndpoints) : undefined;
 		} else {
 			endpoint = await this._getEndpointForModel(model);
 		}
@@ -602,6 +619,19 @@ export class LanguageModelAccess extends Disposable implements IExtensionContrib
 
 			const embeddingsComputer = this._embeddingsComputer;
 			const embeddingType = EmbeddingType.text3small_512;
+			if (this._isVegaBackend) {
+				// VEGA's catalog is authoritative. The gateway exposes `/embeddings`,
+				// but registering the fixed text-embedding provider when the catalog
+				// publishes no compatible embedding model only defers a guaranteed
+				// resolution failure into semantic-search features.
+				try {
+					await this._endpointProvider.getEmbeddingsEndpoint('text3small');
+				} catch (err) {
+					this._logService.info(`[LanguageModelAccess] Embeddings are unavailable for the current VEGA model catalog: ${err}`);
+					dispo.clear();
+					return;
+				}
+			}
 			const model = getWellKnownEmbeddingTypeInfo(embeddingType)?.model;
 			if (!model) {
 				throw new Error(`No model found for embedding type ${embeddingType.id}`);
@@ -617,6 +647,7 @@ export class LanguageModelAccess extends Disposable implements IExtensionContrib
 		};
 
 		this._register(this._authenticationService.onDidAuthenticationChange(() => update()));
+		this._register(this._endpointProvider.onDidModelsRefresh(() => update()));
 		await update();
 	}
 

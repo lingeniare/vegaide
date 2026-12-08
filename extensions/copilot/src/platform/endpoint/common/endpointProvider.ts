@@ -154,6 +154,18 @@ export type IChatModelInformation = IModelAPIResponse & {
 	urlOrRequestMetadata?: string | RequestMetadata;
 	requestHeaders?: Readonly<Record<string, string>>;
 	modelOptions?: Readonly<IChatModelRequestOptions>;
+	/**
+	 * OpenRouter-style request parameter allowlist, when the model catalog
+	 * publishes one. Used by OpenAI-compatible endpoints to strip parameters the
+	 * upstream model is known to reject.
+	 */
+	supportedParameters?: readonly string[];
+	/** Preferred Chat Completions token-limit parameter for OpenRouter-compatible catalogs. */
+	chatCompletionsTokenParameter?: 'max_tokens' | 'max_completion_tokens' | 'none';
+	/** Whether assistant reasoning text must be replayed in Chat Completions history. */
+	echoReasoningContent?: boolean;
+	/** Catalog-declared default reasoning effort, when the model supports configurable reasoning. */
+	defaultReasoningEffort?: string;
 	zeroDataRetentionEnabled?: boolean;
 	/**
 	 * BYOK Custom Endpoint setting declaring whether the Responses API server retains prior

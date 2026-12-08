@@ -6727,19 +6727,34 @@ export class CopilotAgent extends Disposable implements IAgent {
 			// The VEGA key is not a GitHub credential, so the runtime's own
 			// model listing (which talks to CAPI) cannot serve it — query the
 			// application-filtered VEGA catalog directly.
-			models = (await this._copilotApiService.models(gitHubToken)).map(m => ({
-				id: m.id,
-				name: m.name,
-				capabilities: {
-					supports: {
-						vision: m.capabilities?.supports?.vision,
-						toolCalls: m.capabilities?.supports?.tool_calls,
+			models = (await this._copilotApiService.models(gitHubToken)).map(m => {
+				const reasoning = (m as unknown as { reasoning?: { supported_efforts?: unknown; default_effort?: unknown; default_enabled?: unknown; mandatory?: unknown } }).reasoning;
+				const supportedReasoningEfforts = reasoning?.supported_efforts === null
+					? ['max', 'xhigh', 'high', 'medium', 'low', 'minimal', 'none']
+					: Array.isArray(reasoning?.supported_efforts)
+						? reasoning.supported_efforts.filter((effort): effort is string => typeof effort === 'string')
+						: undefined;
+				const declaredDefaultReasoningEffort = typeof reasoning?.default_effort === 'string' ? reasoning.default_effort : undefined;
+				const defaultReasoningEffort = reasoning?.default_enabled === false && reasoning.mandatory !== true && supportedReasoningEfforts?.includes('none')
+					? 'none'
+					: declaredDefaultReasoningEffort;
+				return {
+					id: m.id,
+					name: m.name,
+					capabilities: {
+						supports: {
+							vision: m.capabilities?.supports?.vision,
+							toolCalls: m.capabilities?.supports?.tool_calls,
+							reasoningEffort: !!supportedReasoningEfforts?.length,
+						},
+						limits: m.capabilities?.limits,
 					},
-					limits: m.capabilities?.limits,
-				},
-				policy: m.policy as CopilotModelInfo['policy'],
-				billing: m.billing as CopilotModelInfo['billing'],
-			}));
+					supportedReasoningEfforts,
+					defaultReasoningEffort,
+					policy: m.policy as CopilotModelInfo['policy'],
+					billing: m.billing as CopilotModelInfo['billing'],
+				};
+			});
 		} else {
 			const listed = session
 				? toCopilotAccountModelCatalog(await session.rpc.model.list())
@@ -6775,6 +6790,14 @@ export class CopilotAgent extends Disposable implements IAgent {
 				maxOutputTokens: m.capabilities?.limits?.max_output_tokens,
 				maxPromptTokens: m.capabilities?.limits?.max_prompt_tokens,
 				supportsVision: !!m.capabilities?.supports?.vision,
+				// Capability overrides exist for VEGA/OpenRouter rows, whose catalog
+				// metadata the SDK does not interpret on its own. For ordinary Copilot
+				// rows the runtime already knows its capabilities, so leave the fields
+				// absent rather than overriding with redundant or empty values.
+				...(isVegaApiKey(gitHubToken) ? {
+					supportsToolCalls: m.capabilities?.supports?.toolCalls,
+					supportsReasoningEffort: !!m.supportedReasoningEfforts?.length,
+				} : {}),
 				configSchema,
 				policyState: m.policy?.state as PolicyState | undefined,
 				// VEGA/OpenRouter ids are vendor-qualified (`openai/gpt-…`), which the
@@ -6785,6 +6808,11 @@ export class CopilotAgent extends Disposable implements IAgent {
 		});
 		this._logService.info(`[Copilot] Found ${result.length} models: ${result.map(m => m.name).join(', ')}`);
 		if (!result.length) {
+			if (isVegaApiKey(gitHubToken)) {
+				// Copilot Auto requires CAPI's `/auto` router, which the VEGA
+				// OpenRouter-compatible gateway does not implement.
+				throw new Error('VEGA model catalog contains no interactive chat models');
+			}
 			// Plans such as Copilot Free and Student can list nothing. Offer Auto rather than an
 			// empty picker, as the Copilot CLI integration does.
 			this._logService.info('[Copilot] No models listed; offering Auto');

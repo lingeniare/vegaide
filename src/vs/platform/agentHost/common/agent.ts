@@ -1662,6 +1662,10 @@ export interface IAgentModelInfo {
 	readonly maxOutputTokens?: number;
 	readonly maxPromptTokens?: number;
 	readonly supportsVision: boolean;
+	/** Whether the model accepts canonical tool calling, when known. */
+	readonly supportsToolCalls?: boolean;
+	/** Whether the model accepts reasoning-effort configuration, when known. */
+	readonly supportsReasoningEffort?: boolean;
 	readonly configSchema?: ConfigSchema;
 	readonly policyState?: PolicyState;
 	readonly _meta?: Record<string, unknown>;

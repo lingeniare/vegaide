@@ -5,7 +5,7 @@
 
 import { describe, expect, test } from 'vitest';
 import { IChatModelInformation, ModelSupportedEndpoint } from '../../common/endpointProvider';
-import { isVegaModelEntry, toVegaModelInformation, type IVegaModelEntry } from '../../common/vegaModelAdapter';
+import { isVegaChatModelEntry, isVegaModelEntry, selectVegaUtilityModel, shouldIncludeVegaModelEntry, toVegaModelInformation, type IVegaModelEntry } from '../../common/vegaModelAdapter';
 
 describe('isVegaModelEntry', () => {
 	test('accepts OpenRouter-shaped entries', () => {
@@ -62,8 +62,102 @@ describe('toVegaModelInformation', () => {
 	});
 
 	test('marks embedding models out of the picker', () => {
-		const model = toVegaModelInformation({ id: 'openai/text-embedding-3', architecture: { output_modalities: ['embeddings'] } });
+		const model = toVegaModelInformation({ id: 'openai/text-embedding-3', architecture: { output_modalities: ['embeddings'] }, endpoints: ['/api/v1/embeddings'] });
 		expect(model.model_picker_enabled).toBe(false);
 		expect(model.capabilities.type).toBe('embeddings');
+		expect(model.capabilities.family).toBe('text-embedding-3');
+	});
+
+	test('uses the unqualified model slug as the CAPI family', () => {
+		const model = toVegaModelInformation({ id: 'openai/gpt-5.2-codex' }) as IChatModelInformation;
+		expect(model.capabilities.family).toBe('gpt-5.2-codex');
+	});
+
+	test('preserves supported parameters and chooses max_completion_tokens when required', () => {
+		const entry: IVegaModelEntry = {
+			id: 'openai/gpt-5.2-codex',
+			supported_parameters: ['tools', 'max_completion_tokens', 'reasoning_effort'],
+			reasoning: { supported_efforts: ['low', 'medium', 'high'], default_effort: 'medium' },
+		};
+		const model = toVegaModelInformation(entry) as IChatModelInformation;
+		expect(model.supportedParameters).toEqual(entry.supported_parameters);
+		expect(model.chatCompletionsTokenParameter).toBe('max_completion_tokens');
+		expect(model.capabilities.supports?.reasoning_effort).toEqual(['low', 'medium', 'high']);
+		expect(model.defaultReasoningEffort).toBe('medium');
+		expect(model.echoReasoningContent).toBe(false);
+	});
+
+	test('uses none as the picker default when catalog reasoning is off by default', () => {
+		const model = toVegaModelInformation({
+			id: 'upstage/solar-mini-4-5',
+			supported_parameters: ['reasoning', 'reasoning_effort'],
+			reasoning: {
+				mandatory: false,
+				default_enabled: false,
+				supported_efforts: ['high', 'medium', 'none'],
+				default_effort: 'medium',
+			},
+		}) as IChatModelInformation;
+		expect(model.defaultReasoningEffort).toBe('none');
+	});
+
+	test('expands a null reasoning effort allowlist to the gateway levels', () => {
+		const model = toVegaModelInformation({
+			id: 'vendor/reasoning',
+			reasoning: { mandatory: false, supported_efforts: null },
+		}) as IChatModelInformation;
+		expect(model.capabilities.supports?.reasoning_effort).toEqual(['max', 'xhigh', 'high', 'medium', 'low', 'minimal', 'none']);
+	});
+
+	test('does not treat file-only input as vision support', () => {
+		const model = toVegaModelInformation({
+			id: 'mistralai/codestral-2508',
+			architecture: { input_modalities: ['text', 'file'], output_modalities: ['text'] },
+		}) as IChatModelInformation;
+		expect(model.capabilities.supports?.vision).toBe(false);
+	});
+
+	test('marks models with no token limit parameter', () => {
+		const model = toVegaModelInformation({ id: 'vendor/m', supported_parameters: ['tools'] }) as IChatModelInformation;
+		expect(model.chatCompletionsTokenParameter).toBe('none');
+	});
+
+	test('filters batch-only and non-text endpoints when endpoints are published', () => {
+		const batch: IVegaModelEntry = { id: 'openai/gpt-5:batch', endpoints: ['/api/v1/batches'] };
+		const image: IVegaModelEntry = { id: 'openai/image-1', endpoints: ['/api/v1/images'], architecture: { output_modalities: ['image'] } };
+		const chat: IVegaModelEntry = { id: 'openai/gpt-4o', endpoints: ['/api/v1/chat/completions'], architecture: { output_modalities: ['text'] } };
+
+		expect(isVegaChatModelEntry(batch)).toBe(false);
+		expect(shouldIncludeVegaModelEntry(batch)).toBe(false);
+		expect(isVegaChatModelEntry(image)).toBe(false);
+		expect(shouldIncludeVegaModelEntry(image)).toBe(false);
+		expect(isVegaChatModelEntry(chat)).toBe(true);
+		expect(shouldIncludeVegaModelEntry(chat)).toBe(true);
+	});
+});
+
+describe('selectVegaUtilityModel', () => {
+	const chatModel = (id: string, tools = true) => toVegaModelInformation({
+		id,
+		endpoints: ['/api/v1/chat/completions'],
+		architecture: { output_modalities: ['text'] },
+		supported_parameters: tools ? ['tools'] : [],
+	}) as IChatModelInformation;
+
+	test('prefers the stable small utility model independent of catalog order', () => {
+		const selected = selectVegaUtilityModel([
+			chatModel('stealth/tinsel-alpha'),
+			chatModel('openai/gpt-4o-mini'),
+		]);
+		expect(selected?.id).toBe('openai/gpt-4o-mini');
+	});
+
+	test('skips preferred and first catalog models that do not support tools', () => {
+		const selected = selectVegaUtilityModel([
+			chatModel('first/no-tools', false),
+			chatModel('openai/gpt-4o-mini', false),
+			chatModel('vendor/tool-capable'),
+		]);
+		expect(selected?.id).toBe('vendor/tool-capable');
 	});
 });
