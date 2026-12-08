@@ -61,6 +61,14 @@ describe('toVegaModelInformation', () => {
 		expect(model.name).toBe('vendor/m');
 	});
 
+	test('limits completion tokens independently of the context window', () => {
+		const entry = { id: 'minimax/minimax-m4', context_length: 1_000_000, top_provider: { max_completion_tokens: 524_288 } };
+		const limits = (model: IVegaModelEntry) => (toVegaModelInformation(model) as IChatModelInformation).capabilities.limits;
+		expect(limits(entry)).toMatchObject({ max_context_window_tokens: 1_000_000, max_output_tokens: 262_144 });
+		expect(limits({ ...entry, per_request_limits: { completion_tokens: 100_000 } })?.max_output_tokens).toBe(100_000);
+		expect(limits({ ...entry, id: 'vendor/other' })?.max_output_tokens).toBe(524_288);
+	});
+
 	test('marks embedding models out of the picker', () => {
 		const model = toVegaModelInformation({ id: 'openai/text-embedding-3', architecture: { output_modalities: ['embeddings'] }, endpoints: ['/api/v1/embeddings'] });
 		expect(model.model_picker_enabled).toBe(false);

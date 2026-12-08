@@ -414,6 +414,12 @@ export class ChatEndpoint implements IChatEndpoint {
 
 			const supportedParameters = this.modelMetadata.supportedParameters;
 			if (supportedParameters) {
+				if (body.max_tokens !== undefined) {
+					body.max_tokens = Math.min(body.max_tokens, this.maxOutputTokens);
+				}
+				if (body.max_completion_tokens !== undefined) {
+					body.max_completion_tokens = Math.min(body.max_completion_tokens, this.maxOutputTokens);
+				}
 				if (Array.isArray(body.messages)) {
 					for (const message of body.messages as CAPIChatMessage[]) {
 						delete message.copilot_references;

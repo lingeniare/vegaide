@@ -27,6 +27,9 @@ export interface IVegaModelEntry {
 		readonly max_completion_tokens?: number;
 		readonly is_moderated?: boolean;
 	};
+	readonly per_request_limits?: {
+		readonly completion_tokens?: number | null;
+	} | null;
 	readonly supported_parameters?: readonly string[];
 	readonly endpoints?: readonly string[];
 	readonly reasoning?: {
@@ -176,7 +179,13 @@ export function selectVegaUtilityModel(models: readonly IModelAPIResponse[]): IC
  */
 export function toVegaModelInformation(entry: IVegaModelEntry): IModelAPIResponse {
 	const contextWindow = entry.context_length ?? entry.top_provider?.context_length ?? DEFAULT_CONTEXT_WINDOW;
-	const maxOutputTokens = entry.top_provider?.max_completion_tokens ?? DEFAULT_MAX_OUTPUT_TOKENS;
+	const outputLimits = [entry.top_provider?.max_completion_tokens, entry.per_request_limits?.completion_tokens]
+		.filter((limit): limit is number => typeof limit === 'number' && Number.isSafeInteger(limit) && limit > 0);
+	// The gateway currently advertises a higher limit than MiniMax M4 accepts.
+	if (entry.id === 'minimax/minimax-m4') {
+		outputLimits.push(262_144);
+	}
+	const maxOutputTokens = Math.min(contextWindow, outputLimits.length ? Math.min(...outputLimits) : DEFAULT_MAX_OUTPUT_TOKENS);
 	const inputs = inputModalities(entry);
 	const supportsTools = supportsParameter(entry, 'tools');
 	const supportsVision = inputs.includes('image');

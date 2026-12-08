@@ -141,6 +141,7 @@ function readTelemetryRequestId(headers: Headers, name: string): string | undefi
 interface IUtilityModelSelection {
 	readonly id: string;
 	readonly supportedParameters?: readonly string[];
+	readonly maxOutputTokens?: number;
 }
 
 interface ICachedClient {
@@ -352,6 +353,14 @@ function normalizeVegaModel(model: Record<string, unknown>): CCAModel {
 	const architecture = model['architecture'] as { input_modalities?: unknown } | undefined;
 	const topProvider = model['top_provider'] as { max_completion_tokens?: number; context_length?: number } | undefined;
 	const contextLength = typeof model['context_length'] === 'number' ? model['context_length'] : topProvider?.context_length;
+	const perRequestLimits = model['per_request_limits'] as { completion_tokens?: number | null } | null | undefined;
+	const outputLimits = [topProvider?.max_completion_tokens, perRequestLimits?.completion_tokens]
+		.filter((limit): limit is number => typeof limit === 'number' && Number.isSafeInteger(limit) && limit > 0);
+	// The gateway currently advertises a higher limit than MiniMax M4 accepts.
+	if (id === 'minimax/minimax-m4') {
+		outputLimits.push(262_144);
+	}
+	const maxOutputTokens = Math.min(contextLength ?? 128_000, outputLimits.length ? Math.min(...outputLimits) : 8_192);
 	const inputModalities = Array.isArray(architecture?.input_modalities) ? architecture.input_modalities : [];
 	const vision = inputModalities.includes('image');
 	const supportedParameters = Array.isArray(model['supported_parameters'])
@@ -419,7 +428,7 @@ function normalizeVegaModel(model: Record<string, unknown>): CCAModel {
 			tokenizer: 'o200k_base',
 			limits: {
 				max_context_window_tokens: contextLength ?? 128_000,
-				max_output_tokens: topProvider?.max_completion_tokens ?? Math.min(contextLength ?? 128_000, 8_192),
+				max_output_tokens: maxOutputTokens,
 				max_prompt_tokens: contextLength ?? 128_000,
 			},
 			supports,
@@ -954,9 +963,10 @@ export class CopilotApiService extends Disposable implements ICopilotApiService 
 
 			const supportedParameters = isVegaApiKey(githubToken) ? utilityModel.supportedParameters : undefined;
 			const supportsParameter = (parameter: string) => !supportedParameters || supportedParameters.includes(parameter);
-			const tokenLimit = request.maxTokens === undefined ? {}
-				: supportsParameter('max_tokens') ? { max_tokens: request.maxTokens }
-					: supportsParameter('max_completion_tokens') ? { max_completion_tokens: request.maxTokens }
+			const maxTokens = request.maxTokens !== undefined && isVegaApiKey(githubToken) ? Math.min(request.maxTokens, utilityModel.maxOutputTokens ?? request.maxTokens) : request.maxTokens;
+			const tokenLimit = maxTokens === undefined ? {}
+				: supportsParameter('max_tokens') ? { max_tokens: maxTokens }
+					: supportsParameter('max_completion_tokens') ? { max_completion_tokens: maxTokens }
 						: {};
 			const body = JSON.stringify({
 				model: modelId,
@@ -1541,7 +1551,7 @@ export class CopilotApiService extends Disposable implements ICopilotApiService 
 		const supportedParameters = Array.isArray((match as unknown as { supported_parameters?: unknown }).supported_parameters)
 			? (match as unknown as { supported_parameters: unknown[] }).supported_parameters.filter((parameter): parameter is string => typeof parameter === 'string')
 			: undefined;
-		const selection = { id: match.id, supportedParameters };
+		const selection = { id: match.id, supportedParameters, maxOutputTokens: match.capabilities?.limits?.max_output_tokens };
 		entry.utilityModelIdsByFamily.set(modelFamily, selection);
 		return selection;
 	}

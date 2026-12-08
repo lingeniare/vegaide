@@ -1343,6 +1343,7 @@ suite('CopilotApiService', () => {
 						endpoints: ['/api/v1/chat/completions'],
 						architecture: { output_modalities: ['text'] },
 						supported_parameters: ['tools', 'max_completion_tokens'],
+						per_request_limits: { completion_tokens: 16 },
 					}]);
 				}
 				capturedBody = init?.body as string;
@@ -1357,7 +1358,7 @@ suite('CopilotApiService', () => {
 
 			const body = JSON.parse(capturedBody ?? '{}');
 			assert.strictEqual(body.model, 'openai/gpt-4o-mini');
-			assert.strictEqual(body.max_completion_tokens, 32);
+			assert.strictEqual(body.max_completion_tokens, 16);
 			assert.strictEqual(body.max_tokens, undefined);
 			assert.strictEqual(body.temperature, undefined);
 			assert.strictEqual(body.top_p, undefined);
@@ -2606,6 +2607,14 @@ suite('CopilotApiService', () => {
 			assert.strictEqual(model.capabilities.supports.vision, true);
 			assert.deepStrictEqual((model.capabilities.supports as unknown as { reasoning_effort?: string[] }).reasoning_effort, ['low', 'medium', 'high']);
 			assert.deepStrictEqual(model.supported_endpoints, ['/chat/completions', '/responses']);
+		});
+
+		test('VEGA caps MiniMax M4 output without shrinking its context window', async () => {
+			const row = { id: 'minimax/minimax-m4', context_length: 1_000_000, top_provider: { max_completion_tokens: 524_288 } };
+			const service = createService(async () => modelsResponse([row, { ...row, id: 'vendor/other', per_request_limits: { completion_tokens: 100_000 } }]));
+
+			const models = await service.models('sk-apivega-test-key');
+			assert.deepStrictEqual(models.map(model => [model.capabilities.limits?.max_context_window_tokens, model.capabilities.limits?.max_output_tokens]), [[1_000_000, 262_144], [1_000_000, 100_000]]);
 		});
 
 		test('VEGA fallback model is deterministic rather than catalog-order dependent', async () => {

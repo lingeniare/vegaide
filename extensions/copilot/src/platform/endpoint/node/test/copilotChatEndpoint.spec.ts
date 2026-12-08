@@ -278,7 +278,7 @@ describe('CopilotChatEndpoint - Chat Completions token parameter (#328418)', () 
 		mockServices = createMockServices();
 	});
 
-	const createEndpoint = (modelId: string, family: string, displayName: string, customModel = true, thinking = true, supportedEndpoints = [ModelSupportedEndpoint.ChatCompletions]) => {
+	const createEndpoint = (modelId: string, family: string, displayName: string, customModel = true, thinking = true, supportedEndpoints = [ModelSupportedEndpoint.ChatCompletions], maxOutputTokens = 256000) => {
 		const baseMetadata = createNonAnthropicModelMetadata(family);
 		const modelMetadata: IChatModelInformation = {
 			...baseMetadata,
@@ -297,7 +297,7 @@ describe('CopilotChatEndpoint - Chat Completions token parameter (#328418)', () 
 				},
 				limits: {
 					max_prompt_tokens: 256000,
-					max_output_tokens: 256000,
+					max_output_tokens: maxOutputTokens,
 					max_context_window_tokens: 256000
 				}
 			}
@@ -377,6 +377,17 @@ describe('CopilotChatEndpoint - Chat Completions token parameter (#328418)', () 
 			max_completion_tokens: 4096,
 			reasoning_effort: 'high',
 		});
+	});
+
+	it('clamps an explicit higher VEGA max to the catalog output limit', () => {
+		const endpoint = createEndpoint('minimax/minimax-m4', 'minimax-m4', 'MiniMax M4', false, true, [ModelSupportedEndpoint.ChatCompletions], 262144);
+		endpoint.modelMetadata.supportedParameters = ['tools', 'max_completion_tokens'];
+		endpoint.modelMetadata.chatCompletionsTokenParameter = 'max_completion_tokens';
+
+		const body: IEndpointBody = { max_tokens: 524288 };
+		endpoint.interceptBody(body);
+
+		expect(body).toEqual({ max_completion_tokens: 262144 });
 	});
 
 	it('strips CAPI-only message extensions for VEGA chat completions', () => {
