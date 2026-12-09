@@ -555,7 +555,15 @@ export class TabbedModelPicker extends Disposable {
 			} : undefined,
 			tabLabels: 'active',
 			overflowLabel: localize('chat.modelPicker.moreProviders', "More Providers"),
+			// Provider tabs are each the only way to reach the models under them, so they stay on
+			// the bar; the rest (On This Device, Routers) fold into the overflow menu when the bar
+			// runs out of room. Without this the least important tabs can push every provider the
+			// user added out of sight behind "More Providers".
+			overflowExemptTabs: destinations.filter(destination => destination.isProvider || destination.id === MODEL_PICKER_BUILT_IN_DESTINATION).map(destination => destination.id),
 			filterInTabBar: true,
+			// The picker is narrow and its bar already holds the provider tabs, so the search field
+			// is an icon that opens over them instead of taking room beside them.
+			collapseFilterInTabBar: true,
 			width: step ? COMPARISON_PICKER_WIDTH : this._isVegaProduct ? VEGA_PICKER_WIDTH : PICKER_WIDTH,
 			createActionList: (activeTab, forSizing) => {
 				const current = forSizing ? this._context ?? baseContext : this._getActiveContext(this._context ?? baseContext);
@@ -705,6 +713,7 @@ export class TabbedModelPicker extends Disposable {
 				icon: Codicon.vm,
 				models: this._localDirectModels(context),
 				placeholders: [],
+				isProvider: false,
 			});
 		}
 		// Last, after every provider: a router is not one, and picks among their models.
@@ -737,6 +746,7 @@ export class TabbedModelPicker extends Disposable {
 				message: localize('chat.modelPicker.routersMessage', "A router picks the model for a chat from routes you write."),
 				action: { label: localize('chat.modelPicker.createRouter', "Create a Router"), run: create },
 			}],
+			isProvider: false,
 		};
 	}
 

@@ -1956,6 +1956,89 @@ suite('TabbedActionListWidget', () => {
 		widget.hide();
 	});
 
+	test('tabs pinned to the bar stay there, and the rest move into the menu', () => {
+		const { widget, contextView } = createWidget(disposables);
+		const anchor = document.createElement('div');
+		document.body.appendChild(anchor);
+		disposables.add({ dispose: () => anchor.remove() });
+		const tabs = Array.from({ length: 12 }, (_, index) => ({ id: `provider${index}`, label: `Provider ${index}`, icon: Codicon.sparkle }));
+
+		widget.show<ITestItem>({
+			user: 'test',
+			anchor,
+			tabs,
+			initialTab: 'provider0',
+			tabLabels: 'active',
+			overflowLabel: 'More Providers',
+			// The tab at each end is pinned, so the ones in between are the first to go.
+			overflowExemptTabs: ['provider0', 'provider11'],
+			width: 240,
+			createActionList: () => ({ items: [action('a')] }),
+			delegate: { onSelect: () => { }, onHide: () => { } },
+		});
+
+		const popup = contextView.getContextViewElement();
+		const visible = [...popup.querySelectorAll<HTMLElement>('.monaco-custom-radio > .monaco-button')]
+			.filter(tab => tab.style.display !== 'none')
+			.map(tab => tab.ariaLabel);
+		popup.querySelector<HTMLElement>('[data-id="overflow"]')!.click();
+		const menu = [...popup.querySelectorAll<HTMLElement>('.tabbed-action-list-overflow-menu .action-label')].map(label => label.textContent!);
+
+		assert.deepStrictEqual({
+			// Both pinned tabs are on the bar, however little room it has.
+			hasFirst: visible.includes('Provider 0'),
+			hasLast: visible.includes('Provider 11'),
+			// Everything the bar dropped is still reachable from the menu, and nothing is lost.
+			menuHoldsOnlyUnpinnedTabs: menu.every(label => !['Provider 0', 'Provider 11'].includes(label)),
+			everyTabListedOnce: [...visible, ...menu].sort().join(',') === tabs.map(tab => tab.label).sort().join(','),
+		}, {
+			hasFirst: true,
+			hasLast: true,
+			menuHoldsOnlyUnpinnedTabs: true,
+			everyTabListedOnce: true,
+		});
+		widget.hide();
+	});
+
+	test('a collapsed filter opens over the tabs and folds away when it loses focus', () => {
+		const { widget, contextView } = createWidget(disposables);
+		const anchor = document.createElement('div');
+		document.body.appendChild(anchor);
+		disposables.add({ dispose: () => anchor.remove() });
+		widget.show<ITestItem>({
+			user: 'test',
+			anchor,
+			tabs: [{ id: 'Local' }, { id: 'Remote' }],
+			initialTab: 'Local',
+			filterInTabBar: true,
+			collapseFilterInTabBar: true,
+			createActionList: () => ({
+				items: ['a', 'b'].map(action),
+				listOptions: { showFilter: true, filterAsCombobox: true },
+			}),
+			delegate: { onSelect: () => { }, onHide: () => { } },
+		});
+
+		const popup = contextView.getContextViewElement();
+		const tabBar = popup.querySelector<HTMLElement>('.tabbed-action-list-tabbar')!;
+		const toggle = popup.querySelector<HTMLElement>('[data-id="filter"]')!;
+		const input = popup.querySelector<HTMLInputElement>('.action-list-filter-input')!;
+		const state = () => ({ open: tabBar.classList.contains('filter-open'), focused: document.activeElement === input });
+
+		const closed = state();
+		toggle.click();
+		const opened = state();
+		// Focus events do not fire in this headless document, so the loss of focus is dispatched.
+		input.dispatchEvent(new FocusEvent('focusout'));
+
+		assert.deepStrictEqual({ closed, opened, lostFocus: state() }, {
+			closed: { open: false, focused: false },
+			opened: { open: true, focused: true },
+			lostFocus: { open: false, focused: true },
+		});
+		widget.hide();
+	});
+
 	test('resizing the popup refits its tabs to the bar', async () => {
 		const { widget, contextView } = createWidget(disposables);
 		const anchor = document.createElement('div');

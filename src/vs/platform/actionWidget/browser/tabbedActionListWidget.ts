@@ -189,10 +189,23 @@ export interface ITabbedActionListShowOptions<T> {
 	 */
 	readonly overflowLabel?: string;
 	/**
+	 * Ids of tabs that stay on the bar however little room it has, even at the cost of the
+	 * others moving into the overflow menu. The active tab and tabs whose contents are reachable
+	 * from nowhere else belong here. When unset, tabs move into the menu from the end of the bar
+	 * until the rest fit.
+	 */
+	readonly overflowExemptTabs?: readonly string[];
+	/**
 	 * When true, the list's filter row is rendered inside the tab bar in place of the
 	 * tabs, rather than as its own row below them.
 	 */
 	readonly filterInTabBar?: boolean;
+	/**
+	 * Renders the filter in the tab bar as a button that opens it over the tabs, rather than as
+	 * a field always sitting beside them. The field then needs no room of its own, so the tabs
+	 * keep the whole bar; it closes again when it loses focus.
+	 */
+	readonly collapseFilterInTabBar?: boolean;
 	/** Whether the tabs and list are collapsed, leaving only the footer. Re-read on refresh. */
 	readonly isBodyCollapsed?: () => boolean;
 	/** Renders content pinned below the list, e.g. a persistent option row. */
@@ -512,13 +525,17 @@ export class TabbedActionListWidget extends Disposable {
 					const overflowHadFocus = activeElement === overflowButton || !!overflowMenuHost?.contains(activeElement);
 					closeOverflowMenu(false);
 					const elements = radio.optionElements;
+					// Tabs the consumer pins to the bar stay there whatever the bar has room for; every
+					// other tab may be moved into the overflow menu.
+					const exemptTabIds = new Set(options.overflowExemptTabs);
+					const isExempt = (tab: ITabDescriptor) => tab.id === activeTab || exemptTabIds.has(tab.id);
 					// A switch keeps the tabs the bar already hid, and may only hide more to make room for
 					// the new active tab's label: a tab that appears where the user clicked reads as a misclick.
 					const previous = this._fittedTabs;
 					const keptHidden = previous?.width === width ? previous.hidden : undefined;
 					const isHidden = (index: number) => elements[index].style.display === 'none';
 					options.tabs.forEach((tab, index) => {
-						if (tab.id !== activeTab && keptHidden?.has(tab.id)) {
+						if (!isExempt(tab) && keptHidden?.has(tab.id)) {
 							dom.hide(elements[index]);
 						} else {
 							dom.show(elements[index]);
@@ -539,8 +556,9 @@ export class TabbedActionListWidget extends Disposable {
 					const overflows = () => radio.domNode.scrollWidth > radio.domNode.clientWidth + 1 || tabBar.scrollWidth > tabBar.clientWidth + 1;
 					if (options.tabs.some((_, index) => isHidden(index)) || overflows()) {
 						dom.show(overflowButton);
+						// From the end of the bar towards its start, so the leading tabs keep their place.
 						for (let index = options.tabs.length - 1; index >= 0 && overflows(); index--) {
-							if (options.tabs[index].id !== activeTab) {
+							if (!isExempt(options.tabs[index])) {
 								dom.hide(elements[index]);
 							}
 						}
@@ -741,6 +759,9 @@ export class TabbedActionListWidget extends Disposable {
 						// The filter takes the tabs' place inside the bar, so the trailing
 						// actions stay put and no extra row appears.
 						(options.filterInTabBar ? filterSlot : bodyContent).appendChild(list.filterContainer);
+						if (options.filterInTabBar && options.collapseFilterInTabBar) {
+							renderDisposables.add(this._collapseFilterInTabBar(tabBar, filterSlot, list.filterInput));
+						}
 					}
 					bodyContent.appendChild(list.domNode);
 					if (list.footerContainer) {
@@ -1209,6 +1230,54 @@ export class TabbedActionListWidget extends Disposable {
 	/** Focuses a list row by its item's `id`. Returns whether the list took focus. */
 	focusItem(itemId: string): boolean {
 		return this._focusItem?.(itemId) ?? false;
+	}
+
+	/**
+	 * Turns the filter inside the tab bar into a button that opens it over the tabs: the bar
+	 * shows a search icon and the field is hidden, so it takes no room of its own. Clicking the
+	 * icon reveals the field above everything else in the bar, stretching left over the tabs;
+	 * the field hides again when it loses focus.
+	 */
+	private _collapseFilterInTabBar(tabBar: HTMLElement, filterSlot: HTMLElement, filterInput: HTMLInputElement | undefined): IDisposable {
+		const store = new DisposableStore();
+		tabBar.classList.add('filter-collapsible');
+		const toggle = dom.append(filterSlot, dom.$('button.tabbed-action-list-tabbar-action.tabbed-action-list-filter-toggle'));
+		toggle.setAttribute('type', 'button');
+		toggle.dataset.id = 'filter';
+		const label = localize('tabbedActionList.filterToggle', "Search");
+		toggle.ariaLabel = label;
+		dom.append(toggle, dom.$(`span${ThemeIcon.asCSSSelector(Codicon.search)}`));
+		store.add(this._hoverService.setupManagedHover(getDefaultHoverDelegate('element'), toggle, label));
+		let open = false;
+		const setOpen = (next: boolean) => {
+			if (open === next) {
+				return;
+			}
+			open = next;
+			tabBar.classList.toggle('filter-open', open);
+			// The field only stays expanded while it holds focus: on a click elsewhere in the
+			// popup the button takes the focus, so the field folds away with it.
+			if (open) {
+				filterInput?.focus();
+			}
+		};
+		store.add(dom.addDisposableListener(toggle, dom.EventType.CLICK, e => {
+			dom.EventHelper.stop(e, true);
+			setOpen(!open);
+			if (!open) {
+				toggle.focus();
+			}
+		}));
+		if (filterInput) {
+			store.add(dom.addDisposableListener(filterInput, dom.EventType.FOCUS_IN, () => setOpen(true)));
+			// `focusout` rather than `blur`: an input inside a shadow root fires no `blur` on
+			// `document`, and this is where the field has to fold away.
+			store.add(dom.addDisposableListener(filterInput, dom.EventType.FOCUS_OUT, () => setOpen(false)));
+		}
+		store.add(toDisposable(() => {
+			tabBar.classList.remove('filter-open', 'filter-collapsible');
+		}));
+		return store;
 	}
 
 	/** Renders the caller's empty body, or nothing when it declines to handle the empty tab. */

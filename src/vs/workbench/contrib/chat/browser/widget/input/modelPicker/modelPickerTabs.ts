@@ -49,6 +49,8 @@ export interface IModelPickerDestination {
 	readonly models: readonly ILanguageModelChatMetadataAndIdentifier[];
 	/** Providers with nothing to list yet, shown as a welcome body when there are no models. */
 	readonly placeholders: readonly IModelPickerProviderPlaceholder[];
+	/** Whether this is a provider the user added, rather than the built-in one or a special tab. */
+	readonly isProvider: boolean;
 }
 
 /**
@@ -152,6 +154,7 @@ export function buildModelPickerDestinations(
 			icon: entry.icon ?? getProviderIconForIdentity(key === MODEL_PICKER_BUILT_IN_DESTINATION ? `${entry.label} ${builtInGroup.vendor}` : entry.label),
 			models: entry.models,
 			placeholders: entry.placeholders,
+			isProvider: key.startsWith(PROVIDER_DESTINATION_PREFIX),
 		}));
 }
 

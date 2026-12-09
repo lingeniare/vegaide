@@ -123,7 +123,7 @@ suite('Model picker destinations', () => {
 			]),
 			[service, noDefault].map(() => [
 				[],
-				[{ id: 'builtIn', label: 'VEGA IDE', icon: ThemeIcon.fromId('chat-model-provider-copilot'), models: [], placeholders: [] }],
+				[{ id: 'builtIn', label: 'VEGA IDE', icon: ThemeIcon.fromId('chat-model-provider-copilot'), models: [], placeholders: [], isProvider: false }],
 			]),
 		);
 	});
@@ -141,8 +141,8 @@ suite('Model picker destinations', () => {
 		assert.deepStrictEqual(
 			buildModelPickerDestinations([llama, defaultModel], defaultService, [placeholder]),
 			[
-				{ id: 'builtIn', label: 'Zeta Models', icon: Codicon.vm, models: [defaultModel], placeholders: [placeholder] },
-				{ id: providerId('ollama', 'Alpha Models'), label: 'Alpha Models', icon: ThemeIcon.fromId('chat-model-provider-generic'), models: [llama], placeholders: [] },
+				{ id: 'builtIn', label: 'Zeta Models', icon: Codicon.vm, models: [defaultModel], placeholders: [placeholder], isProvider: false },
+				{ id: providerId('ollama', 'Alpha Models'), label: 'Alpha Models', icon: ThemeIcon.fromId('chat-model-provider-generic'), models: [llama], placeholders: [], isProvider: true },
 			],
 		);
 	});
@@ -195,8 +195,8 @@ suite('Model picker destinations', () => {
 			},
 			{
 				destinations: [
-					{ id: 'builtIn', label: 'VEGA IDE', icon: ThemeIcon.fromId('chat-model-provider-copilot'), models: [gpt, claude], placeholders: [placeholders[1]] },
-					{ id: providerId('relay', 'Shared Provider'), label: 'Shared Provider', icon: Codicon.vm, models: [first, second], placeholders: [placeholders[0], placeholders[2]] },
+					{ id: 'builtIn', label: 'VEGA IDE', icon: ThemeIcon.fromId('chat-model-provider-copilot'), models: [gpt, claude], placeholders: [placeholders[1]], isProvider: false },
+					{ id: providerId('relay', 'Shared Provider'), label: 'Shared Provider', icon: Codicon.vm, models: [first, second], placeholders: [placeholders[0], placeholders[2]], isProvider: true },
 				],
 				modelIdentity: [true, true, true, true],
 				placeholderIdentity: [true, true, true],
@@ -225,7 +225,7 @@ suite('Model picker destinations', () => {
 		});
 		assert.deepStrictEqual(
 			buildModelPickerDestinations([relayed, original], configuredService),
-			[{ id: providerId('openai', 'My Configured Group'), label: 'My Configured Group', icon: Codicon.vm, models: [relayed, original], placeholders: [] }],
+			[{ id: providerId('openai', 'My Configured Group'), label: 'My Configured Group', icon: Codicon.vm, models: [relayed, original], placeholders: [], isProvider: true }],
 		);
 	});
 
