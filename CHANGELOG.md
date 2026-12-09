@@ -3,60 +3,6 @@
 Все значимые изменения VEGA IDE. Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версионирование — [SemVer](https://semver.org/lang/ru/).
 
-## [1.01] — 2026-12-09
-
-Релиз поверх **VEGA IDE 1.149.1**: точный учёт стоимости запросов VEGA в долларах,
-серверные инструменты веб-поиска OpenRouter, единые правила языка ответов и
-исправления Remote SSH.
-
-### Добавлено
-
-- **Стоимость запросов в долларах.** Agent Host читает точное `usage.cost` из
-  streaming- и buffered-ответов `api.vega.chat` через pass-through request
-  handler, который клонирует ответ и не меняет его байты. Стоимость суммируется
-  по generation id на весь ход (повторные события usage не дублируют списание)
-  и показывается как «Общая стоимость: $X.XXXX» в футере статистики ответа.
-  Поле `assistant.usage.data.cost` SDK — экспериментальный множитель, а не USD,
-  поэтому не используется. Если поток не дал стоимость, выполняется ограниченный
-  fallback на `GET /api/v1/generation?id=…`; ожидание lookup ограничено 1.5 с и
-  не может задержать завершение хода.
-
-- **Серверный веб-поиск и fetch.** Все запросы к `api.vega.chat` — provider
-  config Agent Host, `ProviderConfig.headers` Copilot SDK, fetch и WebSocket
-  extension-хоста — теперь несут `X-VEGA-Server-Tools:
-  openrouter:web_search,openrouter:web_fetch`. Шлюз VEGA инжектит серверные
-  инструменты OpenRouter в массив `tools` chat-completions запроса; внутренний
-  цикл инструментов выполняется на стороне OpenRouter и оплачивается ключом
-  `sk-apivega-…` пользователя. Клиент и Copilot runtime не реализуют эти
-  инструменты локально.
-
-### Исправлено
-
-- **Язык ответов.** Правило «отвечай на языке последнего сообщения пользователя»
-  вынесено в общий базовый промпт и добавлено в системное сообщение Agent Host
-  для всех моделей, включая полные замены промпта — у каждой модели инструкция
-  встречается ровно один раз. Настроенная локаль теперь используется только как
-  fallback, когда сообщение не задаёт язык; в смешанных сообщениях учитываются
-  слова пользователя, а не процитированный контент.
-
-- **Remote SSH.** Встроенный Open Remote SSH патчит `server-setup.sh`: фоновый
-  процесс установки remote-сервера больше не наследует дескриптор, из-за
-  которого установка могла зависать.
-
-- **Model picker.** Исправлены отступы кнопки добавления провайдера во
-  вкладках выбора модели.
-
-### Проверено
-
-- `pnpm run compile` — 0 ошибок (клиент + расширение Copilot).
-- `scripts\test.bat` по затронутым областям: `copilotAgent` 1182,
-  `copilotAgentSession` 1818, `stateToProgressAdapter` 343,
-  `vegaGenerationCost` 4, `copilotApiService` + `agentHostPromptRegistry` —
-  все passing. В `chatListRenderer` 37 layout-тестов падают с субпиксельными
-  расхождениями геометрии (среда с масштабированием дисплея, не связано с
-  изменениями); тесты стоимости ответа проходят.
-- `vitest` расширения copilot по prompts — 590 passed, 1 skipped.
-
 ## [1.149.1] — 2026-12-08
 
 Патч-релиз поверх **VEGA IDE 1.149.0**: исправления интеграции с VEGA/OpenRouter,
@@ -270,7 +216,6 @@
 - `pnpm run compile` — 0 ошибок (клиент + расширение Copilot).
 - `pnpm run valid-layers-check`, ESLint по изменённым файлам — ок.
 
-[1.01]: https://github.com/lingeniare/vegaide/releases/tag/v1.01
 [1.149.1]: https://github.com/lingeniare/vegaide/releases/tag/v1.149.1
 [1.149.0]: https://github.com/lingeniare/vegaide/releases/tag/v1.149.0
 [1.147.0]: https://github.com/lingeniare/vegaide/releases/tag/v1.147.0
