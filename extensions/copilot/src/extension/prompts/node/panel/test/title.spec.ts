@@ -38,7 +38,7 @@ describe('TitlePrompt', () => {
 		accessor = services.createTestingAccessor();
 	});
 
-	test('includes locale instructions', async () => {
+	test('includes user-language and locale fallback instructions', async () => {
 		await accessor.get(IConfigurationService).setConfig(ConfigKey.LocaleOverride, 'zh-CN');
 
 		const endpoint = accessor.get(IInstantiationService).createInstance(MockEndpoint, 'gpt-4.1');
@@ -51,7 +51,7 @@ describe('TitlePrompt', () => {
 		expect(promptText(messages)).toMatchSnapshot();
 	});
 
-	test('does not include locale instruction when language is en', async () => {
+	test('includes user-language instructions when language is en', async () => {
 		await accessor.get(IConfigurationService).setConfig(ConfigKey.LocaleOverride, 'en');
 
 		const endpoint = accessor.get(IInstantiationService).createInstance(MockEndpoint, 'gpt-4.1');

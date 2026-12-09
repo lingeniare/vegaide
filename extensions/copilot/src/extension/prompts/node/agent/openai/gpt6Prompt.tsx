@@ -9,7 +9,6 @@ import { IChatEndpoint } from '../../../../../platform/networking/common/network
 import { ToolName } from '../../../../tools/common/toolNames';
 import { Gpt55CopilotIdentityRule as Gpt6CopilotIdentityRule } from '../../base/copilotIdentity';
 import { InstructionMessage } from '../../base/instructionMessage';
-import { ResponseTranslationRules } from '../../base/responseTranslationRules';
 import { Gpt5SafetyRule } from '../../base/safetyRules';
 import { Tag } from '../../base/tag';
 import { ResponseRenderingRules } from '../../panel/editorIntegrationRules';
@@ -255,7 +254,6 @@ class Gpt6Prompt extends PromptElement<DefaultAgentPromptProps> {
 			</Tag>
 			<ToolSearchToolPromptOptimized availableTools={this.props.availableTools} />
 			<FileLinkificationInstructionsOptimized />
-			<ResponseTranslationRules />
 		</InstructionMessage >;
 	}
 }

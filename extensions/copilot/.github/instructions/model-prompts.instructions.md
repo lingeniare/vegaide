@@ -154,6 +154,7 @@ Add your model family to the list at the top of `test/agentPrompt.spec.tsx`. Thi
 - **Make minimal adjustments** — add 1-2 sentences targeting specific issues rather than over-specifying.
 - **Use conditional sections** — wrap instructions in tool availability checks (`detectToolCapabilities`).
 - **Remove redundancy** — avoid repeating what tool definitions already convey.
+- **Do not duplicate shared base rules** — response-language guidance is injected once by `AgentPrompt` through `ResponseTranslationRules`; model-specific prompts must not add their own copy.
 
 ### Behaviors to Validate
 

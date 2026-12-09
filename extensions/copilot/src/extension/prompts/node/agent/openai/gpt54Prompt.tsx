@@ -9,7 +9,6 @@ import { IChatEndpoint } from '../../../../../platform/networking/common/network
 import { ToolName } from '../../../../tools/common/toolNames';
 import { GPT5CopilotIdentityRule } from '../../base/copilotIdentity';
 import { InstructionMessage } from '../../base/instructionMessage';
-import { ResponseTranslationRules } from '../../base/responseTranslationRules';
 import { Gpt5SafetyRule } from '../../base/safetyRules';
 import { Tag } from '../../base/tag';
 import { ResponseRenderingRules } from '../../panel/editorIntegrationRules';
@@ -210,7 +209,6 @@ export class Gpt54Prompt extends PromptElement<DefaultAgentPromptProps> {
 				- Usually files provided in context will be the best place to start searching if we need to gather context up front.<br />
 				- Instead of making larger edits at once, make a smaller initial edit, quickly verify it and then iterate from there.<br />
 			</Tag>
-			<ResponseTranslationRules />
 			<FileLinkificationInstructions />
 		</InstructionMessage >;
 	}

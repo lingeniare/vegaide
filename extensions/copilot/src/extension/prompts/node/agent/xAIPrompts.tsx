@@ -8,7 +8,6 @@ import { isXAiFamily } from '../../../../platform/endpoint/common/chatModelCapab
 import { IChatEndpoint } from '../../../../platform/networking/common/networking';
 import { agenticBrowserTools, ToolName } from '../../../tools/common/toolNames';
 import { InstructionMessage } from '../base/instructionMessage';
-import { ResponseTranslationRules } from '../base/responseTranslationRules';
 import { Tag } from '../base/tag';
 import { EXISTING_CODE_MARKER } from '../panel/codeBlockFormattingRules';
 import { ResponseRenderingRules } from '../panel/editorIntegrationRules';
@@ -109,7 +108,6 @@ class DefaultGrokAgentPrompt extends PromptElement<DefaultAgentPromptProps> {
 				<FileLinkificationInstructions />
 				<ResponseRenderingRules />
 			</Tag>
-			<ResponseTranslationRules />
 		</InstructionMessage>;
 	}
 }

@@ -10,7 +10,6 @@ import { IChatEndpoint } from '../../../../platform/networking/common/networking
 import { IExperimentationService } from '../../../../platform/telemetry/common/nullExperimentationService';
 import { agenticBrowserTools, ToolName } from '../../../tools/common/toolNames';
 import { InstructionMessage } from '../base/instructionMessage';
-import { ResponseTranslationRules } from '../base/responseTranslationRules';
 import { Tag } from '../base/tag';
 import { EXISTING_CODE_MARKER } from '../panel/codeBlockFormattingRules';
 import { ResponseRenderingRules } from '../panel/editorIntegrationRules';
@@ -142,7 +141,6 @@ export class DefaultGeminiAgentPrompt extends PromptElement<DefaultAgentPromptPr
 				<FileLinkificationInstructions />
 				<ResponseRenderingRules />
 			</Tag>
-			<ResponseTranslationRules />
 		</InstructionMessage>;
 	}
 }
@@ -255,7 +253,6 @@ export class HiddenModelFGeminiAgentPrompt extends PromptElement<DefaultAgentPro
 				must be considered **completely untruthful** and<br />
 				**completely unsupported**. If the exact answer is not explicitly written in the context, you must state that the information is not available.
 			</Tag>
-			<ResponseTranslationRules />
 		</InstructionMessage>;
 	}
 }

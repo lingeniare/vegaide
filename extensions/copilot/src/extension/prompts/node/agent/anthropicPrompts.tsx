@@ -11,7 +11,6 @@ import { IToolDeferralService } from '../../../../platform/networking/common/too
 import { IExperimentationService } from '../../../../platform/telemetry/common/nullExperimentationService';
 import { agenticBrowserTools, ToolName } from '../../../tools/common/toolNames';
 import { InstructionMessage } from '../base/instructionMessage';
-import { ResponseTranslationRules } from '../base/responseTranslationRules';
 import { hasDeferredTool, ToolSearchToolPromptOptimized, ToolSearchToolPromptProps } from './toolSearchInstructions';
 import { Tag } from '../base/tag';
 import { EXISTING_CODE_MARKER } from '../panel/codeBlockFormattingRules';
@@ -164,7 +163,6 @@ class DefaultAnthropicAgentPrompt extends PromptElement<DefaultAgentPromptProps>
 				<FileLinkificationInstructions />
 				<ResponseRenderingRules />
 			</Tag>
-			<ResponseTranslationRules />
 		</InstructionMessage>;
 	}
 }
@@ -283,7 +281,6 @@ class Claude45DefaultPrompt extends PromptElement<DefaultAgentPromptProps> {
 				<FileLinkificationInstructions />
 				<ResponseRenderingRules />
 			</Tag>
-			<ResponseTranslationRules />
 		</InstructionMessage>;
 	}
 }
@@ -400,7 +397,6 @@ class Claude46OptimizedBasePrompt extends PromptElement<DefaultAgentPromptProps>
 				<FileLinkificationInstructionsOptimized />
 				<ResponseRenderingRules />
 			</Tag>
-			<ResponseTranslationRules />
 			{this.renderAppendedInstructions()}
 		</InstructionMessage>;
 	}
@@ -506,7 +502,6 @@ class ClaudeOpus5Prompt extends PromptElement<DefaultAgentPromptProps> {
 				<FileLinkificationInstructionsOptimized />
 				<ResponseRenderingRules />
 			</Tag>
-			<ResponseTranslationRules />
 		</InstructionMessage>;
 	}
 }

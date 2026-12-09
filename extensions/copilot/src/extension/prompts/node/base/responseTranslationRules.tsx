@@ -37,17 +37,16 @@ export class ResponseTranslationRules extends PromptElement {
 
 	render() {
 		const languageOverride = this.configurationService.getConfig<string>(ConfigKey.LocaleOverride); // Locale overrides must be for one of our supported languages
-		if (!validLocales.find((locale) => languageOverride === locale)) {
-			return undefined;
+		let languageConfiguration: string | undefined;
+		if (validLocales.find((locale) => languageOverride === locale)) {
+			languageConfiguration = languageOverride !== 'auto' ? languageOverride : this.envService.language; // No need to further validate VS Code's configured locale
 		}
-		const languageConfiguration = languageOverride !== 'auto' ? languageOverride : this.envService.language; // No need to further validate VS Code's configured locale
-		if (languageConfiguration === 'en') {
-			return undefined;
-		}
+		const fallbackLocale = languageConfiguration && languageConfiguration !== 'en' ? languageConfiguration : undefined;
 
 		return (
 			<>
-				Respond in the following locale: {languageConfiguration}<br />
+				Always respond in the same natural language as the user's most recent message unless the user explicitly asks for a different language. For mixed-language messages, use the language of the user's own words rather than pasted or quoted content.<br />
+				{fallbackLocale && <>If the message does not establish a natural language, respond in the following locale: {fallbackLocale}<br /></>}
 			</>
 		);
 	}

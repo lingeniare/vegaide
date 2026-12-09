@@ -223,6 +223,23 @@ testFamilies.forEach(family => {
 		});
 
 		if (family === 'default') {
+			test('response language guidance appears once and uses the configured locale as fallback', async () => {
+				const configuration = accessor.get(IConfigurationService);
+				const originalLocaleOverride = configuration.getConfig<string>(ConfigKey.LocaleOverride);
+				configuration.setConfig(ConfigKey.LocaleOverride, 'ru');
+				try {
+					const rendered = await agentPromptToString(accessor, {
+						chatVariables: new ChatVariablesCollection(),
+						history: [],
+						query: 'hello',
+					});
+					expect(rendered.match(/Always respond in the same natural language as the user's most recent message/g)).toHaveLength(1);
+					expect(rendered).toContain('If the message does not establish a natural language, respond in the following locale: ru');
+				} finally {
+					configuration.setConfig(ConfigKey.LocaleOverride, originalLocaleOverride);
+				}
+			});
+
 			test('voice progress guidance appears only for top-level voice requests', async () => {
 				const promptContext = {
 					chatVariables: new ChatVariablesCollection(),

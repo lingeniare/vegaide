@@ -10,7 +10,7 @@ import type { ModelSelection } from '../../../common/state/protocol/state.js';
 import { AGENT_HOST_FILE_LINK_INSTRUCTIONS } from '../../shared/fileLinkInstructions.js';
 import { AGENT_HOST_WORKSPACELESS_INSTRUCTIONS } from '../../shared/workspacelessInstructions.js';
 import { AGENT_HOST_PROGRESS_UPDATES_INSTRUCTIONS, isProgressUpdatesPromptModel } from './progressUpdatesInstructions.js';
-import { appendSystemMessageContent, COPILOT_AGENT_HOST_SYSTEM_MESSAGE, fullSystemPrompt, sectionOverrides, withDefaultSections } from './systemMessage.js';
+import { appendSystemMessageContent, COPILOT_AGENT_HOST_RESPONSE_LANGUAGE_INSTRUCTIONS, COPILOT_AGENT_HOST_SYSTEM_MESSAGE, fullSystemPrompt, sectionOverrides, withDefaultSections } from './systemMessage.js';
 import { resolveToolInstructionsOverride, toolSearchInstructionLines, universalToolInstructions, type IToolInstructionContext } from './toolInstructions.js';
 
 type CopilotCliConfigDefinition = typeof copilotCliConfigSchema.definition;
@@ -157,7 +157,8 @@ export class AgentHostPromptRegistry {
 	 */
 	resolveSystemMessageConfig(model: ModelSelection | undefined, context: IAgentHostPromptContext): SystemMessageConfig {
 		const config = this._withUniversalSections(this._resolveModelConfig(model, context), context);
-		const withWorkspacelessScratch = this._withWorkspacelessScratch(config, context);
+		const withResponseLanguage = appendSystemMessageContent(config, COPILOT_AGENT_HOST_RESPONSE_LANGUAGE_INSTRUCTIONS);
+		const withWorkspacelessScratch = this._withWorkspacelessScratch(withResponseLanguage, context);
 		const withProgressUpdates = this._withProgressUpdates(withWorkspacelessScratch, model, context);
 		return appendSystemMessageContent(withProgressUpdates, AGENT_HOST_FILE_LINK_INSTRUCTIONS);
 	}

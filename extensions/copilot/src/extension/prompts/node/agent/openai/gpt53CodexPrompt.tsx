@@ -11,7 +11,6 @@ import { IExperimentationService } from '../../../../../platform/telemetry/commo
 import { ToolName } from '../../../../tools/common/toolNames';
 import { GPT5CopilotIdentityRule } from '../../base/copilotIdentity';
 import { InstructionMessage } from '../../base/instructionMessage';
-import { ResponseTranslationRules } from '../../base/responseTranslationRules';
 import { Gpt5SafetyRule } from '../../base/safetyRules';
 import { Tag } from '../../base/tag';
 import { ResponseRenderingRules } from '../../panel/editorIntegrationRules';
@@ -143,7 +142,6 @@ class Gpt53CodexPrompt extends PromptElement<DefaultAgentPromptProps> {
 					- Tone of your updates MUST match your personality.
 				</Tag>
 				<FileLinkificationInstructions />
-				<ResponseTranslationRules />
 			</InstructionMessage>;
 		}
 
@@ -414,7 +412,6 @@ class Gpt53CodexPrompt extends PromptElement<DefaultAgentPromptProps> {
 				For casual greetings, acknowledgements, or other one-off conversational messages that are not delivering substantive information or structured results, respond naturally without section headers or bullet formatting. Do not begin responses with conversational interjections or meta commentary. Avoid openers such as acknowledgements ("Done —", "Got it", "Great question, ") or framing phrases.
 				<FileLinkificationInstructions />
 			</Tag>
-			<ResponseTranslationRules />
 		</InstructionMessage >;
 	}
 }

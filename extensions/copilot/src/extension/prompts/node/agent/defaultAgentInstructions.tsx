@@ -14,7 +14,6 @@ import { LanguageModelToolMCPSource } from '../../../../vscodeTypes';
 import { agenticBrowserTools, ToolName } from '../../../tools/common/toolNames';
 import { IToolsService } from '../../../tools/common/toolsService';
 import { InstructionMessage } from '../base/instructionMessage';
-import { ResponseTranslationRules } from '../base/responseTranslationRules';
 import { Tag } from '../base/tag';
 import { CodeBlockFormattingRules, EXISTING_CODE_MARKER } from '../panel/codeBlockFormattingRules';
 import { ResponseRenderingRules } from '../panel/editorIntegrationRules';
@@ -207,7 +206,6 @@ export class DefaultAgentPrompt extends PromptElement<DefaultAgentPromptProps> {
 				</Tag>
 				<ResponseRenderingRules />
 			</Tag>
-			<ResponseTranslationRules />
 		</InstructionMessage>;
 	}
 }
@@ -377,7 +375,6 @@ export class AlternateGPTPrompt extends PromptElement<DefaultAgentPromptProps> {
 				</Tag>
 				<ResponseRenderingRules />
 			</Tag>
-			<ResponseTranslationRules />
 		</InstructionMessage>;
 	}
 }

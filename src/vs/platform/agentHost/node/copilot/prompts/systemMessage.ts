@@ -13,6 +13,16 @@ import type { SectionOverride, SystemMessageConfig, SystemMessageSection } from 
 export const COPILOT_AGENT_HOST_IDENTITY = 'You are an AI assistant using Copilot SDK in VS Code. You help users with software engineering tasks. When asked about your identity, you must state that you are an AI assistant using Copilot SDK in VS Code.';
 
 /**
+ * User-language contract for every agent-host session. Kept as trailing content
+ * rather than a section override so it survives even a full `replace` prompt.
+ */
+export const COPILOT_AGENT_HOST_RESPONSE_LANGUAGE_INSTRUCTIONS = [
+	'<response_language>',
+	'Always respond in the same natural language as the user\'s most recent message unless the user explicitly asks for a different language. For mixed-language messages, use the language of the user\'s own words rather than pasted or quoted content.',
+	'</response_language>',
+].join('\n');
+
+/**
  * Used as-is when no per-model override matches, and composed UNDER a matching
  * override's sections. `customize` mode keeps the CLI/SDK foundation prompt and
  * its guardrails intact.

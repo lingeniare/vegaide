@@ -9,7 +9,6 @@ import { IChatEndpoint } from '../../../../../platform/networking/common/network
 import { agenticBrowserTools, ToolName } from '../../../../tools/common/toolNames';
 import { GPT5CopilotIdentityRule } from '../../base/copilotIdentity';
 import { InstructionMessage } from '../../base/instructionMessage';
-import { ResponseTranslationRules } from '../../base/responseTranslationRules';
 import { Gpt5SafetyRule } from '../../base/safetyRules';
 import { Tag } from '../../base/tag';
 import { ResponseRenderingRules } from '../../panel/editorIntegrationRules';
@@ -308,7 +307,6 @@ class HiddenModelBPrompt extends PromptElement<DefaultAgentPromptProps> {
 				For casual greetings, acknowledgements, or other one-off conversational messages that are not delivering substantive information or structured results, respond naturally without section headers or bullet formatting.
 				<FileLinkificationInstructions />
 			</Tag>
-			<ResponseTranslationRules />
 		</InstructionMessage >;
 	}
 }

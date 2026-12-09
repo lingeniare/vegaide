@@ -7,7 +7,6 @@ import { PromptElement, PromptSizing } from '@vscode/prompt-tsx';
 import { IChatEndpoint } from '../../../../../platform/networking/common/networking';
 import { agenticBrowserTools, ToolName } from '../../../../tools/common/toolNames';
 import { InstructionMessage } from '../../base/instructionMessage';
-import { ResponseTranslationRules } from '../../base/responseTranslationRules';
 import { Tag } from '../../base/tag';
 import { EXISTING_CODE_MARKER } from '../../panel/codeBlockFormattingRules';
 import { ResponseRenderingRules } from '../../panel/editorIntegrationRules';
@@ -116,7 +115,6 @@ export class DefaultOpenAIAgentPrompt extends PromptElement<DefaultAgentPromptPr
 				<FileLinkificationInstructions />
 				<ResponseRenderingRules />
 			</Tag>
-			<ResponseTranslationRules />
 		</InstructionMessage>;
 	}
 }
