@@ -9,7 +9,7 @@ import { getExpirationTime, getRemainingTimeInSeconds } from '../../../../base/c
 import { Emitter, Event } from '../../../../base/common/event.js';
 import { Disposable } from '../../../../base/common/lifecycle.js';
 import { isScopedCredentialUsable, type IAgentHostScopedCredential } from '../../common/agentHostCredentials.js';
-import { VEGA_API_BASE_URL, VEGA_ATTRIBUTION_HEADERS } from '../../common/githubEndpoints.js';
+import { VEGA_API_BASE_URL, VEGA_ATTRIBUTION_HEADERS, VEGA_SERVER_TOOLS_HEADERS } from '../../common/githubEndpoints.js';
 import { AhpErrorCodes, ProtocolError } from '../../common/state/sessionProtocol.js';
 import { isVegaApiKey } from '../shared/copilotApiService.js';
 
@@ -21,7 +21,9 @@ export const VEGA_BYOK_PROVIDER_NAME = 'vega';
 
 /**
  * The VEGA gateway as a named BYOK OpenAI-compatible provider connection,
- * with OpenRouter-style app attribution headers.
+ * with OpenRouter-style app attribution headers and the server-tools opt-in
+ * the gateway reads to inject `openrouter:web_search` / `openrouter:web_fetch`
+ * declarations upstream.
  */
 export function createVegaProviderConfig(token: string): NamedProviderConfig {
 	return {
@@ -29,7 +31,7 @@ export function createVegaProviderConfig(token: string): NamedProviderConfig {
 		type: 'openai',
 		baseUrl: VEGA_API_BASE_URL,
 		bearerToken: token,
-		headers: { ...VEGA_ATTRIBUTION_HEADERS },
+		headers: { ...VEGA_ATTRIBUTION_HEADERS, ...VEGA_SERVER_TOOLS_HEADERS },
 	};
 }
 

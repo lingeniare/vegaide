@@ -24,6 +24,16 @@ export const VEGA_ATTRIBUTION_HEADERS: Record<string, string> = {
 };
 
 /**
+ * Opt-in header telling the VEGA gateway which OpenRouter server tools it may
+ * inject into the `tools` array of chat completions / responses requests
+ * before forwarding them upstream. Mirrors the agent-host constant in
+ * `src/vs/platform/agentHost/common/githubEndpoints.ts`.
+ */
+export const VEGA_SERVER_TOOLS_HEADERS: Record<string, string> = {
+	'X-VEGA-Server-Tools': 'openrouter:web_search,openrouter:web_fetch',
+};
+
+/**
  * Server-side API key format minted by VEGA (`POST /api/v1/keys/<app>`).
  */
 export const VEGA_API_KEY_PREFIX = 'sk-apivega-';

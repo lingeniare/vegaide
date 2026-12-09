@@ -190,6 +190,7 @@ suite('CopilotGitHubCredentials', () => {
 						'HTTP-Referer': 'https://api.vega.chat',
 						'X-OpenRouter-Title': 'VEGA',
 						'X-OpenRouter-Categories': 'general-chat',
+						'X-VEGA-Server-Tools': 'openrouter:web_search,openrouter:web_fetch',
 					},
 				}],
 				defaultProvider: 'vega',

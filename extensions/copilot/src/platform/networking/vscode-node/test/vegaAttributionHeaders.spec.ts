@@ -56,6 +56,7 @@ describe('FetcherService VEGA attribution headers', () => {
 		expect(capturedOptions?.headers?.['HTTP-Referer']).toBe('https://api.vega.chat');
 		expect(capturedOptions?.headers?.['X-OpenRouter-Title']).toBe('VEGA');
 		expect(capturedOptions?.headers?.['X-OpenRouter-Categories']).toBe('general-chat');
+		expect(capturedOptions?.headers?.['X-VEGA-Server-Tools']).toBe('openrouter:web_search,openrouter:web_fetch');
 		expect(capturedOptions?.headers?.Authorization).toBe('Bearer sk-apivega-test');
 	});
 
@@ -67,6 +68,7 @@ describe('FetcherService VEGA attribution headers', () => {
 		expect(capturedOptions?.headers?.['HTTP-Referer']).toBeUndefined();
 		expect(capturedOptions?.headers?.['X-OpenRouter-Title']).toBeUndefined();
 		expect(capturedOptions?.headers?.['X-OpenRouter-Categories']).toBeUndefined();
+		expect(capturedOptions?.headers?.['X-VEGA-Server-Tools']).toBeUndefined();
 	});
 
 	it('caller-supplied headers win over VEGA attribution defaults', async () => {

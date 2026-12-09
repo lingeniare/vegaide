@@ -204,6 +204,7 @@ suite('TabbedModelPicker', () => {
 		vegaPricingResponse?: unknown;
 		onCreateModelRouter?: () => void;
 		onEditModelRouter?: (file: URI) => void;
+		onManageModels?: () => void;
 	} = {}) {
 		const container = dom.append(document.body, dom.$('.monaco-workbench.monaco-reduce-motion'));
 		container.style.cssText = '--vscode-spacing-size60: 6px; --vscode-spacing-size160: 16px; --vscode-spacing-size200: 20px; --vscode-spacing-size280: 28px;';
@@ -347,7 +348,7 @@ suite('TabbedModelPicker', () => {
 			onUnavailableLinkClick: () => { },
 			onSelect: model => selections.push(model.identifier),
 			onTogglePin: (id, pinned) => { if (pinned) { pins.push(id); } },
-			onManageModels: () => { },
+			onManageModels: options.onManageModels ?? (() => { }),
 			onCreateModelRouter: options.onCreateModelRouter,
 			onEditModelRouter: options.onEditModelRouter,
 			onDidToggleOtherModels: () => { },
@@ -630,6 +631,14 @@ suite('TabbedModelPicker', () => {
 			addIcon: !!action.querySelector('.codicon-add'),
 			comparisonFooter: !!popup.querySelector('.tabbed-action-list-footer'),
 		}, { label: 'Add Models...', addIcon: true, comparisonFooter: false });
+	});
+
+	test('adding models works when there are no models', () => {
+		let invoked = 0;
+		const { popup, picker } = createPicker({ models: [], providerPlaceholders: [{ vendor: 'copilot', label: 'Copilot', message: 'Sign in to see models.' }], showManageModels: true, onManageModels: () => invoked++ });
+		element(popup, '[data-id="addProvider"]').click();
+		assert.strictEqual(invoked, 1);
+		assert.strictEqual(picker.isVisible, false);
 	});
 
 	test('model management is disabled with its reason when models cannot be added', () => {

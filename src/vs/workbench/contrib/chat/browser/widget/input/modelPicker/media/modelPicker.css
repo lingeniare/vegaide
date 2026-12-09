@@ -385,6 +385,10 @@
 	margin-left: 0;
 }
 
+.action-widget .chat-model-picker-tabbar .tabbed-action-list-tabbar-action[data-id='addProvider'] {
+	margin-inline-start: var(--vscode-spacing-size60);
+}
+
 .action-widget.search-mode .chat-model-picker-tabbar .tabbed-action-list-tabstrip {
 	display: none;
 }

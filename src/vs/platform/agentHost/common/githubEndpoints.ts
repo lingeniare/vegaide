@@ -24,6 +24,22 @@ export const VEGA_ATTRIBUTION_HEADERS: Record<string, string> = {
 };
 
 /**
+ * Opt-in header telling the VEGA gateway which OpenRouter server tools
+ * (https://openrouter.ai/docs/guides/features/server-tools) it may inject
+ * into the `tools` array of chat completions / responses requests before
+ * forwarding them upstream. Server tools are declared with the canonical
+ * `openrouter:*` type spelling, which every API format accepts — including
+ * the chat completions wire format VEGA sessions use — so neither the client
+ * nor the Copilot runtime needs to know how to build or execute them:
+ * OpenRouter runs the inner tool loop server-side and bills the usage
+ * (`usage.server_tool_use_details`) to the request's application key, which
+ * is the caller's own `sk-apivega-...` key.
+ */
+export const VEGA_SERVER_TOOLS_HEADERS: Record<string, string> = {
+	'X-VEGA-Server-Tools': 'openrouter:web_search,openrouter:web_fetch',
+};
+
+/**
  * The VEGA protected resource. Under the VEGA product configuration the agent
  * host authenticates against `api.vega.chat` instead of VEGA IDE: the
  * `vega` authentication provider resolves a device-flow session whose access

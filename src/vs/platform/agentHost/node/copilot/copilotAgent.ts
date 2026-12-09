@@ -188,6 +188,7 @@ import { reportCopilotRuntimeRestart, type CopilotSessionRefreshReason } from '.
 const COPILOT_MANAGED_SETTINGS_DIAGNOSTICS_QUERY_TIMEOUT_MS = 3500;
 const COPILOT_MANAGED_SETTINGS_DIAGNOSTICS_TIMEOUT_MS = 4500;
 const COPILOT_ENABLE_BUILTIN_GITHUB_MCP_ENV_VAR = 'COPILOT_ENABLE_BUILTIN_GITHUB_MCP';
+const VEGA_MODEL_CATALOG_REQUEST_TIMEOUT_MS = 15_000;
 
 /** Deletes every casing variant of an environment variable (Windows names are case-insensitive). */
 function deleteEnvironmentVariable(env: Record<string, string | undefined>, name: string): void {
@@ -6727,7 +6728,7 @@ export class CopilotAgent extends Disposable implements IAgent {
 			// The VEGA key is not a GitHub credential, so the runtime's own
 			// model listing (which talks to CAPI) cannot serve it — query the
 			// application-filtered VEGA catalog directly.
-			models = (await this._copilotApiService.models(gitHubToken)).map(m => {
+			models = (await this._copilotApiService.models(gitHubToken, { signal: AbortSignal.timeout(VEGA_MODEL_CATALOG_REQUEST_TIMEOUT_MS) })).map(m => {
 				const reasoning = (m as unknown as { reasoning?: { supported_efforts?: unknown; default_effort?: unknown; default_enabled?: unknown; mandatory?: unknown } }).reasoning;
 				const supportedReasoningEfforts = reasoning?.supported_efforts === null
 					? ['max', 'xhigh', 'high', 'medium', 'low', 'minimal', 'none']

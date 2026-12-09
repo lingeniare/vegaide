@@ -546,7 +546,7 @@ class TestCopilotApiService implements ICopilotApiService {
 		throw new Error('not used');
 	}
 	async countTokens(): Promise<Anthropic.MessageTokensCount> { throw new Error('not used'); }
-	async models(): Promise<CCAModel[]> { return []; }
+	async models(_githubToken: string, _options?: ICopilotApiServiceRequestOptions): Promise<CCAModel[]> { return []; }
 	async responses(): Promise<Response> { throw new Error('not used'); }
 	async resolveRestrictedTelemetryContext(githubToken: string): Promise<IRestrictedTelemetryContext> {
 		this.restrictedTelemetryContextCalls.push(githubToken);
@@ -12729,6 +12729,25 @@ suite('CopilotAgent', () => {
 			accountBPending: undefined,
 			accountB: new Set(['intelligence']),
 		});
+	});
+
+	test('VEGA model catalog requests use a timeout', async () => {
+		const client = new TestCopilotClient([], []);
+		const modelRequests: { readonly token: string; readonly options?: ICopilotApiServiceRequestOptions }[] = [];
+		const copilotApiService = new class extends TestCopilotApiService {
+			override async models(token: string, options?: ICopilotApiServiceRequestOptions): Promise<CCAModel[]> {
+				modelRequests.push({ token, options });
+				return [{ id: 'openai/gpt-test', name: 'GPT Test' } as CCAModel];
+			}
+		}();
+		const agent = createTestAgent(disposables, { copilotClient: client, copilotApiService });
+		afterTest(() => disposeAgent(agent));
+
+		await agent.authenticate('https://api.github.com', 'sk-apivega-test');
+		await waitForState(agent.models, models => models.some(model => model.id === 'openai/gpt-test'));
+
+		assert.deepStrictEqual(modelRequests.map(request => request.token), ['sk-apivega-test']);
+		assert.ok(modelRequests[0].options?.signal instanceof AbortSignal);
 	});
 
 	test('coalesces concurrent refreshModels calls onto one models.list request', async () => {
