@@ -152,3 +152,7 @@ Scale is role-based: primary anchor (borders/buttons/progress), deep (badge bg, 
 
 
 Prefer `CancellationToken`/`CancellationTokenSource` internally and adapt `AbortSignal` only at native or third-party API boundaries; see the [cancellation guidance](.github/copilot-instructions.md#cancellation).
+
+## Bundled editor font is a webfont — measurement race (learned 2026-12)
+
+`Google Sans Code` is a *bundled webfont* (`@font-face` in `src/vs/workbench/browser/media/style.css`), not a system font, so it always loads asynchronously. Monaco measures character widths synchronously at workbench startup (`FontMeasurements.readFontInfo` warmup in `src/vs/workbench/browser/workbench.ts`) — necessarily before the font loads — and would pin caret/hit-testing math to the fallback font metrics (~7.7px/char Consolas vs real 8.4px) for the whole session: caret drifts left of the visual position proportionally to the column (~3 chars on deeply tab-indented lines). Fixed in `src/vs/editor/browser/config/fontMeasurements.ts` by clearing the per-window measurement cache on the document `FontFaceSet` `loadingdone` event so editors re-measure against loaded fonts. Any future change that introduces additional webfonts in editor text must keep this invalidation intact; do not assume measurements taken at startup used the real font.
