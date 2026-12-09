@@ -158,6 +158,50 @@ suite('FontMeasurements', () => {
 		assertLigatureClassification('===', 0.006, false);
 	});
 
+	test('invalidates measurements when a font finishes loading', () => {
+		const fontMeasurements = store.add(new FontMeasurementsImpl());
+		const options = new FontInfo(restoredFontInfo, false);
+		const first = fontMeasurements.readFontInfo(mainWindow, options);
+		let changes = 0;
+		store.add(fontMeasurements.onDidChange(() => changes++));
+
+		mainWindow.document.fonts.dispatchEvent(new Event('loadingdone'));
+
+		assert.deepStrictEqual({
+			changes,
+			remeasured: fontMeasurements.readFontInfo(mainWindow, options) !== first,
+		}, {
+			changes: 1,
+			remeasured: true,
+		});
+	});
+
+	test('does not emit a font change for loadingdone with an empty cache', () => {
+		const fontMeasurements = store.add(new FontMeasurementsImpl());
+		// Allocate the cache with a serialized roundtrip without storing any readings
+		fontMeasurements.serializeFontInfo(mainWindow);
+		let changes = 0;
+		store.add(fontMeasurements.onDidChange(() => changes++));
+
+		mainWindow.document.fonts.dispatchEvent(new Event('loadingdone'));
+
+		assert.strictEqual(changes, 0);
+	});
+
+	test('stops listening for font loads of unregistered windows', () => {
+		const fontMeasurements = store.add(new FontMeasurementsImpl());
+		const { auxiliaryWindow, registration } = createAuxiliaryWindow();
+		const options = new FontInfo(restoredFontInfo, false);
+		fontMeasurements.readFontInfo(auxiliaryWindow, options);
+		let changes = 0;
+		store.add(fontMeasurements.onDidChange(() => changes++));
+
+		registration.dispose();
+		auxiliaryWindow.document.fonts.dispatchEvent(new Event('loadingdone'));
+
+		assert.strictEqual(changes, 0);
+	});
+
 	test('releases readings for unregistered windows without invalidating the main window', () => {
 		const fontMeasurements = store.add(new FontMeasurementsImpl());
 		const { auxiliaryWindow, registration } = createAuxiliaryWindow();

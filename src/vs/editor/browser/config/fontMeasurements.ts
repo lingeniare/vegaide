@@ -3,10 +3,10 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { getWindowId, onDidUnregisterWindow } from '../../../base/browser/dom.js';
+import { addDisposableListener, getWindowId, onDidUnregisterWindow } from '../../../base/browser/dom.js';
 import { PixelRatio } from '../../../base/browser/pixelRatio.js';
 import { Emitter } from '../../../base/common/event.js';
-import { Disposable } from '../../../base/common/lifecycle.js';
+import { Disposable, IDisposable } from '../../../base/common/lifecycle.js';
 import { CharWidthRequest, CharWidthRequestType, readCharWidths } from './charWidthReader.js';
 import { EditorFontLigatures } from '../../common/config/editorOptions.js';
 import { BareFontInfo, FontInfo, SERIALIZED_FONT_INFO_VERSION } from '../../common/config/fontInfo.js';
@@ -37,6 +37,7 @@ export interface ISerializedFontInfo {
 export class FontMeasurementsImpl extends Disposable {
 
 	private readonly _cache = new Map<number, FontMeasurementsCache>();
+	private readonly _cacheListeners = new Map<number, IDisposable>();
 
 	private _evictUntrustedReadingsTimeout = -1;
 
@@ -47,6 +48,8 @@ export class FontMeasurementsImpl extends Disposable {
 		super();
 		this._register(onDidUnregisterWindow(({ vscodeWindowId }) => {
 			this._cache.delete(vscodeWindowId);
+			this._cacheListeners.get(vscodeWindowId)?.dispose();
+			this._cacheListeners.delete(vscodeWindowId);
 		}));
 	}
 
@@ -55,6 +58,10 @@ export class FontMeasurementsImpl extends Disposable {
 			clearTimeout(this._evictUntrustedReadingsTimeout);
 			this._evictUntrustedReadingsTimeout = -1;
 		}
+		for (const listener of this._cacheListeners.values()) {
+			listener.dispose();
+		}
+		this._cacheListeners.clear();
 		super.dispose();
 	}
 
@@ -72,6 +79,20 @@ export class FontMeasurementsImpl extends Disposable {
 		if (!cache) {
 			cache = new FontMeasurementsCache();
 			this._cache.set(windowId, cache);
+
+			// Webfonts load asynchronously, so a measurement taken before a webfont finishes
+			// loading reflects the metrics of the fallback font while the rendered text uses
+			// the real font. Invalidate all measurements for the window when a font load
+			// completes so that they are re-measured against the loaded fonts.
+			if (!this._cacheListeners.has(windowId) && targetWindow.document.fonts) {
+				this._cacheListeners.set(windowId, addDisposableListener(targetWindow.document.fonts, 'loadingdone', () => {
+					const windowCache = this._cache.get(windowId);
+					if (windowCache && windowCache.getValues().length > 0) {
+						windowCache.clear();
+						this._onDidChange.fire();
+					}
+				}));
+			}
 		}
 		return cache;
 	}
@@ -302,6 +323,13 @@ class FontMeasurementsCache {
 		const itemId = item.getId();
 		delete this._keys[itemId];
 		delete this._values[itemId];
+	}
+
+	public clear(): void {
+		for (const itemId of Object.keys(this._keys)) {
+			delete this._keys[itemId];
+			delete this._values[itemId];
+		}
 	}
 
 	public getValues(): FontInfo[] {
