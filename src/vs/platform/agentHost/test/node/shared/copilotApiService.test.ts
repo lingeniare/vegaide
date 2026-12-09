@@ -2747,6 +2747,33 @@ suite('CopilotApiService', () => {
 			assert.strictEqual(headers['Authorization'], 'Bearer sk-apivega-test-key');
 		});
 
+		test('VEGA generation cost reads OpenRouter total_cost with attribution', async () => {
+			const { fetch: fetchFn, captured } = routingFetch(() => new Response(JSON.stringify({
+				data: { total_cost: 0.0125, usage: 0.02 },
+			}), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+			const service = createService(fetchFn);
+
+			assert.strictEqual(await service.vegaGenerationCostUsd?.('sk-apivega-test-key', 'gen-test-123'), 0.0125);
+			const headers = captured().init?.headers as Record<string, string>;
+
+			assert.strictEqual(captured().url, 'https://api.vega.chat/api/v1/generation?id=gen-test-123');
+			assert.strictEqual(headers['HTTP-Referer'], 'https://api.vega.chat');
+			assert.strictEqual(headers['X-OpenRouter-Title'], 'VEGA');
+			assert.strictEqual(headers['X-OpenRouter-Categories'], 'general-chat');
+			assert.strictEqual(headers['Authorization'], 'Bearer sk-apivega-test-key');
+		});
+
+		test('generation cost lookup is VEGA-only and falls back to usage cost', async () => {
+			const { fetch: fetchFn } = routingFetch(() => new Response(JSON.stringify({
+				data: { usage: 0.0042 },
+			}), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+			const service = createService(fetchFn);
+
+			assert.strictEqual(await service.vegaGenerationCostUsd?.('gh-tok', 'gen-test-123'), undefined);
+			assert.strictEqual(await service.vegaGenerationCostUsd?.('sk-apivega-test-key', 'chatcmpl-not-a-generation'), undefined);
+			assert.strictEqual(await service.vegaGenerationCostUsd?.('sk-apivega-test-key', 'gen-test-123'), 0.0042);
+		});
+
 		test('VEGA attribution survives the /v1/v1/ messages URL rewrite', async () => {
 			const { fetch: fetchFn, captured } = routingFetch(
 				() => anthropicResponse([{ type: 'text', text: 'ok' }]),

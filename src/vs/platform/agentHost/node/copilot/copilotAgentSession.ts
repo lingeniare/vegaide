@@ -1120,6 +1120,15 @@ class CopilotTurn extends Disposable {
 	 */
 	copilotNanoAiu = 0;
 
+	/** Exact OpenRouter/VEGA charges already resolved for this turn, in USD. */
+	costUsd: number | undefined;
+	/** Generation ids whose cost is already counted or being fetched, so retries cannot double-count. */
+	readonly vegaCostGenerationIds = new Set<string>();
+	/** Best-effort generation-cost lookups the completion path briefly waits for. */
+	readonly vegaCostLookups = new Set<Promise<void>>();
+	/** Whether completion already gave the lookups its single bounded grace period. */
+	vegaCostCompletionWaited = false;
+
 	readonly directUsage = new DirectUsageAccumulator();
 	readonly observedTokenUsage = new ObservedTokenUsage();
 
@@ -4163,9 +4172,26 @@ export class CopilotAgentSession extends Disposable {
 		return compactContextAttribution(attribution);
 	}
 
-	private _completeActiveTurn(trustedRootTurn = false, preservesFusionState = false): void {
+	private _completeActiveTurn(trustedRootTurn = false, preservesFusionState = false, waitForCostLookups = false): void {
 		const turn = this._currentTurn.value;
 		if (!turn) {
+			return;
+		}
+		// The runtime emits the final usage immediately before idle, so the
+		// generation-cost lookup for that call is often still in flight. Give it
+		// one short grace period; after that completion must not be held hostage
+		// by an analytics endpoint.
+		if (waitForCostLookups && !turn.vegaCostCompletionWaited && turn.vegaCostLookups.size > 0) {
+			turn.vegaCostCompletionWaited = true;
+			const pending = [...turn.vegaCostLookups];
+			void Promise.race([
+				Promise.allSettled(pending),
+				timeout(1_500),
+			]).then(() => {
+				if (!this._store.isDisposed && this._currentTurn.value === turn) {
+					this._completeActiveTurn(trustedRootTurn, preservesFusionState, waitForCostLookups);
+				}
+			});
 			return;
 		}
 		turn.markCompleted();
@@ -13082,7 +13108,7 @@ export class CopilotAgentSession extends Disposable {
 			}
 			this._completeActiveRepoInfoTelemetry();
 			const steeredFromTurnContext = this.turnInteractionCorrelation.getSteeringContext(turn.id);
-			this._completeActiveTurn();
+			this._completeActiveTurn(false, false, true);
 			if (!e.agentId && !e.data.aborted) {
 				const steering = [...this._pendingSteeringFlips.values()].find(pending => pending.sdkSend && !pending.promotedTurnId && !pending.withdrawing);
 				if (steering) {
@@ -13272,6 +13298,66 @@ export class CopilotAgentSession extends Disposable {
 		let lastParentUsage: UsageInfo | undefined;
 		let lastParentUsageTurnId: string | undefined;
 		let autoModeResolved: { readonly turnId: string; readonly data: NonNullable<UsageInfoMeta['autoModeResolved']> } | undefined;
+
+		// OpenRouter's exact `usage.cost` does not survive the runtime's BYOK
+		// normalization (it reports the multiplier-shaped `cost` as zero), but the
+		// completion id is the generation id. Read the cost captured from the
+		// response stream once per id, with the generation metadata endpoint as a
+		// fallback, and re-emit parent usage with the whole-turn USD total.
+		const trackVegaGenerationCost = (turn: CopilotTurn | undefined, apiCallId: string | undefined): void => {
+			const token = this._launchPlan.githubCredentials.token;
+			const canLookupCost = typeof this._launchPlan.lookupVegaGenerationCostUsd === 'function' || typeof this._copilotApiService.vegaGenerationCostUsd === 'function';
+			if (!turn || !apiCallId || !isVegaApiKey(token) || !canLookupCost || turn.vegaCostGenerationIds.has(apiCallId)) {
+				return;
+			}
+			turn.vegaCostGenerationIds.add(apiCallId);
+			const lookup = (async () => {
+				let costUsd: number | undefined;
+				let lastError: unknown;
+				// The request handler normally has the exact cost as soon as the
+				// terminal usage SSE frame passes. Give that branch a few short
+				// event-loop races before falling back to OpenRouter's eventually
+				// consistent generation metadata endpoint.
+				for (let attempt = 0; attempt < 4 && costUsd === undefined && !this._store.isDisposed; attempt++) {
+					costUsd = this._launchPlan.lookupVegaGenerationCostUsd?.(apiCallId);
+					if (costUsd === undefined && attempt >= 2) {
+						try {
+							costUsd = await this._copilotApiService.vegaGenerationCostUsd?.(token, apiCallId);
+						} catch (err) {
+							lastError = err;
+						}
+					}
+					if (costUsd === undefined && attempt < 3) {
+						await timeout(attempt === 0 ? 50 : attempt === 1 ? 150 : 300);
+					}
+				}
+				if (costUsd === undefined) {
+					if (lastError !== undefined) {
+						this._logService.trace(`[Copilot:${this.sessionId}] VEGA generation cost lookup failed for ${apiCallId}: ${getErrorMessage(lastError)}`);
+					}
+					return;
+				}
+				if (this._store.isDisposed) {
+					return;
+				}
+				turn.costUsd = (turn.costUsd ?? 0) + costUsd;
+				const turnId = this._turnId;
+				if (this._currentTurn.value !== turn || !turnId || lastParentUsageTurnId !== turnId || !lastParentUsage) {
+					return;
+				}
+				const usage: UsageInfo = {
+					...lastParentUsage,
+					_meta: {
+						...(lastParentUsage._meta ?? {}),
+						costUsd: turn.costUsd,
+					},
+				};
+				lastParentUsage = usage;
+				this._emitAction({ type: ActionType.ChatUsage, turnId, usage });
+			})();
+			turn.vegaCostLookups.add(lookup);
+			void lookup.finally(() => turn.vegaCostLookups.delete(lookup));
+		};
 
 		const handleMeteredToolUsage = (e: SessionEventPayload<'tool.execution_complete'>): void => {
 			const rawCompletion: typeof e.data & { toolUsage?: unknown } = e.data;
@@ -13497,6 +13583,7 @@ export class CopilotAgentSession extends Disposable {
 			// subagent call counts toward the turn under its own model without
 			// being counted twice by the parent and subagent emits below.
 			turn?.addTokenTotals(eventContext.model, eventContext);
+			trackVegaGenerationCost(turn, e.data.apiCallId);
 			// Usage identifies calls from every Fusion phase, including review phases with no committed message.
 			const fusion = e.data.fusion;
 			if (turn && !e.agentId && !parentToolCallId && fusion?.phaseId && e.data.apiCallId && e.data.interactionType !== 'conversation-compaction') {
@@ -13530,6 +13617,9 @@ export class CopilotAgentSession extends Disposable {
 				}
 				if (typeof context.cost === 'number') {
 					metadata.cost = context.cost;
+				}
+				if (isParentScope && turn?.costUsd !== undefined) {
+					metadata.costUsd = turn.costUsd;
 				}
 				if (isParentScope && autoModeResolved?.turnId === this._turnId) {
 					metadata.autoModeResolved = autoModeResolved.data;

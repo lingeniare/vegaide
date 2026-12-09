@@ -148,6 +148,7 @@ export function mergeLogicalTurnUsage(previous: UsageInfo | undefined, current: 
 	const previousMeta = readUsageInfoMeta(previous);
 	const currentMeta = readUsageInfoMeta(current);
 	const cost = sumDefined(previousMeta.cost, currentMeta.cost);
+	const costUsd = sumDefined(previousMeta.costUsd, currentMeta.costUsd);
 	const totalNanoAiu = sumDefined(previousMeta.copilotUsage?.totalNanoAiu, currentMeta.copilotUsage?.totalNanoAiu);
 	const turnTokenTotals = mergeTurnTokenTotals(previousMeta.turnTokenTotals, currentMeta.turnTokenTotals);
 	const directTotalNanoAiu = sumDefined(previousMeta.directCopilotUsage?.totalNanoAiu, currentMeta.directCopilotUsage?.totalNanoAiu);
@@ -156,6 +157,7 @@ export function mergeLogicalTurnUsage(previous: UsageInfo | undefined, current: 
 		...previous._meta,
 		...current._meta,
 		...(cost !== undefined ? { cost } : {}),
+		...(costUsd !== undefined ? { costUsd } : {}),
 		...(previousMeta.copilotUsage || currentMeta.copilotUsage ? {
 			copilotUsage: {
 				...previousMeta.copilotUsage,
@@ -356,7 +358,8 @@ export function hasReportedUsage(usage: UsageInfo | undefined): boolean {
 		// was active advances it without any per-event billing payload — and that is
 		// still consumption worth showing.
 		|| (typeof meta.copilotUsage?.sessionTotalNanoAiu === 'number' && meta.copilotUsage.sessionTotalNanoAiu >= 0)
-		|| (typeof meta.cost === 'number' && meta.cost >= 0);
+		|| (typeof meta.cost === 'number' && meta.cost >= 0)
+		|| (typeof meta.costUsd === 'number' && meta.costUsd >= 0);
 }
 
 export {

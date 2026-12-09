@@ -6481,6 +6481,13 @@ suite('stateToProgressAdapter', () => {
 			} satisfies IChatUsage);
 		});
 
+		test('carries provider-reported monetary cost separately from Copilot credits', () => {
+			assert.deepStrictEqual([
+				usageInfoToChatUsage({ _meta: { costUsd: 0.0125 } })?.costUsd,
+				usageInfoToChatUsage({ _meta: { cost: 2, costUsd: 0.0125 } })?.copilotCredits,
+			], [0.0125, undefined]);
+		});
+
 		test('reports no totals when the provider did not supply any', () => {
 			assert.strictEqual(usageInfoToChatUsage({ inputTokens: 30, outputTokens: 40 })?.modelTotals, undefined);
 		});

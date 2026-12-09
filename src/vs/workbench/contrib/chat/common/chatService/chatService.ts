@@ -205,6 +205,12 @@ export interface IChatUsage {
 	 */
 	modelTotals?: readonly IChatUsageModelTotal[];
 	/**
+	 * The whole turn's provider-reported monetary cost in US dollars, when the
+	 * backend exposes exact usage accounting. Unlike {@link copilotCredits}, this
+	 * is a currency amount rather than a subscription-metered credit count.
+	 */
+	costUsd?: number;
+	/**
 	 * The whole session's Copilot credit cost as reported by the backend, rather
 	 * than summed from the individual turns. Unlike {@link copilotCredits} this
 	 * deliberately describes more than its container: it is authoritative when

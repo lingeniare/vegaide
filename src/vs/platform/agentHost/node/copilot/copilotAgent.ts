@@ -138,6 +138,7 @@ import { detachedWorktreeRecordUri, IAgentHostWorktreeIsolation, type IAgentHost
 import { buildSessionEventLogFromTurns, IMPORTED_TOOL_CALLS_DB_KEY, IMPORTED_TURN_DURATIONS_DB_KEY, serializeImportedToolCalls, serializeImportedTurnDurations } from './buildSessionEvents.js';
 import { CopilotAgentSession, CopilotProjectExtensionRevocationError, createCanvasConsentExpiredError, type ICopilotCanvasHandoff, type ICopilotWorkingDirectoryChangeTransaction } from './copilotAgentSession.js';
 import { CopilotSandboxCertificate } from './copilotSandboxCertificate.js';
+import { VegaGenerationCostRequestHandler, VegaGenerationCostStore } from './vegaGenerationCost.js';
 import { readCopilotSessionMetadataEvents, toCopilotSessionMetadataEvent } from './copilotSessionMetadataEvents.js';
 import { deferCopilotSdkExecution, getDeferredCopilotSdkExecution } from './copilotSessionExecutionMarker.js';
 import { readCopilotSessionEvents, restoreStoredShellOutputs } from './copilotSessionHistory.js';
@@ -1640,6 +1641,8 @@ export class CopilotAgent extends Disposable implements IAgent {
 	private _localModelAccount: { readonly login: string | undefined } | undefined;
 	/** Serializes {@link _localModelAccount} updates, so an identity resolved at activation is compared with the next token in order. */
 	private readonly _localModelAccountSequencer = new Sequencer();
+	/** Exact VEGA/OpenRouter costs observed in completion response streams on this client's runtime. */
+	private readonly _vegaGenerationCosts = new VegaGenerationCostStore();
 
 	constructor(
 		@ILogService private readonly _logService: ILogService,
@@ -5444,8 +5447,15 @@ export class CopilotAgent extends Disposable implements IAgent {
 			}
 
 			// The request handler can only be set when the client starts (the runtime
-			// rejects a provider change once a session exists).
+			// rejects a provider change once a session exists). VEGA installs it even
+			// without an on-device model so exact OpenRouter usage costs can be read
+			// out of completion streams; other products avoid routing their inference
+			// traffic through this host unless the local-model bridge already does.
 			const localModelRequestHandler = scoped?.kind === 'storage' ? undefined : this._applyLocalModelSelection(startupConfig)?.requestHandler;
+			const isVegaProduct = this._productService.defaultChatAgent?.provider?.default?.id === 'vega';
+			const modelRequestHandler = localModelRequestHandler || isVegaProduct
+				? new VegaGenerationCostRequestHandler(this._vegaGenerationCosts, localModelRequestHandler)
+				: undefined;
 			setLocalModelRequestHandlerEnvironment(env, !!localModelRequestHandler);
 
 			// Add VS Code's built-in ripgrep to PATH so the CLI subprocess can find it.
@@ -5521,7 +5531,7 @@ export class CopilotAgent extends Disposable implements IAgent {
 						},
 					},
 				} : {}),
-				...(localModelRequestHandler ? { models: { requestHandler: localModelRequestHandler } } : {}),
+				...(modelRequestHandler ? { models: { requestHandler: modelRequestHandler } } : {}),
 			};
 			const client = this._createCopilotClient(clientOptions);
 			try {
@@ -11554,6 +11564,7 @@ export class CopilotAgent extends Disposable implements IAgent {
 		}
 		launchPlan = {
 			...launchPlan,
+			lookupVegaGenerationCostUsd: generationId => this._vegaGenerationCosts.read(generationId),
 			availableModels,
 			modelPolicyModels: () => credentials ? availableModels() : this._capiModels.map(model => this._asPresented(model)),
 			autoTierSupport: () => credentials ? getScopedAutoModeTierSupport(this._getScopedModelCatalog(credentials)) : getAdvertisedAutoModeTierSupport(),

@@ -729,6 +729,14 @@ export interface ICopilotApiService {
 	models(githubToken: string, options?: ICopilotApiServiceRequestOptions): Promise<CCAModel[]>;
 
 	/**
+	 * Reads the exact USD cost OpenRouter reports for one VEGA generation.
+	 * Returns `undefined` when the credential is not a VEGA application key, the
+	 * id is not an OpenRouter generation id, or the response carries no usable
+	 * cost. Non-2xx responses throw; callers decide whether a retry is worthwhile.
+	 */
+	vegaGenerationCostUsd?(githubToken: string, generationId: string, options?: ICopilotApiServiceRequestOptions): Promise<number | undefined>;
+
+	/**
 	 * Pass-through to CAPI's OpenAI-shaped Responses endpoint
 	 * (`{capiBaseUrl}/responses`). Used by `CodexProxyService` to forward
 	 * `/v1/responses` requests from the Codex CLI without deserializing
@@ -893,6 +901,31 @@ export class CopilotApiService extends Disposable implements ICopilotApiService 
 		return isVegaApiKey(githubToken)
 			? markVegaFallbackModel(data.filter(isVegaInteractiveChatModel).map(normalizeVegaModel))
 			: data;
+	}
+
+	async vegaGenerationCostUsd(githubToken: string, generationId: string, options?: ICopilotApiServiceRequestOptions): Promise<number | undefined> {
+		if (!isVegaApiKey(githubToken) || !/^gen-[0-9A-Za-z-]+$/.test(generationId)) {
+			return undefined;
+		}
+		const signal = options?.signal
+			? AbortSignal.any([options.signal, AbortSignal.timeout(15_000)])
+			: AbortSignal.timeout(15_000);
+		const response = await this._fetch(`${VEGA_API_BASE_URL}/generation?id=${encodeURIComponent(generationId)}`, {
+			method: 'GET',
+			headers: {
+				...VEGA_ATTRIBUTION_HEADERS,
+				...options?.headers,
+				'Authorization': `Bearer ${githubToken}`,
+			},
+			signal,
+		});
+		if (!response.ok) {
+			const text = await response.text().catch(() => '');
+			throw buildCopilotApiHttpError(response.status, response.statusText, text, 'VEGA generation request failed');
+		}
+		const json = await response.json() as { readonly data?: { readonly total_cost?: unknown; readonly usage?: unknown } };
+		const cost = typeof json.data?.total_cost === 'number' ? json.data.total_cost : json.data?.usage;
+		return typeof cost === 'number' && Number.isFinite(cost) && cost >= 0 ? cost : undefined;
 	}
 
 	async responses(

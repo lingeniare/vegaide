@@ -110,6 +110,12 @@ export function createLocalModelTurnExecutionMeta(execution: ILocalTurnExecution
 export interface UsageInfoMeta {
 	/** Model multiplier reported by the backend, not measured AI credits. */
 	cost?: number;
+	/**
+	 * Exact whole-turn monetary cost in US dollars, when the provider exposes
+	 * usage accounting. Kept separate from {@link cost}, which is a model
+	 * multiplier, and from Copilot's nano-AIU credit billing.
+	 */
+	costUsd?: number;
 	/** The concrete model selected by Copilot Auto and the routing explanation. */
 	autoModeResolved?: IAutoModeResolvedInfo;
 	/** The model a host-side router picked for this turn. */
@@ -217,6 +223,7 @@ export function readUsageInfoMeta(usage: UsageInfo | undefined): UsageInfoMeta {
 	}
 	const result: Mutable<UsageInfoMeta> = {};
 	if (typeof meta.cost === 'number') { result.cost = meta.cost; }
+	if (typeof meta.costUsd === 'number' && Number.isFinite(meta.costUsd) && meta.costUsd >= 0) { result.costUsd = meta.costUsd; }
 	const autoModeResolved = readAutoModeResolvedInfo(meta.autoModeResolved);
 	if (autoModeResolved) { result.autoModeResolved = autoModeResolved; }
 	const modelRouted = readModelRoutedInfo(meta.modelRouted);

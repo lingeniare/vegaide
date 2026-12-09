@@ -1530,6 +1530,7 @@ async function createAgentSession(disposables: DisposableStore, options?: {
 	platform?: NodeJS.Platform;
 	githubToken?: string;
 	githubCredentials?: CopilotGitHubSessionCredentials;
+	lookupVegaGenerationCostUsd?: (generationId: string) => number | undefined;
 	accountContext?: CopilotSessionLaunchPlan['accountContext'];
 	copilotApiEndpoint?: string;
 	gitService?: IAgentHostGitService;
@@ -1680,6 +1681,7 @@ async function createAgentSession(disposables: DisposableStore, options?: {
 		disabledRootMcpServers: options?.disabledRootMcpServers,
 		hasScopedEditSurface: options?.hasScopedEditSurface,
 		localModelProvider: options?.localModelProvider,
+		lookupVegaGenerationCostUsd: options?.lookupVegaGenerationCostUsd,
 		modelPolicyModels: options?.modelPolicyModels,
 	};
 	const model = options?.modelId ? { id: options.modelId } : undefined;
@@ -9217,6 +9219,28 @@ suite('CopilotAgentSession', () => {
 
 		const usage = getActions(signals).reverse().find(a => a.type === ActionType.ChatUsage) as ChatUsageAction | undefined;
 		assert.deepStrictEqual(usage?.usage, { inputTokens: 4500, outputTokens: 0, model: 'claude-sonnet-4.6' });
+	});
+
+	test('VEGA generation costs captured from completion streams sum once per generation id', async () => {
+		const costs = new Map([
+			['gen-root-a', 0.125],
+			['gen-root-b', 0.25],
+		]);
+		const { session, mockSession, signals } = await createAgentSession(disposables, {
+			githubToken: 'sk-apivega-test-key',
+			lookupVegaGenerationCostUsd: generationId => costs.get(generationId),
+		});
+		session.resetTurnState('vega-cost-turn');
+		const first = { model: 'gpt-5', inputTokens: 10, outputTokens: 2, apiCallId: 'gen-root-a' } as SessionEventPayload<'assistant.usage'>['data'];
+		mockSession.fire('assistant.usage', first, { id: 'usage-a' });
+		mockSession.fire('assistant.usage', first, { id: 'usage-a-reemitted' });
+		mockSession.fire('assistant.usage', { model: 'gpt-5', inputTokens: 20, outputTokens: 3, apiCallId: 'gen-root-b' } as SessionEventPayload<'assistant.usage'>['data'], { id: 'usage-b' });
+		// Even an immediately available captured cost is applied in a promise
+		// continuation, after the event handler has finished.
+		await timeout(0);
+
+		const usages = getActions(signals).filter((action): action is ChatUsageAction => action.type === ActionType.ChatUsage);
+		assert.strictEqual(readUsageInfoMeta(usages.at(-1)?.usage).costUsd, 0.375);
 	});
 
 	test('observed request usage preserves missing counters and counts compaction once', async () => {

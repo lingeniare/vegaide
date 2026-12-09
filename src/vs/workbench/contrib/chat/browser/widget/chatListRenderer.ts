@@ -33,6 +33,8 @@ import { marked } from '../../../../../base/common/marked/marked.js';
 import { ScrollEvent } from '../../../../../base/common/scrollable.js';
 import { FileAccess, Schemas } from '../../../../../base/common/network.js';
 import { clamp, formatTokenCount } from '../../../../../base/common/numbers.js';
+import { language } from '../../../../../base/common/platform.js';
+import { safeIntl } from '../../../../../base/common/date.js';
 import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { localize } from '../../../../../nls.js';
@@ -487,7 +489,13 @@ export function getVisibleCompletedResponseItemCount(nodes: ReadonlyArray<Node>)
  * carries a footer label with exact counts but no completion time, since the
  * verbose footer already includes it in its accessible name.
  */
-export function formatResponseTokenStats(modelTotals: readonly IChatUsageModelTotal[] | undefined, completedAt?: number): { readonly markdown: MarkdownString; readonly markdownNotSupportedFallback: string; readonly footerAriaLabel: string } | undefined {
+const responseCostUsdFormatter = safeIntl.NumberFormat(language, { style: 'currency', currency: 'USD', maximumSignificantDigits: 4 });
+
+export function formatResponseCostUsd(costUsd: number): string {
+	return responseCostUsdFormatter.value.format(costUsd);
+}
+
+export function formatResponseTokenStats(modelTotals: readonly IChatUsageModelTotal[] | undefined, completedAt?: number, costUsd?: number): { readonly markdown: MarkdownString; readonly markdownNotSupportedFallback: string; readonly footerAriaLabel: string } | undefined {
 	if (!modelTotals?.length) {
 		return undefined;
 	}
@@ -505,6 +513,11 @@ export function formatResponseTokenStats(modelTotals: readonly IChatUsageModelTo
 	if (completion) {
 		completed = localize('chat.responseTokenStats.completed', "Completed: {0}", completion.fullText);
 		markdown.appendMarkdown(`${escapeMarkdownSyntaxTokens(completed)}\n\n`);
+	}
+	if (costUsd !== undefined) {
+		const totalCost = localize('chat.responseTokenStats.totalCost', "Total cost: {0}", formatResponseCostUsd(costUsd));
+		markdown.appendMarkdown(`${escapeMarkdownSyntaxTokens(totalCost)}\n\n`);
+		tokenDetailsAriaParts.push(totalCost);
 	}
 
 	for (const total of modelTotals) {
@@ -2161,7 +2174,7 @@ export class ChatListItemRenderer extends Disposable implements ITreeRenderer<Ch
 			// whose provider reports no totals get no hover rather than an empty one.
 			const tokenStats = isResponseVM(element)
 				&& !rendersInlineSystemNotificationTiming
-				? formatResponseTokenStats(element.model.usage?.modelTotals, element.model.completionTimestamp)
+				? formatResponseTokenStats(element.model.usage?.modelTotals, element.model.completionTimestamp, element.model.usage?.costUsd)
 				: undefined;
 			const responseStats = this.configService.getValue<ChatResponseStats>(ChatConfiguration.ResponseStats);
 			const workingTime = isResponseVM(element) && !rendersInlineSystemNotificationTiming && element.isComplete

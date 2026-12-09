@@ -177,6 +177,7 @@ import { ILocalModelSetupService, NullLocalModelSetupService } from '../../node/
 import { COMPUTER_USE_PLUGIN_RELEASE, ComputerUsePluginInstallError, type CopilotComputerUsePlugin } from '../../node/copilot/copilotComputerUsePlugin.js';
 import type { ILocalModelProvider, LocalModelProviderSelection } from '../../node/copilot/localModelBridge/localModelProvider.js';
 import { LocalModelCopilotRequestHandler } from '../../node/copilot/localModelBridge/shim/copilotRequestHandler.js';
+import { VegaGenerationCostRequestHandler } from '../../node/copilot/vegaGenerationCost.js';
 import { ShimLocalModelProvider } from '../../node/copilot/localModelBridge/shim/shimLocalModelProvider.js';
 import { readLocalModelRowMeta } from '../../common/meta/localModelStatus.js';
 import { createIdleShimLocalModelProviderHost, createSentinelContribution, FakeLocalModelProvider, MAI_ROW } from './localModelBridge/fakeLocalModelProvider.js';
@@ -6931,8 +6932,10 @@ suite('CopilotAgent', () => {
 			try {
 				await agent.listChatsToMigrate();
 				const clientOptions = getCreatedClientOptions(agent).at(-1);
+				const requestHandler = clientOptions?.models?.requestHandler;
+				const effectiveRequestHandler = requestHandler instanceof VegaGenerationCostRequestHandler ? requestHandler.delegate : requestHandler;
 				return {
-					handler: clientOptions?.models?.requestHandler instanceof LocalModelCopilotRequestHandler,
+					handler: effectiveRequestHandler instanceof LocalModelCopilotRequestHandler,
 					disableWebSocketResponses: clientOptions?.runtime?.env?.['COPILOT_CLI_DISABLE_WEBSOCKET_RESPONSES'],
 				};
 			} finally {

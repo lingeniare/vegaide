@@ -961,6 +961,22 @@ suite('ChatListRenderer', () => {
 			});
 		});
 
+		test('includes the whole-turn provider-reported cost in the footer stat hover', () => {
+			const stats = formatResponseTokenStats([
+				{ model: 'Claude Haiku 5.5', inputTokens: 2_500_000, cachedTokens: 0, outputTokens: 18_000 },
+			], undefined, 0.0125);
+
+			assert.deepStrictEqual({
+				markdown: stats?.markdown.value,
+				markdownNotSupportedFallback: stats?.markdownNotSupportedFallback,
+				footerAriaLabel: stats?.footerAriaLabel,
+			}, {
+				markdown: '**Response details**\n\nTotal cost: $0.0125\n\nModel: Claude Haiku 5.5\n\n- Input tokens: 2.5M\n- Output tokens: 18K\n\n',
+				markdownNotSupportedFallback: 'Response details. Total cost: $0.0125. Model: Claude Haiku 5.5. Input tokens: 2500000. Output tokens: 18000',
+				footerAriaLabel: 'Response details. Total cost: $0.0125. Model: Claude Haiku 5.5. Input tokens: 2500000. Output tokens: 18000',
+			});
+		});
+
 		test('reports no token usage summary when the provider reported none', () => {
 			assert.deepStrictEqual([
 				formatResponseTokenStats(undefined),
