@@ -210,6 +210,11 @@ export function buildAddModelsDropdownActions(
 	return actions;
 }
 
+/** Resolves the Add Models button. Session limitations are explanatory; they do not block global model management. */
+export function resolveAddModelsButtonState(actions: readonly IAction[], sessionLimitation: string | undefined, managedReason: string | undefined): { enabled: boolean; title: string } {
+	return { enabled: actions.length > 0, title: sessionLimitation ?? managedReason ?? '' };
+}
+
 class ModelsFilterAction extends Action {
 	constructor() {
 		super('workbench.models.filter', localize('filter', "Filter"), ThemeIcon.asClassName(Codicon.filter));
@@ -1569,13 +1574,11 @@ export class ChatModelsWidget extends Disposable {
 	}
 
 	private updateAddModelsButton(): void {
+		// A remote Copilot harness cannot use client-side BYOK models, but adding them
+		// here is still useful: the management editor is global, and those models remain
+		// available to sessions that can use them. Keep the limitation explanatory rather
+		// than blocking model management altogether.
 		const unavailableReason = getAddModelsUnavailableReason(this.sessionType, this.environmentService.remoteAuthority);
-		if (unavailableReason) {
-			this.dropdownActions = [];
-			this.addButton.enabled = false;
-			this.addButton.setTitle(unavailableReason);
-			return;
-		}
 
 		const configurableVendors = this.languageModelsService.getVendors().filter(vendor => vendor.managementCommand || vendor.configuration);
 
@@ -1596,8 +1599,10 @@ export class ChatModelsWidget extends Disposable {
 				: undefined,
 		);
 
-		this.addButton.enabled = this.dropdownActions.length > 0;
-		this.addButton.setTitle(!supportsAddingModels && isManagedEntitlement ? localize('models.managedByOrganization', "Adding models is managed by your organization") : '');
+		const managedReason = !supportsAddingModels && isManagedEntitlement ? localize('models.managedByOrganization', "Adding models is managed by your organization") : undefined;
+		const buttonState = resolveAddModelsButtonState(this.dropdownActions, unavailableReason, managedReason);
+		this.addButton.enabled = buttonState.enabled;
+		this.addButton.setTitle(buttonState.title);
 	}
 
 	private async openLanguageModelProviderExtensionsSearch(): Promise<void> {

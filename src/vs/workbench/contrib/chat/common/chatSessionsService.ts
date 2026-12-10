@@ -460,9 +460,10 @@ export function isAgentHostSessionResource(resource: URI): boolean {
 }
 
 /**
- * Returns why models cannot be added for the given chat session type (harness), or `undefined` when they can.
- * Added models are extension-provided BYOK models, which a remotely running Copilot agent host cannot reach:
- * either a remote agent host session type, or the Copilot harness of a remote editor window.
+ * Returns why client-side BYOK models added in this window are unavailable to the given chat session
+ * type (harness), or `undefined` when they are available. A remotely running Copilot agent host cannot
+ * reach extension-provided BYOK models: either a remote agent host session type, or the Copilot harness
+ * of a remote editor window. This explains the limitation; it must not block managing the models globally.
  */
 export function getAddModelsUnavailableReason(sessionType: string | undefined, remoteAuthority: string | undefined): string | undefined {
 	if (sessionType && isCopilotAgentHostSessionType(sessionType) && (sessionType === CLOUD_SANDBOX_TASK_SCHEME || isRemoteAgentHostSessionType(sessionType) || !!remoteAuthority)) {

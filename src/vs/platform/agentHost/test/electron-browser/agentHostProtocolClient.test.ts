@@ -27,6 +27,8 @@ import { AgentHostClientProxyCapabilityMetaKey } from '../../common/meta/agentHo
 import { ClientProxyChangedExtensionMethod, LookupClientProxyBasicAuthorizationExtensionMethod, LookupClientProxyKerberosAuthorizationExtensionMethod, ResolveClientProxyExtensionMethod, type IAgentHostClientProxyProvider } from '../../common/clientProxyProtocol.js';
 import { ClientForwardingDataNotification, ClientGitConfigExtensionMethod, ClientGitCredentialExtensionMethod, ClientGpgKeysExtensionMethod, DescribeClientForwardingExtensionMethod, OpenClientForwardingExtensionMethod, type IAgentHostClientForwardingProvider } from '../../common/clientForwardingProtocol.js';
 import { AgentHostClientForwardingCapabilityMetaKey } from '../../common/meta/agentHostClientForwardingMeta.js';
+import { ClientByokLmChatExtensionMethod, ClientByokLmDeltaNotification, ClientByokLmModelsChangedNotification } from '../../common/clientByokLmProtocol.js';
+import type { IAgentHostByokLmHandler, IByokLmChatRequest, IByokLmChatResult, IByokLmModelInfo, IByokLmStreamDelta } from '../../common/agentHostByokLm.js';
 import { WebPubSubRelayTransport, type IWebSocketLike } from '../../browser/webPubSubRelayTransport.js';
 import { AgentHostSessionMoveUnsupportedError, DevContainerConnectExtensionMethod, DevContainerIsDockerAvailableExtensionMethod, DevContainerOutputNotification, DevContainerRelayMessageNotification, DevContainerRelaySendExtensionMethod, DevContainerRemoveExtensionMethod, DevContainerStopExtensionMethod, getAgentHostExtensionInitializeResultMeta, RequestAgentHostMcpAuthenticationExtensionMethod, RequestAgentHostWorkspaceTrustExtensionMethod, type IAgentHostMcpAuthenticationRequest, ArtifactIntegrationUpdateNotification, ClientArtifactIntegrationExtensionMethod, ClientArtifactIntegrationUpdateExtensionMethod, RegisterClientArtifactIntegrationsExtensionMethod, GitHubEnvironmentChangedNotification } from '../../common/agentHostExtensionProtocol.js';
 import { AgentHostGitHubEnvironmentCapabilityMetaKey, type IAgentHostGitHubEnvironmentStatus } from '../../common/meta/agentHostGitHubEnvironmentMeta.js';
@@ -267,7 +269,7 @@ class TestProtocolTransport extends Disposable implements IProtocolTransport {
 		this._onMessage.fire(message as ProtocolMessage);
 	}
 
-	fireExtensionRequest(id: number, method: string, params: Record<string, unknown>): void {
+	fireExtensionRequest(id: number, method: string, params: unknown): void {
 		// VS Code-private reverse requests intentionally are not part of the public AHP ProtocolMessage union.
 		this._onMessage.fire({ jsonrpc: '2.0', id, method, params } as unknown as ProtocolMessage);
 	}
@@ -459,12 +461,109 @@ suite('AgentHostProtocolClient', () => {
 	}
 
 	/** Sends a reverse request from the host and returns the client's result or error message. */
-	async function sendRequest(transport: TestProtocolTransport, id: number, method: string, params: Record<string, unknown>): Promise<unknown> {
+	async function sendRequest(transport: TestProtocolTransport, id: number, method: string, params: unknown): Promise<unknown> {
 		transport.fireExtensionRequest(id, method, params);
 		await timeout(0);
 		const response = transport.sentMessages.at(-1) as { result?: unknown; error?: { message: string } };
 		return response.error ? response.error.message : response.result;
 	}
+
+
+	interface ITestByokLmHandler {
+		readonly handler: IAgentHostByokLmHandler;
+		readonly requests: IByokLmChatRequest[];
+		readonly changeModels: Emitter<void>;
+		readonly deltas: Emitter<IByokLmStreamDelta>;
+		setModels(models: readonly IByokLmModelInfo[]): void;
+	}
+
+	function createByokLmHandler(initialModels: readonly IByokLmModelInfo[], result: IByokLmChatResult = { output: [] }): ITestByokLmHandler {
+		const changeModels = disposables.add(new Emitter<void>());
+		const deltas = disposables.add(new Emitter<IByokLmStreamDelta>());
+		const requests: IByokLmChatRequest[] = [];
+		let models = initialModels;
+		const handler: IAgentHostByokLmHandler = {
+			_serviceBrand: undefined,
+			onDidChangeModels: changeModels.event,
+			onDidDelta: deltas.event,
+			chat: async request => {
+				requests.push(request);
+				return result;
+			},
+			listModels: async () => [...models],
+		};
+		return {
+			handler,
+			requests,
+			changeModels,
+			deltas,
+			setModels(value) {
+				models = value;
+			},
+		};
+	}
+
+	function createByokClient(byok: ITestByokLmHandler, transport = disposables.add(new TestProtocolTransport())): { client: AgentHostProtocolClient; transport: TestProtocolTransport } {
+		const workspaceTrust = createWorkspaceTrustServices();
+		const client = disposables.add(new AgentHostProtocolClient(
+			'test.example:1234', transport, { byokLm: byok.handler }, new NullLogService(), createPermissionService(), new TestConfigurationService(), NullTelemetryService, workspaceTrustEnablementService, workspaceTrust.management, workspaceTrust.request,
+		));
+		return { client, transport };
+	}
+
+	function byokNotifications(transport: TestProtocolTransport, method: string): JsonRpcNotification[] {
+		return transport.sentMessages.filter((message): message is JsonRpcNotification => hasKey(message, { method: true }) && message.method === method);
+	}
+
+	test('publishes the client BYOK catalog after connect and when it changes', async () => {
+		const initial = [{ vendor: 'openrouter', id: 'openai/gpt-5', name: 'GPT-5' }];
+		const updated = [...initial, { vendor: 'openrouter', id: 'anthropic/claude-sonnet' }];
+		const byok = createByokLmHandler(initial);
+		const { client, transport } = createByokClient(byok);
+		await connectClient(client, transport);
+		await timeout(0);
+
+		assert.deepStrictEqual(byokNotifications(transport, ClientByokLmModelsChangedNotification).map(message => message.params), [{ models: initial }]);
+		byok.setModels(updated);
+		byok.changeModels.fire();
+		await timeout(0);
+		assert.deepStrictEqual(byokNotifications(transport, ClientByokLmModelsChangedNotification).map(message => message.params), [{ models: initial }, { models: updated }]);
+	});
+
+	test('serves reverse BYOK chat requests through the renderer handler', async () => {
+		const result: IByokLmChatResult = { output: [{ type: 'message', content: [{ type: 'text', text: 'hello' }] }], responseId: 'response-1' };
+		const byok = createByokLmHandler([{ vendor: 'openrouter', id: 'openai/gpt-5' }], result);
+		const { client, transport } = createByokClient(byok);
+		await connectClient(client, transport);
+		const chatRequest = {
+			requestId: 'request-1',
+			vendor: 'openrouter',
+			modelId: 'openai/gpt-5',
+			input: [{ type: 'message' as const, role: 'user' as const, content: [{ type: 'text' as const, text: 'hello' }] }],
+		};
+
+		assert.deepStrictEqual(await sendRequest(transport, 77, ClientByokLmChatExtensionMethod, chatRequest), result);
+		assert.deepStrictEqual(byok.requests, [chatRequest]);
+	});
+
+	test('forwards renderer BYOK stream deltas to the connected host', async () => {
+		const byok = createByokLmHandler([]);
+		const { client, transport } = createByokClient(byok);
+		await connectClient(client, transport);
+		const delta = { requestId: 'request-1', kind: 'text' as const, delta: 'streamed' };
+
+		byok.deltas.fire(delta);
+		assert.deepStrictEqual(byokNotifications(transport, ClientByokLmDeltaNotification).map(message => message.params), [delta]);
+	});
+
+	test('a client without a BYOK handler rejects reverse chat requests', async () => {
+		const { client, transport } = createClient();
+		await connectClient(client, transport);
+		assert.strictEqual(
+			await sendRequest(transport, 78, ClientByokLmChatExtensionMethod, { vendor: 'openrouter', modelId: 'model', input: [] }),
+			'This client does not serve BYOK language-model requests',
+		);
+	});
 
 	for (const nativeHost of [true, false]) {
 		test(`normalizes legacy skill completions only for VS Code hosts (native=${nativeHost})`, async () => {
@@ -6253,7 +6352,7 @@ suite('AgentHostProtocolClient', () => {
 		 * client plus a `transports` array recording each transport handed
 		 * out, so tests can drive handshake/reconnect interactions.
 		 */
-		function createFactoryClient(permissionService = createPermissionService(), clientInfo?: Implementation, telemetryService: ITelemetryService = NullTelemetryService, reconnectPolicy?: IRemoteAgentHostReconnectPolicy, loadEstimator?: { hasHighLoad(): boolean }, prepareReconnect?: () => Promise<void>, authentication?: Pick<IAgentHostProtocolClientOptions, 'prepareAuthentication' | 'resolveInitialAuthentication' | 'resolveAdvertisedAuthentication' | 'sealAuthenticationToken'>, power?: { onDidSuspend: Event<void>; onDidResume: Event<void> }, connectionKind?: AgentHostClientConnectionKind): { client: AgentHostProtocolClient; transports: TestClientProtocolTransport[]; configurationService: TestConfigurationService } {
+		function createFactoryClient(permissionService = createPermissionService(), clientInfo?: Implementation, telemetryService: ITelemetryService = NullTelemetryService, reconnectPolicy?: IRemoteAgentHostReconnectPolicy, loadEstimator?: { hasHighLoad(): boolean }, prepareReconnect?: () => Promise<void>, authentication?: Pick<IAgentHostProtocolClientOptions, 'prepareAuthentication' | 'resolveInitialAuthentication' | 'resolveAdvertisedAuthentication' | 'sealAuthenticationToken'>, power?: { onDidSuspend: Event<void>; onDidResume: Event<void> }, connectionKind?: AgentHostClientConnectionKind, additionalOptions?: IAgentHostProtocolClientOptions): { client: AgentHostProtocolClient; transports: TestClientProtocolTransport[]; configurationService: TestConfigurationService } {
 			const transports: TestClientProtocolTransport[] = [];
 			const factory = () => {
 				const t = disposables.add(new TestClientProtocolTransport(connectionKind));
@@ -6264,7 +6363,7 @@ suite('AgentHostProtocolClient', () => {
 			const workspaceTrust = createWorkspaceTrustServices();
 			const configurationService = new TestConfigurationService();
 			const client = disposables.add(new AgentHostProtocolClient(
-				'test.example:1234', factory, clientInfo !== undefined || reconnectPolicy !== undefined || loadEstimator !== undefined || prepareReconnect !== undefined || authentication !== undefined || power !== undefined ? { clientInfo, reconnectPolicy, loadEstimator, prepareReconnect, ...authentication, ...power } : undefined, new NullLogService(), permissionService, configurationService, telemetryService, workspaceTrustEnablementService, workspaceTrust.management, workspaceTrust.request,
+				'test.example:1234', factory, clientInfo !== undefined || reconnectPolicy !== undefined || loadEstimator !== undefined || prepareReconnect !== undefined || authentication !== undefined || power !== undefined || additionalOptions !== undefined ? { clientInfo, reconnectPolicy, loadEstimator, prepareReconnect, ...authentication, ...power, ...additionalOptions } : undefined, new NullLogService(), permissionService, configurationService, telemetryService, workspaceTrustEnablementService, workspaceTrust.management, workspaceTrust.request,
 			));
 			return { client, transports, configurationService };
 		}
@@ -6281,6 +6380,33 @@ suite('AgentHostProtocolClient', () => {
 			});
 			await connectPromise;
 		}
+
+		test('republishes the client BYOK catalog after a soft reconnect', async () => {
+			const models = [{ vendor: 'openrouter', id: 'openai/gpt-5' }];
+			const byok = createByokLmHandler(models);
+			const { client, transports } = createFactoryClient(undefined, undefined, undefined, immediateReconnectPolicy, undefined, undefined, undefined, undefined, undefined, { byokLm: byok.handler });
+			const connecting = client.connect();
+			await completeHandshake(transports[0], connecting);
+			await timeout(0);
+			assert.strictEqual(byokNotifications(transports[0], ClientByokLmModelsChangedNotification).length, 1);
+
+			transports[0].fireClose();
+			const replacement = await waitForTransport(transports, 1);
+			replacement.connectDeferred.complete();
+			const reconnect = await waitForRequestAtWithin(replacement, 'reconnect', 0);
+			const reconnected = Event.toPromise(client.onDidReconnect);
+			replacement.fireMessage({ jsonrpc: '2.0', id: reconnect.id, result: { type: ReconnectResultType.Replay, actions: [], missing: [] } });
+			await reconnected;
+			await timeout(0);
+
+			assert.deepStrictEqual({
+				firstPublications: byokNotifications(transports[0], ClientByokLmModelsChangedNotification).length,
+				replacementPublications: byokNotifications(replacement, ClientByokLmModelsChangedNotification).map(message => message.params),
+			}, {
+				firstPublications: 1,
+				replacementPublications: [{ models }],
+			});
+		});
 
 		for (const recovery of ['fresh', 'oversize', 'replayLostRequest', 'replayLostEcho', 'snapshotHiddenEcho', 'snapshotLostRequest'] as const) {
 			test(`pages an opaque chat and reconciles its pending prompt on ${recovery}`, async () => {

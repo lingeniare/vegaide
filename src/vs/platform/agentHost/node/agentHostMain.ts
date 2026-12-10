@@ -33,7 +33,7 @@ import { ClaudeSdkPackage } from './claude/claudeAgentSdkService.js';
 import { CodexAgent } from './codex/codexAgent.js';
 import { CodexSdkPackage } from './codex/codexSdk.js';
 import { createCodexProviderConfiguration } from './codex/codexProviderConfiguration.js';
-import { ByokLmBridgeRegistry } from './byokLmBridgeRegistry.js';
+import { ByokLmBridgeRegistry, ByokLmBridgeRegistryClientPolicy } from './byokLmBridgeRegistry.js';
 import { AgentHostClientCommandsRegistry } from './agentHostClientCommandsRegistry.js';
 import { AGENT_HOST_CLIENT_COMMANDS_CHANNEL, createAgentHostClientCommandsConnection } from '../common/agentHostClientCommandsChannel.js';
 import { IAgentHostProxyResolver } from './agentHostProxyResolver.js';
@@ -184,7 +184,7 @@ async function startAgentHost(): Promise<void> {
 	let proxyResolver!: IAgentHostProxyResolver;
 	const hostLaunchKind = readAgentHostLaunchKind(process.env[AgentHostLaunchKindEnvVar]);
 	try {
-		byokLmBridgeRegistry = new ByokLmBridgeRegistry();
+		byokLmBridgeRegistry = new ByokLmBridgeRegistry(utilityProcessServer ? ByokLmBridgeRegistryClientPolicy.PreferAnyServing : ByokLmBridgeRegistryClientPolicy.RequireConsistentServing);
 		runtime = await createAgentHostRuntime({
 			environmentService,
 			productService,
@@ -376,6 +376,7 @@ async function startAgentHost(): Promise<void> {
 					completionTriggerCharacters,
 					terminalCommandPrefix: BANG_COMMAND_PREFIX,
 					otlpLogEmitter,
+					...(utilityProcessServer ? {} : { byokLmBridgeRegistry }),
 				},
 				clientFileSystemProvider,
 			));
@@ -603,6 +604,7 @@ async function startAgentHost(): Promise<void> {
 		stateManager,
 		completionTriggerCharacters,
 		clientFileSystemProvider,
+		utilityProcessServer ? undefined : byokLmBridgeRegistry,
 		instantiationService,
 		logService,
 		otlpLogEmitter,
@@ -700,6 +702,7 @@ async function startWebSocketServer(
 	stateManager: AgentHostStateManager,
 	completionTriggerCharacters: readonly string[],
 	clientFileSystemProvider: AgentHostClientFileSystemProvider,
+	byokLmBridgeRegistry: ByokLmBridgeRegistry | undefined,
 	instantiationService: IInstantiationService,
 	logService: ILogService,
 	otlpLogEmitter: OtlpLogEmitter,
@@ -754,6 +757,7 @@ async function startWebSocketServer(
 			completionTriggerCharacters,
 			terminalCommandPrefix: BANG_COMMAND_PREFIX,
 			otlpLogEmitter,
+			...(byokLmBridgeRegistry ? { byokLmBridgeRegistry } : {}),
 			...(githubEnvironment ? { githubEnvironment } : {}),
 		},
 		clientFileSystemProvider,

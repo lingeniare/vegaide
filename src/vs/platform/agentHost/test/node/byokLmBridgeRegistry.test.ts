@@ -8,7 +8,7 @@ import { CancellationToken, CancellationTokenSource } from '../../../../base/com
 import { Emitter, Event } from '../../../../base/common/event.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
 import type { IByokLmBridgeConnection, IByokLmChatResult, IByokLmModelInfo } from '../../common/agentHostByokLm.js';
-import { ByokLmBridgeRegistry } from '../../node/byokLmBridgeRegistry.js';
+import { ByokLmBridgeRegistry, ByokLmBridgeRegistryClientPolicy } from '../../node/byokLmBridgeRegistry.js';
 
 /**
  * Pins the behaviour of {@link ByokLmBridgeRegistry}: it caches the model
@@ -252,4 +252,49 @@ suite('ByokLmBridgeRegistry', () => {
 			alreadyReported: await registry.whenModelAvailable('globex/llama', 60_000, CancellationToken.None),
 		}, { reportedLater: true, cancelled: false, timedOut: false, alreadyReported: true });
 	});
+
+	test('strict remote-client policy serves identical catalogs independent of enumeration order', () => {
+		const registry = new ByokLmBridgeRegistry(ByokLmBridgeRegistryClientPolicy.RequireConsistentServing);
+		const first = pushable();
+		const second = pushable();
+		store.add(registry.register('client-a', first.connection));
+		store.add(registry.register('client-b', second.connection));
+		const modelA = { vendor: 'openrouter', id: 'model-a', maxContextWindowTokens: 128000 };
+		const modelB = { vendor: 'openrouter', id: 'model-b', supportsVision: true };
+
+		first.push([modelA, modelB]);
+		second.push([modelB, modelA]);
+
+		assert.deepStrictEqual({
+			models: registry.getModels(),
+			serving: registry.getServingConnection() === first.connection,
+		}, {
+			models: [modelA, modelB],
+			serving: true,
+		});
+	});
+
+	test('strict remote-client policy withdraws serving while populated catalogs disagree', () => {
+		const registry = new ByokLmBridgeRegistry(ByokLmBridgeRegistryClientPolicy.RequireConsistentServing);
+		const first = pushable();
+		const second = pushable();
+		store.add(registry.register('client-a', first.connection));
+		store.add(registry.register('client-b', second.connection));
+
+		first.push([{ vendor: 'openrouter', id: 'shared' }]);
+		assert.strictEqual(registry.getServingConnection(), first.connection);
+		second.push([{ vendor: 'openrouter', id: 'shared' }, { vendor: 'openrouter', id: 'other-installation-only' }]);
+		assert.deepStrictEqual({
+			models: registry.getModels(),
+			serving: registry.getServingConnection(),
+		}, { models: [], serving: undefined });
+
+		// The conflict resolves as soon as the catalogs converge; an empty startup
+		// snapshot is not itself a conflicting catalog.
+		first.push([{ vendor: 'openrouter', id: 'shared' }, { vendor: 'openrouter', id: 'other-installation-only' }]);
+		assert.strictEqual(registry.getServingConnection(), first.connection);
+		second.push([]);
+		assert.strictEqual(registry.getServingConnection(), first.connection);
+	});
+
 });

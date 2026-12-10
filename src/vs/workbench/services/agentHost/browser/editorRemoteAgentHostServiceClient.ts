@@ -28,6 +28,7 @@ import { getSSHRemoteAuthorityConnectionKey } from '../../../../platform/agentHo
 import { AgentHostIpcChannelTransport } from '../../../../platform/agentHost/browser/agentHostIpcChannelTransport.js';
 import { AgentHostClientConnectionKind } from '../../../../platform/agentHost/common/agentHostTelemetry.js';
 import { AgentHostClientState, AgentHostProtocolClient } from '../../../../platform/agentHost/browser/agentHostProtocolClient.js';
+import { IAgentHostByokLmHandler } from '../../../../platform/agentHost/common/agentHostByokLm.js';
 import { AgentHostClientProxy } from '../../../../platform/agentHost/browser/agentHostClientProxy.js';
 import type { IActiveSubscriptionInfo, IAgentSubscription } from '../../../../platform/agentHost/common/state/agentSubscription.js';
 import type { CompletionsParams, CompletionsResult, ContentEncoding, CreateTerminalParams, ResolveSessionConfigResult, SessionConfigCompletionsResult } from '../../../../platform/agentHost/common/state/protocol/commands.js';
@@ -158,6 +159,7 @@ export class EditorRemoteAgentHostServiceClient extends Disposable implements IA
 		const sharesClientNetwork = () => this._useHostProxy && ['wsl', 'dev-container', 'attached-container'].includes(getRemoteName(connection.remoteAuthority));
 		this._protocolClient = this._register(instantiationService.createInstance(AgentHostProtocolClient, address, createTransport, {
 			clientInfo,
+			byokLm: instantiationService.invokeFunction(accessor => accessor.get(IAgentHostByokLmHandler)),
 			resourceUris: createEditorRemoteAgentHostResourceUriMapper(connection.remoteAuthority, agentHostAuthority(address)),
 			clientCertificates: {
 				isEnabled: () => sharesClientNetwork() && configurationService.getValue<boolean>('http.systemCertificates') === true,

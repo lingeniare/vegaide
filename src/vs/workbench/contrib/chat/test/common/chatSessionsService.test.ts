@@ -11,7 +11,7 @@ suite('getAddModelsUnavailableReason', () => {
 
 	ensureNoDisposablesAreLeakedInTestSuite();
 
-	test('only the remotely running Copilot agent-host harness cannot add models', () => {
+	test('only the remotely running Copilot agent-host harness cannot use added BYOK models', () => {
 		const reason = (sessionType: string | undefined, remoteAuthority?: string) => getAddModelsUnavailableReason(sessionType, remoteAuthority) !== undefined;
 		assert.deepStrictEqual({
 			noHarness: reason(undefined, 'ssh-remote+host'),

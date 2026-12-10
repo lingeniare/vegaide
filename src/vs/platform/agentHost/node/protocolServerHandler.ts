@@ -13,6 +13,9 @@ import { AgentHostClientProxyCapabilityMetaKey, supportsAgentHostClientProxy } f
 import { AgentHostClientForwardingCapabilityMetaKey, supportsAgentHostClientForwarding } from '../common/meta/agentHostClientForwardingMeta.js';
 import { ClientForwardingCloseNotification, clientForwardingCloseParamsValidator, ClientForwardingDataNotification, clientForwardingDataParamsValidator, ClientGitConfigExtensionMethod, clientGitConfigResultValidator, ClientGitCredentialExtensionMethod, clientGitCredentialResultValidator, ClientGpgKeysExtensionMethod, clientGpgKeysResultValidator, DescribeClientForwardingExtensionMethod, describeClientForwardingResultValidator, OpenClientForwardingExtensionMethod } from '../common/clientForwardingProtocol.js';
 import { IAgentHostClientForwardingService } from './agentHostClientForwarding.js';
+import { IByokLmBridgeRegistry } from './byokLmBridgeRegistry.js';
+import { ClientByokLmChatExtensionMethod, ClientByokLmDeltaNotification, ClientByokLmModelsChangedNotification, clientByokLmModelsChangedParamsValidator, isClientByokLmStreamDelta } from '../common/clientByokLmProtocol.js';
+import type { IByokLmModelInfo, IByokLmStreamDelta } from '../common/agentHostByokLm.js';
 import { IAgentHostProxyResolver } from './agentHostProxyResolver.js';
 import { disposableTimeout, raceCancellationError, raceTimeout, SequencerByKey } from '../../../base/common/async.js';
 import { cancelOnDispose, CancellationTokenSource } from '../../../base/common/cancellation.js';
@@ -502,6 +505,8 @@ interface IConnectedClient {
 	devContainers?: DevContainerAgentHostProtocol;
 	/** Delivers the client's forwarding notifications while the agent host forwards its agents. */
 	forwarding?: { readonly onData: Emitter<{ readonly connection: number; readonly data: VSBuffer }>; readonly onClose: Emitter<number> };
+	/** Receives client-pushed BYOK LM snapshots and stream deltas for this transport. */
+	byokLm?: { readonly onDidChangeModels: Emitter<IByokLmModelInfo[]>; readonly onDidDelta: Emitter<IByokLmStreamDelta> };
 	readonly clientId: string;
 	readonly clientInfo: Implementation | undefined;
 	readonly telemetryContext: IAgentHostClientTelemetryContext;
@@ -693,6 +698,8 @@ export interface IProtocolServerConfig {
 	/** Locally known workspace/content roots exposed to relay clients. */
 	readonly relayResourceRoots?: (readOnly: boolean) => readonly string[];
 	readonly extension?: IProtocolServerExtension;
+	/** Client-side BYOK LM bridge registry for VS Code reverse RPC; omitted where renderer BYOK is unavailable. */
+	readonly byokLmBridgeRegistry?: IByokLmBridgeRegistry;
 	/**
 	 * Characters that, when typed in a {@link UserMessage} input, SHOULD
 	 * cause the client to issue a `completions` request. Announced to
@@ -1195,6 +1202,7 @@ export class ProtocolServerHandler extends Disposable implements IAgentHostClien
 			// follows in the background. Bounded, though it needs no client, so a stuck startup cannot block connecting.
 			const clientForwardingReady = this._clientForwarding.enabled ? raceTimeout(this._clientForwarding.whenEnvironmentReady(), 10_000) : undefined;
 			this._registerClientFileSystemAuthority(params.clientId, initializationDisposables);
+			this._registerClientByokLm(client, initializationDisposables);
 
 			const snapshots: IStateSnapshot[] = [];
 			const pendingSnapshots: Promise<void>[] = [];
@@ -1490,6 +1498,23 @@ export class ProtocolServerHandler extends Disposable implements IAgentHostClien
 
 	private _handleClientNotification(client: IConnectedClient, message: JsonRpcNotification): void {
 		const method: string = message.method;
+		if (method === ClientByokLmModelsChangedNotification) {
+			const validated = clientByokLmModelsChangedParamsValidator.validate(message.params);
+			if (validated.content) {
+				client.byokLm?.onDidChangeModels.fire(validated.content.models);
+			} else {
+				this._logService.warn('[ProtocolServer] Ignoring invalid BYOK LM model snapshot notification.');
+			}
+			return;
+		}
+		if (method === ClientByokLmDeltaNotification) {
+			if (isClientByokLmStreamDelta(message.params)) {
+				client.byokLm?.onDidDelta.fire(message.params);
+			} else {
+				this._logService.warn('[ProtocolServer] Ignoring invalid BYOK LM delta notification.');
+			}
+			return;
+		}
 		if (method === ClientForwardingDataNotification) {
 			const { content } = clientForwardingDataParamsValidator.validate(message.params);
 			if (content) {
@@ -1614,6 +1639,7 @@ export class ProtocolServerHandler extends Disposable implements IAgentHostClien
 			// / etc. from the agent host would fail with "no connection registered
 			// for authority" until the client disconnected and re-initialized.
 			this._registerClientFileSystemAuthority(params.clientId, initializationDisposables);
+			this._registerClientByokLm(client, initializationDisposables);
 
 			// A global cursor only proves the client saw every ACTION; it says
 			// nothing about whether a given channel ever received state from this
@@ -1655,6 +1681,32 @@ export class ProtocolServerHandler extends Disposable implements IAgentHostClien
 			this._rollbackFailedInitialization(client, existingRecord);
 			throw error;
 		}
+	}
+
+
+	/**
+	 * Registers this transport as a serving renderer for client-side BYOK LM
+	 * inference. The public AHP state protocol intentionally knows nothing about
+	 * this bridge; it is a VS Code-private reverse RPC, like the client
+	 * filesystem authority. Model snapshots and deltas arrive as client
+	 * notifications and are re-emitted through the per-transport emitters stored
+	 * on {@link IConnectedClient.byokLm}.
+	 */
+	private _registerClientByokLm(client: IConnectedClient, disposables: DisposableStore): void {
+		if (this._isRelayClient(client)) {
+			return;
+		}
+		const onDidChangeModels = disposables.add(new Emitter<IByokLmModelInfo[]>());
+		const onDidDelta = disposables.add(new Emitter<IByokLmStreamDelta>());
+		client.byokLm = { onDidChangeModels, onDidDelta };
+		if (!this._config.byokLmBridgeRegistry) {
+			return;
+		}
+		disposables.add(this._config.byokLmBridgeRegistry.register(client.clientId, {
+			chat: request => this._sendReverseRequest(client.clientId, ClientByokLmChatExtensionMethod, request),
+			onDidChangeModels: onDidChangeModels.event,
+			onDidDelta: onDidDelta.event,
+		}));
 	}
 
 	private _registerClientCertificates(client: IConnectedClient, params: InitializeParams | ReconnectParams): void {

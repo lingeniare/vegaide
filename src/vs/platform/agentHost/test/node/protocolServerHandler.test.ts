@@ -13,6 +13,8 @@ import { AgentConfigurationService } from '../../node/agentConfigurationService.
 import { LoadClientCertificatesExtensionMethod } from '../../common/clientCertificatesProtocol.js';
 import { ClientProxyChangedExtensionMethod, LookupClientProxyBasicAuthorizationExtensionMethod, LookupClientProxyKerberosAuthorizationExtensionMethod, ResolveClientProxyExtensionMethod } from '../../common/clientProxyProtocol.js';
 import { AgentHostClientProxyCapabilityMetaKey } from '../../common/meta/agentHostClientProxyMeta.js';
+import { ClientByokLmChatExtensionMethod, ClientByokLmDeltaNotification, ClientByokLmModelsChangedNotification } from '../../common/clientByokLmProtocol.js';
+import { ByokLmBridgeRegistry, ByokLmBridgeRegistryClientPolicy } from '../../node/byokLmBridgeRegistry.js';
 import sinon from 'sinon';
 import { generateKeyPairSync, sign, type JsonWebKey } from 'crypto';
 import { EventEmitter } from 'events';
@@ -639,6 +641,7 @@ suite('ProtocolServerHandler', () => {
 	let agentHostTelemetryService: AgentHostTelemetryService;
 	let clientConnections: AgentHostClientConnectionService;
 	let devContainerService: MockDevContainerService;
+	let byokLmBridgeRegistry: ByokLmBridgeRegistry;
 
 	const sessionUri = URI.from({ scheme: 'copilot', path: '/test-session' }).toString();
 	const defaultChatUri = buildDefaultChatUri(sessionUri);
@@ -689,12 +692,13 @@ suite('ProtocolServerHandler', () => {
 		telemetryService = new TestTelemetryService();
 		agentHostTelemetryService = disposables.add(new AgentHostTelemetryService(telemetryService));
 		clientConnections = disposables.add(new AgentHostClientConnectionService());
+		byokLmBridgeRegistry = new ByokLmBridgeRegistry(ByokLmBridgeRegistryClientPolicy.RequireConsistentServing);
 		disposables.add(agentService);
 		disposables.add(handler = new ProtocolServerHandler(
 			agentService,
 			stateManager,
 			server,
-			{ hostLaunchKind: AgentHostLaunchKind.VSCodeMainProcess, environment: { pathStyle: PathStyle.Posix }, defaultDirectory: URI.file('/home/testuser').toString(), loadEstimator: { hasHighLoad: () => false } },
+			{ hostLaunchKind: AgentHostLaunchKind.VSCodeMainProcess, environment: { pathStyle: PathStyle.Posix }, defaultDirectory: URI.file('/home/testuser').toString(), loadEstimator: { hasHighLoad: () => false }, byokLmBridgeRegistry },
 			disposables.add(fileSystemProvider = new AgentHostFileSystemProvider()),
 			logService,
 			agentHostTelemetryService,
@@ -1027,6 +1031,100 @@ suite('ProtocolServerHandler', () => {
 			requests: [0, 1, 2, 3].map(client => ({ client, method: RequestAgentHostMcpAuthenticationExtensionMethod, params })),
 			unused: undefined,
 		});
+	});
+
+
+	test('serves client BYOK model snapshots over the reverse bridge and removes them on disconnect', () => {
+		const transport = connectClient('byok-client');
+		assert.deepStrictEqual({
+			initialModels: byokLmBridgeRegistry.getModels(),
+			initialServing: byokLmBridgeRegistry.getServingConnection(),
+		}, { initialModels: [], initialServing: undefined });
+
+		const models = [{ vendor: 'openrouter', id: 'openai/gpt-5', name: 'GPT-5', maxContextWindowTokens: 400000 }];
+		transport.simulateMessage(notification(ClientByokLmModelsChangedNotification, { models }));
+		assert.deepStrictEqual({
+			models: byokLmBridgeRegistry.getModels(),
+			serving: byokLmBridgeRegistry.getServingConnection() !== undefined,
+		}, { models, serving: true });
+
+		transport.simulateClose();
+		assert.deepStrictEqual({
+			models: byokLmBridgeRegistry.getModels(),
+			serving: byokLmBridgeRegistry.getServingConnection(),
+		}, { models: [], serving: undefined });
+	});
+
+	test('routes BYOK inference to the connected client as a reverse request', async () => {
+		const transport = connectClient('byok-client');
+		transport.simulateMessage(notification(ClientByokLmModelsChangedNotification, {
+			models: [{ vendor: 'openrouter', id: 'openai/gpt-5' }],
+		}));
+		const serving = byokLmBridgeRegistry.getServingConnection();
+		assert.ok(serving);
+		const chatRequest = {
+			requestId: 'request-1',
+			vendor: 'openrouter',
+			modelId: 'openai/gpt-5',
+			input: [{ type: 'message' as const, role: 'user' as const, content: [{ type: 'text' as const, text: 'hello' }] }],
+		};
+		const pending = serving.chat(chatRequest);
+		const reverseRequest = findRequest(transport.sent, ClientByokLmChatExtensionMethod);
+		assert.ok(reverseRequest);
+		assert.deepStrictEqual(reverseRequest.params, chatRequest);
+
+		const result = { output: [{ type: 'message' as const, content: [{ type: 'text' as const, text: 'hi' }] }] };
+		transport.simulateMessage({ jsonrpc: '2.0', id: reverseRequest.id, result });
+		assert.deepStrictEqual(await pending, result);
+	});
+
+	test('forwards client BYOK stream deltas into the bridge and ignores malformed notifications', () => {
+		const transport = connectClient('byok-client');
+		transport.simulateMessage(notification(ClientByokLmModelsChangedNotification, {
+			models: [{ vendor: 'openrouter', id: 'openai/gpt-5' }],
+		}));
+		const serving = byokLmBridgeRegistry.getServingConnection();
+		assert.ok(serving);
+		const deltas: unknown[] = [];
+		disposables.add(serving.onDidDelta(delta => deltas.push(delta)));
+		const textDelta = { requestId: 'request-1', kind: 'text', delta: 'hello' };
+		const toolDelta = { requestId: 'request-1', kind: 'toolCall', callId: 'call-1', name: 'read_file', isCustom: false, value: '{}' };
+
+		transport.simulateMessage(notification(ClientByokLmDeltaNotification, textDelta));
+		transport.simulateMessage(notification(ClientByokLmDeltaNotification, toolDelta));
+		transport.simulateMessage(notification(ClientByokLmDeltaNotification, { requestId: 'request-1', kind: 'text' }));
+		transport.simulateMessage(notification(ClientByokLmModelsChangedNotification, { models: [{ vendor: 'openrouter' }] }));
+
+		assert.deepStrictEqual(deltas, [textDelta, toolDelta]);
+		assert.deepStrictEqual(byokLmBridgeRegistry.getModels(), [{ vendor: 'openrouter', id: 'openai/gpt-5' }]);
+	});
+
+	test('reconnect replaces the BYOK serving transport and new inference uses the replacement', async () => {
+		const first = connectClient('byok-client');
+		const models = [{ vendor: 'openrouter', id: 'openai/gpt-5' }];
+		first.simulateMessage(notification(ClientByokLmModelsChangedNotification, { models }));
+		assert.ok(byokLmBridgeRegistry.getServingConnection());
+		first.simulateClose();
+		assert.strictEqual(byokLmBridgeRegistry.getServingConnection(), undefined);
+
+		const replacement = new MockProtocolTransport();
+		server.simulateConnection(replacement);
+		replacement.simulateMessage(request(2, 'reconnect', {
+			clientId: 'byok-client',
+			lastSeenServerSeq: stateManager.serverSeq,
+			subscriptions: [],
+			_meta: { 'vscode.telemetryLevel': 'all' },
+		}));
+		replacement.simulateMessage(notification(ClientByokLmModelsChangedNotification, { models }));
+		const serving = byokLmBridgeRegistry.getServingConnection();
+		assert.ok(serving);
+
+		const pending = serving.chat({ vendor: 'openrouter', modelId: 'openai/gpt-5', input: [] });
+		const reverseRequest = findRequest(replacement.sent, ClientByokLmChatExtensionMethod);
+		assert.ok(reverseRequest);
+		assert.strictEqual(findRequest(first.sent, ClientByokLmChatExtensionMethod), undefined);
+		replacement.simulateMessage({ jsonrpc: '2.0', id: reverseRequest.id, result: { output: [] } });
+		assert.deepStrictEqual(await pending, { output: [] });
 	});
 
 	test('serves proxy lookups through clients advertising the client proxy and stops after disconnect', async () => {

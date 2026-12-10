@@ -13,6 +13,7 @@ import { AgentHostAhpJsonlLoggingSettingId } from '../common/agentService.js';
 import { RemoteAgentHostEntryType, type IRemoteAgentHostConnectionFactory, type IRemoteAgentHostConnectOptions, type IRemoteAgentHostCreatedConnection, type IRemoteAgentHostEntry, type IRemoteAgentHostExtensionConnection, type IRemoteAgentHostWebSocketConnection, type RemoteAgentHostConnection } from '../common/remoteAgentHostService.js';
 import type { Implementation } from '../common/state/protocol/common/commands.js';
 import { AgentHostProtocolClient } from './agentHostProtocolClient.js';
+import { IAgentHostByokLmHandler } from '../common/agentHostByokLm.js';
 import { WebSocketClientTransport } from './webSocketClientTransport.js';
 
 function isWebSocketConnection(connection: RemoteAgentHostConnection): connection is IRemoteAgentHostWebSocketConnection | IRemoteAgentHostExtensionConnection {
@@ -55,8 +56,19 @@ export class WebSocketConnectionFactory extends Disposable implements IRemoteAge
 				: undefined,
 		);
 		const authentication = this._authenticationResolver.createResolver(address);
+		// BYOK is an optional renderer capability. In particular, embedders and
+		// unit-test harnesses can use the generic WebSocket factory without the
+		// chat contribution that registers the handler; absence must not prevent
+		// an otherwise usable remote agent-host connection.
+		let byokLm: IAgentHostByokLmHandler | undefined;
+		try {
+			byokLm = this._instantiationService.invokeFunction(accessor => accessor.get(IAgentHostByokLmHandler));
+		} catch {
+			byokLm = undefined;
+		}
 		try {
 			const connection = this._instantiationService.createInstance(AgentHostProtocolClient, address, transportFactory, {
+				byokLm,
 				clientInfo: this._clientInfo(),
 				resolveAdvertisedAuthentication: agents => authentication.resolve(agents),
 				onDispose: () => authentication.dispose(),

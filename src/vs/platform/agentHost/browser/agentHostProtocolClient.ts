@@ -40,6 +40,8 @@ import { AgentHostClientCertificatesCapabilityMetaKey } from '../common/meta/age
 import { ClientProxyChangedExtensionMethod, LookupClientProxyBasicAuthorizationExtensionMethod, lookupClientProxyBasicAuthorizationParamsValidator, LookupClientProxyKerberosAuthorizationExtensionMethod, lookupClientProxyKerberosAuthorizationParamsValidator, ResolveClientProxyExtensionMethod, resolveClientProxyParamsValidator, type IAgentHostClientProxyProvider } from '../common/clientProxyProtocol.js';
 import { AgentHostClientProxyCapabilityMetaKey, servesAgentHostClientProxy } from '../common/meta/agentHostClientProxyMeta.js';
 import { AgentHostClientForwardingCapabilityMetaKey } from '../common/meta/agentHostClientForwardingMeta.js';
+import { ClientByokLmChatExtensionMethod, ClientByokLmDeltaNotification, ClientByokLmModelsChangedNotification } from '../common/clientByokLmProtocol.js';
+import type { IAgentHostByokLmHandler, IByokLmChatRequest, IByokLmModelInfo } from '../common/agentHostByokLm.js';
 import { ClientForwardingCloseNotification, clientForwardingCloseParamsValidator, ClientForwardingDataNotification, clientForwardingDataParamsValidator, ClientGitConfigExtensionMethod, ClientGitCredentialExtensionMethod, clientGitCredentialParamsValidator, ClientGpgKeysExtensionMethod, DescribeClientForwardingExtensionMethod, OpenClientForwardingExtensionMethod, openClientForwardingParamsValidator, type IAgentHostClientForwardingProvider, type IClientForwardingConnection } from '../common/clientForwardingProtocol.js';
 import { AgentHostMultipleChatProvidersMetaKey } from '../common/meta/agentHostMultipleChatProvidersMeta.js';
 import { localize } from '../../../nls.js';
@@ -197,6 +199,8 @@ interface IRemoteAgentHostExtensionNotificationMap {
 	'setClientManagedSettingsPermissions': { params: { permissions: IAgentHostManagedSettingsPermissions } };
 	[ClientForwardingDataNotification]: { params: { connection: number; data: string } };
 	[ClientForwardingCloseNotification]: { params: { connection: number } };
+	[ClientByokLmModelsChangedNotification]: { params: { models: readonly IByokLmModelInfo[] } };
+	[ClientByokLmDeltaNotification]: { params: unknown };
 }
 
 interface IPendingRequest {
@@ -299,6 +303,8 @@ export interface IAgentHostProtocolClientOptions {
 	readonly clientProxy?: IAgentHostClientProxyProvider;
 	/** Forwards the client's Git configuration and identity, Git credentials and agents, e.g., to a Dev Container's agent host. */
 	readonly clientForwarding?: IAgentHostClientForwardingProvider;
+	/** Serves host-initiated client-side BYOK language-model requests through the renderer LM API. */
+	readonly byokLm?: IAgentHostByokLmHandler;
 	/** Releases resources owned by the logical protocol client after its final disposal. */
 	readonly onDispose?: () => void;
 }
@@ -384,6 +390,9 @@ export class AgentHostProtocolClient extends Disposable implements IAgentConnect
 	private _mcpAuthenticationHandler: ((request: IAgentHostMcpAuthenticationRequest) => Promise<boolean>) | undefined;
 	private _authenticationTokenSealer: ((request: IMissionControlCredentialSealingRequest) => Promise<string>) | undefined;
 	private readonly _trustedAuthenticationTokenSealer: IAgentHostProtocolClientOptions['sealAuthenticationToken'];
+
+	private readonly _byokLm: IAgentHostByokLmHandler | undefined;
+	private _byokLmModelsPublishVersion = 0;
 
 	declare readonly _serviceBrand: undefined;
 
@@ -676,6 +685,18 @@ export class AgentHostProtocolClient extends Disposable implements IAgentConnect
 			this._register(this._clientProxy.onDidChange(() => this._notifyClientProxyChanged()));
 		}
 		this._clientForwarding = options?.clientForwarding;
+		this._byokLm = options?.byokLm;
+		if (this._byokLm) {
+			if (this._byokLm.onDidChangeModels) {
+				this._register(this._byokLm.onDidChangeModels(() => void this._publishByokLmModels()));
+			}
+			this._register(this._byokLm.onDidDelta(delta => this._sendExtensionNotification(ClientByokLmDeltaNotification, delta)));
+			this._register(this.onDidChangeConnectionState(state => {
+				if (state === AgentHostClientState.Connected) {
+					void this._publishByokLmModels();
+				}
+			}));
+		}
 		this._register(toDisposable(() => this._closeForwardedConnections()));
 		this._onDispose = options?.onDispose;
 
@@ -3792,6 +3813,13 @@ export class AgentHostProtocolClient extends Disposable implements IAgentConnect
 						sendResult(await this._clientForwarding.gitConfig() satisfies IAgentHostExtensionServerCommandMap[typeof ClientGitConfigExtensionMethod]['result']);
 						return;
 					}
+					case ClientByokLmChatExtensionMethod: {
+						if (!this._byokLm) {
+							throw new Error('This client does not serve BYOK language-model requests');
+						}
+						sendResult(await this._byokLm.chat(params as IByokLmChatRequest, CancellationToken.None));
+						return;
+					}
 					case ClientArtifactIntegrationExtensionMethod: {
 						const server = this._servedArtifactIntegrations;
 						if (!server || !isArtifactIntegrationRequest(params)) {
@@ -3918,6 +3946,26 @@ export class AgentHostProtocolClient extends Disposable implements IAgentConnect
 			}
 		})();
 	}
+
+
+	/** Publishes the renderer's current BYOK model catalog to a connected host. */
+	private async _publishByokLmModels(): Promise<void> {
+		const handler = this._byokLm;
+		if (!handler) {
+			return;
+		}
+		const version = ++this._byokLmModelsPublishVersion;
+		try {
+			const models = await handler.listModels(CancellationToken.None);
+			if (version !== this._byokLmModelsPublishVersion) {
+				return;
+			}
+			this._sendExtensionNotification(ClientByokLmModelsChangedNotification, { models });
+		} catch (error) {
+			this._logService.warn(`[RemoteAgentHostProtocol] Failed to enumerate client BYOK models: ${getErrorMessage(error)}`);
+		}
+	}
+
 
 	/** Send a typed JSON-RPC notification for a protocol-defined method. */
 	private _sendNotification<M extends keyof ClientNotificationMap>(method: M, params: ClientNotificationMap[M]['params']): void {

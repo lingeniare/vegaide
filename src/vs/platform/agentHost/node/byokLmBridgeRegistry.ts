@@ -17,16 +17,17 @@ export const IByokLmBridgeRegistry = createDecorator<IByokLmBridgeRegistry>('byo
  * connected renderer) and consumed by {@link IByokLmProxyService} (inference
  * routing) and {@link CopilotAgent} (model catalogue).
  *
- * **Single serving window, multiple connections.** BYOK is serviced by the
- * renderer LM API, whose BYOK models are a property of the user's installed
- * extensions, not of a particular window — so every window that registers the
- * handler exposes the same set. Both the main workbench and the dedicated Agents
- * app register it (each runs a full extension host whose LM API holds the same
- * BYOK models), so either can serve. A connection that connects without binding
- * the handler never pushes a snapshot and is treated as non-serving. The registry
- * therefore does NOT aggregate per-window model sets; it surfaces the models from
- * any one *serving* window (preferring one that actually has models) and routes
- * inference there, automatically excluding non-serving windows.
+ * **Single serving window, multiple connections.** In a local utility-process
+ * host, BYOK is serviced by renderer windows of one client installation, whose
+ * LM API exposes the same BYOK catalog in every window. The default policy
+ * therefore does not aggregate per-window model sets; it surfaces the models
+ * from any one *serving* window (preferring one that actually has models) and
+ * routes inference there. Remote hosts instead may serve separate client
+ * installations; they use {@link ByokLmBridgeRegistryClientPolicy.RequireConsistentServing}
+ * so mutually inconsistent populated catalogs conservatively disable serving
+ * rather than routing a request through an arbitrary installation. A connection
+ * that connects without binding the handler never pushes a snapshot and is
+ * treated as non-serving.
  *
  * **Push, not pull.** Each connection pushes its current model snapshot over
  * {@link IByokLmBridgeConnection.onDidChangeModels} (on subscribe and on every
@@ -85,12 +86,28 @@ interface IConnectionEntry {
 	readonly store: DisposableStore;
 }
 
+export const enum ByokLmBridgeRegistryClientPolicy {
+	/** Prefer any serving window; suitable when every registered window belongs to the same client installation. */
+	PreferAnyServing = 'preferAnyServing',
+	/**
+	 * Serve only when all populated serving snapshots describe the same catalog.
+	 * Suitable for remote hosts whose clients may be separate installations with
+	 * different provider configuration. Empty snapshots are startup/loading
+	 * states and do not participate in the consistency check.
+	 */
+	RequireConsistentServing = 'requireConsistentServing',
+}
+
 export class ByokLmBridgeRegistry implements IByokLmBridgeRegistry {
 
 	declare readonly _serviceBrand: undefined;
 
 	private readonly _entries = new Map<string, IConnectionEntry>();
 	private readonly _changeListeners = new Set<() => void>();
+
+	constructor(
+		private readonly _clientPolicy: ByokLmBridgeRegistryClientPolicy = ByokLmBridgeRegistryClientPolicy.PreferAnyServing,
+	) { }
 
 	onDidChangeModels(listener: () => void): IDisposable {
 		this._changeListeners.add(listener);
@@ -180,17 +197,52 @@ export class ByokLmBridgeRegistry implements IByokLmBridgeRegistry {
 	 */
 	private _servingEntry(): IConnectionEntry | undefined {
 		let emptyFallback: IConnectionEntry | undefined;
+		const populated: IConnectionEntry[] = [];
 		for (const entry of this._entries.values()) {
 			if (entry.models === undefined) {
 				continue;
 			}
 			if (entry.models.length > 0) {
-				return entry;
+				populated.push(entry);
+			} else {
+				emptyFallback ??= entry;
 			}
-			emptyFallback ??= entry;
 		}
-		return emptyFallback;
+		if (populated.length === 0) {
+			return emptyFallback;
+		}
+		if (this._clientPolicy === ByokLmBridgeRegistryClientPolicy.RequireConsistentServing) {
+			const [first, ...rest] = populated;
+			return rest.every(entry => modelSetsEqual(first.models!, entry.models!)) ? first : undefined;
+		}
+		return populated[0];
 	}
+}
+
+/**
+ * Order-insensitive structural comparison of two model lists. Model order is a
+ * renderer enumeration detail, while disagreement about the catalog itself is
+ * what makes cross-installation inference routing ambiguous.
+ */
+function modelSetsEqual(a: readonly IByokLmModelInfo[], b: readonly IByokLmModelInfo[]): boolean {
+	if (a.length !== b.length) {
+		return false;
+	}
+	const canonical = (models: readonly IByokLmModelInfo[]) => models.map(model => JSON.stringify({
+		vendor: model.vendor,
+		id: model.id,
+		name: model.name,
+		modelIdentifier: model.modelIdentifier,
+		maxContextWindowTokens: model.maxContextWindowTokens,
+		maxPromptTokens: model.maxPromptTokens,
+		maxOutputTokens: model.maxOutputTokens,
+		supportsVision: model.supportsVision,
+		supportedReasoningEfforts: model.supportedReasoningEfforts,
+		defaultReasoningEffort: model.defaultReasoningEffort,
+	})).sort();
+	const left = canonical(a);
+	const right = canonical(b);
+	return left.every((value, index) => value === right[index]);
 }
 
 /** Shallow structural comparison of two model lists (order-sensitive). */
@@ -219,8 +271,7 @@ function arraysEqual(a: readonly string[] | undefined, b: readonly string[] | un
 
 /**
  * No-op {@link IByokLmBridgeRegistry} for agent host entrypoints that do not
- * support BYOK — e.g. the remote agent host, where no extension host runs
- * alongside the agent host to serve the renderer LM API.
+ * support BYOK.
  */
 export class NullByokLmBridgeRegistry implements IByokLmBridgeRegistry {
 
