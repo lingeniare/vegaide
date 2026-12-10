@@ -92,6 +92,23 @@ export interface AgentPromptProps extends GenericBasePromptElementProps {
 const MAX_TOOL_RESPONSE_PCT = 0.5;
 
 /**
+ * Asks the model to explain things in plain words: short sentences, everyday
+ * words instead of jargon and borrowed English terms, and a brief explanation
+ * the first time an unavoidable technical term appears. Technical names that
+ * must stay exact (file names, commands, code identifiers, error messages)
+ * are kept as-is.
+ */
+export class PlainLanguageRules extends PromptElement {
+	render() {
+		return <>
+			Explain things in plain, simple words. Prefer short sentences and everyday words over jargon and borrowed English terms (for example, say "run the tests" instead of "execute the test suite", and "check" instead of "validate" when both mean the same).<br />
+			When a technical term is unavoidable, use it once with a short plain explanation in parentheses the first time, then use the term on its own. Keep exact names unchanged: file names, commands, code identifiers, and error messages.<br />
+			Do not simplify code, commands, or file contents themselves — only your explanations to the user.<br />
+		</>;
+	}
+}
+
+/**
  * The agent mode prompt, rendered on each request
  */
 export class AgentPrompt extends PromptElement<AgentPromptProps> {
@@ -121,6 +138,7 @@ export class AgentPrompt extends PromptElement<AgentPromptProps> {
 			<SystemMessage>
 				You are an expert AI programming assistant, working with a user in the VS Code editor.<br />
 				<ResponseTranslationRules />
+				<PlainLanguageRules />
 				<CopilotIdentityRules />
 				<SafetyRules />
 			</SystemMessage>

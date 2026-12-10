@@ -123,9 +123,10 @@
 		},
 		{
 			"name": "MS-CEINTL.vscode-language-pack-ru",
-			"version": "1.131.0",
-			"sha256": "39d55eefdf2e2ff6222859c63ab851740065ac8aedbaded45e3a1b988d3178b5",
+			"version": "1.148.0",
+			"sha256": "f961ceac443284b149ced913701934ac93462b97091843212258196aa251de52",
 			"repo": "https://github.com/Microsoft/vscode-loc",
+			"vsix": "build/i18n/upstream/MS-CEINTL.vscode-language-pack-ru-1.148.0.vsix",
 			"metadata": {
 				"id": "392df454-688b-4d61-8dba-a12956ac6448",
 				"publisherId": {

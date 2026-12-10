@@ -361,7 +361,7 @@ export class AgentHostCustomizationMarketplaceInstallProvider extends Disposable
 			installations = await this.agentHostService.listCustomizationInstallations(this.providerId, backendSession);
 		} catch (error) {
 			this.throwIfCancelled(token);
-			this.logService.error('[AgentHostCustomizationMarketplace] Unable to load session-bound SDK installation receipts', error);
+			this.logService.warn('[AgentHostCustomizationMarketplace] Unable to load session-bound SDK installation receipts', error);
 			const receiptInstallations = this.receiptInstallations.get(backendSession) ?? [];
 			return [...receiptInstallations, ...pluginInstallations];
 		}

@@ -1765,6 +1765,14 @@ export class CopilotAgent extends Disposable implements IAgent {
 			},
 			requestService,
 			() => this._configurationService.getRootValue(platformRootSchema, AgentHostMcpGalleryServiceUrlConfigKey),
+			() => {
+				try {
+					const credentials = this._getSessionCredentials().githubCredentials;
+					return credentials.token !== undefined && credentials.sdkSessionOptions.inference === undefined;
+				} catch {
+					return false;
+				}
+			},
 		));
 		const discoveryRoot = resourceJoinPath(this._copilotHomeService.home, 'session-state');
 		this._copilotChatDiscovery = this._register(this._instantiationService.createInstance(CopilotChatDiscovery,

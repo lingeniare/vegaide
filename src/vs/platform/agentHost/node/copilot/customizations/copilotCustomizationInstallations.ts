@@ -318,12 +318,19 @@ export class CopilotCustomizationInstallations extends Disposable {
 	 * @param getMcpGalleryUrl Reads the MCP Gallery service URL configured in
 	 * VS Code. Only server cards of that gallery are downloaded by the host
 	 * rather than by the runtime.
+	 * @param hasVerifiedGitHubCredential Reports whether the current GitHub
+	 * credential would be verified on the hidden policy session (i.e. the
+	 * session would be created with a GitHub identity and a token). When it
+	 * returns false, inventory reads skip the policy session entirely and
+	 * only report locally configured MCP servers, instead of failing with
+	 * `policy-context-unavailable` on every call.
 	 */
 	constructor(
 		private readonly getClient: () => Promise<ICopilotCustomizationInstallationClient>,
 		private readonly createPolicySession: (client: ICopilotCustomizationInstallationClient, sessionId: string) => Promise<ICopilotCustomizationPolicySession>,
 		private readonly requestService?: IRequestService,
 		private readonly getMcpGalleryUrl: () => string | undefined = () => undefined,
+		private readonly hasVerifiedGitHubCredential: () => boolean = () => true,
 	) {
 		super();
 	}
@@ -447,6 +454,10 @@ export class CopilotCustomizationInstallations extends Disposable {
 
 	async list(): Promise<readonly IAgentCustomizationInstallation[]> {
 		const client = await this.getClient();
+		if (!this.hasVerifiedGitHubCredential()) {
+			const configured = await client.rpc.mcp.config?.list?.() ?? { servers: {} };
+			return this.getConfiguredMcpInstallations(configured.servers, []);
+		}
 		const policySessionId = await this.getOrCreatePolicySessionId(client);
 		const [listedSkills, listedMcp, configured] = await Promise.all([
 			client.rpc.skills.installations.list({ contract: skillInstallationContract, policySessionId }),
@@ -469,6 +480,10 @@ export class CopilotCustomizationInstallations extends Disposable {
 
 	async recover(): Promise<readonly IAgentCustomizationInstallation[]> {
 		const client = await this.getClient();
+		if (!this.hasVerifiedGitHubCredential()) {
+			const configured = await client.rpc.mcp.config?.list?.() ?? { servers: {} };
+			return this.getConfiguredMcpInstallations(configured.servers, []);
+		}
 		const policySessionId = await this.getOrCreatePolicySessionId(client);
 		const [skills, mcp, configured] = await Promise.all([
 			client.rpc.skills.installations.recover({ contract: skillInstallationContract, policySessionId }),

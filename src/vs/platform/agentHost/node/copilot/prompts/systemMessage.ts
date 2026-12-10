@@ -23,6 +23,22 @@ export const COPILOT_AGENT_HOST_RESPONSE_LANGUAGE_INSTRUCTIONS = [
 ].join('\n');
 
 /**
+ * Plain-language contract for every agent-host session: short sentences,
+ * everyday words instead of jargon and borrowed English terms, and a brief
+ * explanation the first time an unavoidable technical term appears. Exact
+ * names (file names, commands, code identifiers, error messages) stay
+ * unchanged. Kept as trailing content like the response-language contract so
+ * it survives even a full `replace` prompt.
+ */
+export const COPILOT_AGENT_HOST_PLAIN_LANGUAGE_INSTRUCTIONS = [
+	'<plain_language>',
+	'Explain things in plain, simple words. Prefer short sentences and everyday words over jargon and borrowed English terms (for example, say "run the tests" instead of "execute the test suite", and "check" instead of "validate" when both mean the same).',
+	'When a technical term is unavoidable, use it once with a short plain explanation in parentheses the first time, then use the term on its own. Keep exact names unchanged: file names, commands, code identifiers, and error messages.',
+	'Do not simplify code, commands, or file contents themselves — only your explanations to the user.',
+	'</plain_language>',
+].join('\n');
+
+/**
  * Used as-is when no per-model override matches, and composed UNDER a matching
  * override's sections. `customize` mode keeps the CLI/SDK foundation prompt and
  * its guardrails intact.

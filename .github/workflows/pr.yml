@@ -471,10 +471,18 @@ jobs:
         id: cyclic-dependencies
         run: node build/lib/checkCyclicDependencies.ts out-build
 
+      - name: Check Russian translations (core)
+        id: i18n-core
+        run: node build/i18n/tools/check-core-i18n.cjs --strict
+
+      - name: Check Russian translations (Copilot)
+        id: i18n-copilot
+        run: node build/i18n/tools/check-copilot-i18n.cjs --strict
+
       # Tells Cancel Run that a check of the change failed, rather than the setup of the job, which a rerun fixes.
       - name: Report failed checks
         id: failed-checks
-        if: ${{ failure() && (steps.typecheck-build.outcome == 'failure' || steps.markdown-editor.outcome == 'failure' || steps.hygiene.outcome == 'failure' || steps.compile.outcome == 'failure' || steps.codex-sync.outcome == 'failure' || steps.cyclic-dependencies.outcome == 'failure') }}
+        if: ${{ failure() && (steps.typecheck-build.outcome == 'failure' || steps.markdown-editor.outcome == 'failure' || steps.hygiene.outcome == 'failure' || steps.compile.outcome == 'failure' || steps.codex-sync.outcome == 'failure' || steps.cyclic-dependencies.outcome == 'failure' || steps.i18n-core.outcome == 'failure' || steps.i18n-copilot.outcome == 'failure') }}
         run: echo "failed=true" >> "$GITHUB_OUTPUT"
 
   monaco-editor:

@@ -26,8 +26,10 @@ __pycache__/
 # Test infra
 test/simulation/language/harness/
 
-# localization files are generated in the build
-l10n/
+# localization files are generated in the build; the curated Russian bundle
+# is committed (VEGA IDE ships Russian by default)
+l10n/*
+!l10n/bundle.l10n.ru.json
 
 # vitest --coverage
 coverage/

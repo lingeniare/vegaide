@@ -8,7 +8,8 @@ import * as vscode from 'vscode';
 import type { AgentTask, AgentTaskCreateRequest, AgentTaskGetResponse, AgentTaskListEventsResponse, AgentTaskListResponse, AgentTaskSessionEvent, AgentTaskState, AgentTaskSteerRequest, AgentTaskCreatePullRequestResponse, CCAModel } from '@vscode/copilot-api';
 import { DefaultsOnlyConfigurationService } from '../../../../platform/configuration/common/defaultsOnlyConfigurationService';
 import { InMemoryConfigurationService } from '../../../../platform/configuration/test/common/inMemoryConfigurationService';
-import { IAuthenticationService } from '../../../../platform/authentication/common/authentication';
+import type { AuthenticationGetSessionOptions, AuthenticationSession } from 'vscode';
+import { IAuthenticationService, StrictAuthenticationPresentationOptions } from '../../../../platform/authentication/common/authentication';
 import { ICAPIClientService } from '../../../../platform/endpoint/common/capiClient';
 import { IDomainService } from '../../../../platform/endpoint/common/domainService';
 import { IVSCodeExtensionContext } from '../../../../platform/extContext/common/extensionContext';
@@ -403,7 +404,10 @@ describe('cloud session visibility', () => {
 			vi.restoreAllMocks();
 		});
 
-		function createProvider(octoKitService: IOctoKitService = new MockOctoKitService(), context: IVSCodeExtensionContext = extensionContext): CopilotCloudSessionsProvider {
+		function createProvider(octoKitService: IOctoKitService = new MockOctoKitService(), context: IVSCodeExtensionContext = extensionContext, authenticationService: IAuthenticationService = new class extends mock<IAuthenticationService>() {
+			override readonly onDidAuthenticationChange = authenticationChanged.event;
+			override getGitHubSession = vi.fn(async () => ({ id: 'test', scopes: [], account: { id: 'test', label: 'Test' }, accessToken: 'test-token' }));
+		}()): CopilotCloudSessionsProvider {
 			return store.add(new CopilotCloudSessionsProvider(
 				octoKitService,
 				gitService,
@@ -413,9 +417,7 @@ describe('cloud session visibility', () => {
 				new class extends mock<IPullRequestFileChangesService>() {
 					override getComparisonChangedFiles = getComparisonChangedFiles;
 				}(),
-				new class extends mock<IAuthenticationService>() {
-					override readonly onDidAuthenticationChange = authenticationChanged.event;
-				}(),
+				authenticationService,
 				context,
 				new class extends mock<IInstantiationService>() { }(),
 				new class extends mock<IGithubRepositoryService>() { }(),
@@ -741,6 +743,28 @@ describe('cloud session visibility', () => {
 					['_chat.pickRepository', '_github.copilot.chat.cloudSessions.searchRepositories', { allowRepositoryUrl: true }],
 					['_chat.pickRepository', '_github.copilot.chat.cloudSessions.searchRepositories', undefined],
 				],
+			});
+		});
+
+		it('returns an empty list without calling the backend when signed out of GitHub', async () => {
+			const signedOutAuth = new class extends mock<IAuthenticationService>() {
+				override readonly onDidAuthenticationChange = authenticationChanged.event;
+				override getGitHubSession(kind: 'permissive' | 'any', options: AuthenticationGetSessionOptions & { createIfNone: StrictAuthenticationPresentationOptions }): Promise<AuthenticationSession>;
+				override getGitHubSession(kind: 'permissive' | 'any', options: AuthenticationGetSessionOptions & { forceNewSession: StrictAuthenticationPresentationOptions }): Promise<AuthenticationSession>;
+				override getGitHubSession(kind: 'permissive' | 'any', options?: AuthenticationGetSessionOptions): Promise<AuthenticationSession | undefined> {
+					return Promise.resolve(undefined);
+				}
+			}();
+			const provider = createProvider(new MockOctoKitService(), extensionContext, signedOutAuth);
+			const items = await provider.provideChatSessionItems(CancellationToken.None);
+			expect({
+				items,
+				backendCalls: fetchSessionList.mock.calls.length,
+				errors: logService.error.mock.calls,
+			}).toEqual({
+				items: [],
+				backendCalls: 0,
+				errors: [],
 			});
 		});
 

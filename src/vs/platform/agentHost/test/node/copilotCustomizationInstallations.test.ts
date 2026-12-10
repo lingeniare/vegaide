@@ -668,6 +668,31 @@ suite('CopilotCustomizationInstallations', () => {
 		});
 	});
 
+	test('skips the policy session and reports only configured MCP servers without a verified GitHub credential', async () => {
+		const client = {
+			rpc: {
+				catalog: new class extends mock<CopilotClient['rpc']['catalog']>() { }(),
+				skills: new class extends mock<CopilotClient['rpc']['skills']>() { }(),
+				mcp: new class extends mock<CopilotClient['rpc']['mcp']>() {
+					override readonly config = new class extends mock<CopilotClient['rpc']['mcp']['config']>() {
+						override readonly list: CopilotClient['rpc']['mcp']['config']['list'] = async () => ({ servers: { demo: { command: 'demo-server' } } });
+					}();
+				}(),
+			},
+		};
+		const policySessions = new TestPolicySessions();
+		const service = store.add(new CopilotCustomizationInstallations(async () => client, policySessions.create, undefined, () => undefined, () => false));
+
+		const listed = await service.list();
+		const recovered = await service.recover();
+
+		assert.deepStrictEqual({ listed, recovered, created: policySessions.created }, {
+			listed: [{ installationId: 'mcp-config:demo', kind: 'mcp', mediaType: 'application/mcp-server+json', serverName: 'demo', state: 'installed' }],
+			recovered: [{ installationId: 'mcp-config:demo', kind: 'mcp', mediaType: 'application/mcp-server+json', serverName: 'demo', state: 'installed' }],
+			created: [],
+		});
+	});
+
 	test('rejects a pending SDK review after its hidden policy session is replaced', async () => {
 		const expiresAt = new Date(Date.now() + 60_000).toISOString();
 		const negotiated = { runtimeProtocolVersion: 3, grantedCapabilities: [] };

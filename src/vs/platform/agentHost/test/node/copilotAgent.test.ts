@@ -135,7 +135,7 @@ import { AhpErrorCodes, AHP_SESSION_NOT_FOUND, AuthenticateTargetKind, ProtocolE
 import { GITHUB_MCP_SERVER_NAME } from '../../node/shared/githubMcpServer.js';
 import { AGENT_HOST_FILE_LINK_INSTRUCTIONS } from '../../node/shared/fileLinkInstructions.js';
 import { AGENT_HOST_WORKSPACELESS_INSTRUCTIONS } from '../../node/shared/workspacelessInstructions.js';
-import { COPILOT_AGENT_HOST_RESPONSE_LANGUAGE_INSTRUCTIONS } from '../../node/copilot/prompts/systemMessage.js';
+import { COPILOT_AGENT_HOST_PLAIN_LANGUAGE_INSTRUCTIONS, COPILOT_AGENT_HOST_RESPONSE_LANGUAGE_INSTRUCTIONS } from '../../node/copilot/prompts/systemMessage.js';
 import { COPILOT_AGENT_HOST_LARGE_OUTPUT_TOOL_INSTRUCTION, COPILOT_AGENT_HOST_SUBAGENT_TOOL_INSTRUCTIONS } from '../../node/copilot/prompts/toolInstructions.js';
 import { IAgentHostCheckpointService, NULL_CHECKPOINT_SERVICE } from '../../common/agentHostCheckpointService.js';
 import { IAgentHostReviewService, NULL_REVIEW_SERVICE } from '../../common/agentHostReviewService.js';
@@ -26485,7 +26485,7 @@ suite('CopilotAgent', () => {
 						content: `\n${COPILOT_AGENT_HOST_LARGE_OUTPUT_TOOL_INSTRUCTION}\n${COPILOT_AGENT_HOST_SUBAGENT_TOOL_INSTRUCTIONS}`,
 					},
 				},
-				content: `${COPILOT_AGENT_HOST_RESPONSE_LANGUAGE_INSTRUCTIONS}\n\n${AGENT_HOST_FILE_LINK_INSTRUCTIONS}`,
+				content: `${COPILOT_AGENT_HOST_RESPONSE_LANGUAGE_INSTRUCTIONS}\n\n${COPILOT_AGENT_HOST_PLAIN_LANGUAGE_INSTRUCTIONS}\n\n${AGENT_HOST_FILE_LINK_INSTRUCTIONS}`,
 			});
 			if (!systemMessage || systemMessage.mode !== 'customize') {
 				assert.fail('Expected customize-mode system message');

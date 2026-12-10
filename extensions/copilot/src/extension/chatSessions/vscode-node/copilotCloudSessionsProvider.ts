@@ -1462,6 +1462,14 @@ export class CopilotCloudSessionsProvider extends Disposable implements vscode.C
 	}
 
 	private async fetchSessionList(repoIds: GithubRepoId[] | undefined) {
+		// The cloud agent requires a GitHub session. Without one the backend
+		// throws on every refresh (including the background scheduler), so
+		// return an empty list silently instead of spamming the log.
+		const gitHubSession = await this._authenticationService.getGitHubSession('permissive', { silent: true });
+		if (!gitHubSession?.accessToken) {
+			const ownedTaskIds = this._ownership.getOwnedTaskIds();
+			return { sessions: [] as CloudSessionData[], expiresAt: Infinity, isExternal: (taskId: string) => !ownedTaskIds.has(taskId) };
+		}
 		const sessions = await this._backend.fetchSessionList(repoIds, vscode.workspace.isAgentManaged);
 		const ownedTaskIds = this._ownership.getOwnedTaskIds();
 		const isExternal = (taskId: string) => !ownedTaskIds.has(taskId);
@@ -1507,11 +1515,15 @@ export class CopilotCloudSessionsProvider extends Disposable implements vscode.C
 				}
 			}
 			const exactEntries = [...exactItemsToRefresh];
+			// Without a GitHub session the backend cannot refresh exact tasks;
+			// keep the last known items silently instead of warning per task.
+			const hasGitHubSession = exactEntries.length === 0
+				|| !!(await this._authenticationService.getGitHubSession('permissive', { silent: true }))?.accessToken;
 			const limiter = new Limiter<vscode.ChatSessionItem | null | undefined>(4);
 			let refreshedItems: (vscode.ChatSessionItem | null | undefined)[];
 			try {
 				refreshedItems = await Promise.all(exactEntries.map(([taskId, previousItem]) => limiter.queue(async () => {
-					if (this._store.isDisposed || this.sessionItemsRequestGeneration !== generation
+					if (!hasGitHubSession || this._store.isDisposed || this.sessionItemsRequestGeneration !== generation
 						|| this.unpublishedExactTasks.has(taskId) || this.explicitlyResolvedSessions.get(taskId) !== previousItem
 						|| listed.has(getCloudSessionResources(taskId, undefined).resource.toString())) {
 						return undefined;
