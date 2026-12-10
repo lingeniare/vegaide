@@ -105,6 +105,9 @@ function fromLocal(extensionPath: string, forWeb: boolean): Stream {
 			delete data.scripts;
 			delete data.dependencies;
 			delete data.devDependencies;
+			if (path.basename(extensionPath) === 'copilot') {
+				data.buildType = 'prod';
+			}
 			if (data.main) {
 				data.main = data.main.replace('/out/', '/dist/');
 			}

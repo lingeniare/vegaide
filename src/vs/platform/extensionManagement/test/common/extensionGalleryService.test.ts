@@ -92,7 +92,7 @@ function galleryQueryResponse(extensions: object[], totalCount = extensions.leng
 	};
 }
 
-function rawVersion(version: string, flags?: string, preRelease = false) {
+function rawVersion(version: string, flags?: string, preRelease = false): IRawGalleryExtensionVersion {
 	const date = '2026-01-01T00:00:00Z';
 	return {
 		version,
@@ -253,6 +253,41 @@ suite('Extension Gallery Service', () => {
 			migration: { disallowInstall: true, extension: { id: 'publisher.new', displayName: 'New', autoMigrate: { storage: true }, preRelease: true } },
 			copilotMigration: { storage: false, donotDisable: true }
 		});
+	});
+
+	test('gallery file sources are fallbacks for asset endpoints', async () => {
+		const manifestSource = 'https://open-vsx.test/api/publisher/extension/win32-x64/1.0.0/file/package.json';
+		const vsixSource = 'https://open-vsx.test/api/publisher/extension/win32-x64/1.0.0/file/publisher.extension-1.0.0.vsix';
+		const version: IRawGalleryExtensionVersion = {
+			...rawVersion('1.0.0'),
+			targetPlatform: TargetPlatform.WIN32_X64,
+			files: [
+				{ assetType: 'Microsoft.VisualStudio.Code.Manifest', source: manifestSource },
+				{ assetType: 'Microsoft.VisualStudio.Services.VSIXPackage', source: vsixSource }
+			]
+		};
+		const raw = rawLatestExtension([version]);
+		const manifest = { name: 'extension', publisher: 'publisher', version: '1.0.0', engines: { vscode: '*' } };
+		const requestService = new RecordingRequestService(options => {
+			if (options.type === 'POST') {
+				return requestContext(200, galleryQueryResponse([raw]));
+			}
+			if (options.url === manifestSource) {
+				return requestContext(200, manifest);
+			}
+			return requestContext(400, { message: 'synthetic asset endpoint failed' });
+		});
+		const galleryService = createExtensionGalleryService(requestService);
+
+		const [extension] = (await galleryService.query({ text: 'extension' }, CancellationToken.None)).firstPage;
+		assert.strictEqual(extension.assets.manifest?.fallbackUri, manifestSource);
+		assert.strictEqual(extension.assets.download.fallbackUri, vsixSource);
+		assert.deepStrictEqual(await galleryService.getManifest(extension, CancellationToken.None), manifest);
+		assert.deepStrictEqual(requestService.requests, [
+			{ type: 'POST', url: queryServiceUri },
+			{ type: 'GET', url: `${version.assetUri}/Microsoft.VisualStudio.Code.Manifest?targetPlatform=win32-x64` },
+			{ type: 'GET', url: manifestSource }
+		]);
 	});
 
 	test('marketplace machine id', async () => {
