@@ -11,7 +11,7 @@ import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../../base/
 import { ExtensionIdentifier } from '../../../../../../platform/extensions/common/extensions.js';
 import { Separator } from '../../../../../../base/common/actions.js';
 import { ILanguageModelChatMetadata, ILanguageModelProviderDescriptor } from '../../../common/languageModels.js';
-import { buildAddModelsDropdownActions, getModelAriaLabel, getModelNameHoverContent, resolveAddModelsButtonState, TokenLimitsColumnRenderer } from '../../../browser/chatManagement/chatModelsWidget.js';
+import { buildAddModelsDropdownActions, getModelAriaLabel, getModelNameHoverContent, TokenLimitsColumnRenderer } from '../../../browser/chatManagement/chatModelsWidget.js';
 import { ILanguageModel, ILanguageModelEntry } from '../../../browser/chatManagement/chatModelsViewModel.js';
 import { ChatAgentLocation } from '../../../common/constants.js';
 import * as DOM from '../../../../../../base/browser/dom.js';
@@ -303,14 +303,6 @@ suite('ChatModelsWidget', () => {
 				shape: ['enable-acme', 'separator', 'enable-customendpoint'],
 				ran: ['acme', 'customendpoint'],
 			});
-		});
-
-		test('a session limitation explains rather than disables global model management', () => {
-			const [action] = buildAddModelsDropdownActions([createVendor('acme', 'Acme')], true, () => { });
-			assert.deepStrictEqual(
-				resolveAddModelsButtonState([action], "BYOK models aren't supported in remote Copilot sessions", undefined),
-				{ enabled: true, title: "BYOK models aren't supported in remote Copilot sessions" },
-			);
 		});
 
 		test('sinks deprecated providers to the end of the sorted list', () => {

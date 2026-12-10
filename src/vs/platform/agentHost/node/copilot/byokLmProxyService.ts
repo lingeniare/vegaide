@@ -595,8 +595,7 @@ export class ByokLmProxyService extends LoopbackProxyServer<ByokLmProxyState> im
 
 /**
  * No-op {@link IByokLmProxyService} for agent host entrypoints that do not
- * support BYOK — e.g. the remote agent host, where no extension host runs
- * alongside the agent host to serve the renderer LM API.
+ * support BYOK.
  *
  */
 export class NullByokLmProxyService implements IByokLmProxyService {

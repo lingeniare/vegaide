@@ -52,7 +52,6 @@ import { IJSONSchema } from '../../../../../base/common/jsonSchema.js';
 import { formatTokenCount } from '../../../../../base/common/numbers.js';
 import { IDefaultAccountService } from '../../../../../platform/defaultAccount/common/defaultAccount.js';
 import { CHAT_SETUP_ACTION_ID } from '../actions/chatActions.js';
-import { getAddModelsUnavailableReason } from '../../common/chatSessionsService.js';
 
 const $ = DOM.$;
 
@@ -1111,7 +1110,6 @@ export class ChatModelsWidget extends Disposable {
 	private addButton!: Button;
 	private dropdownActions: IAction[] = [];
 	private defaultAccountResolved = false;
-	private sessionType: string | undefined;
 	private viewModel: ChatModelsViewModel;
 	private delayedFiltering: Delayer<void>;
 
@@ -1574,12 +1572,6 @@ export class ChatModelsWidget extends Disposable {
 	}
 
 	private updateAddModelsButton(): void {
-		// A remote Copilot harness cannot use client-side BYOK models, but adding them
-		// here is still useful: the management editor is global, and those models remain
-		// available to sessions that can use them. Keep the limitation explanatory rather
-		// than blocking model management altogether.
-		const unavailableReason = getAddModelsUnavailableReason(this.sessionType, this.environmentService.remoteAuthority);
-
 		const configurableVendors = this.languageModelsService.getVendors().filter(vendor => vendor.managementCommand || vendor.configuration);
 
 		const entitlement = this.chatEntitlementService.entitlement;
@@ -1600,7 +1592,7 @@ export class ChatModelsWidget extends Disposable {
 		);
 
 		const managedReason = !supportsAddingModels && isManagedEntitlement ? localize('models.managedByOrganization', "Adding models is managed by your organization") : undefined;
-		const buttonState = resolveAddModelsButtonState(this.dropdownActions, unavailableReason, managedReason);
+		const buttonState = resolveAddModelsButtonState(this.dropdownActions, undefined, managedReason);
 		this.addButton.enabled = buttonState.enabled;
 		this.addButton.setTitle(buttonState.title);
 	}
@@ -1656,7 +1648,6 @@ export class ChatModelsWidget extends Disposable {
 	 * Pass `undefined` to list every model.
 	 */
 	public setSessionType(sessionType: string | undefined): void {
-		this.sessionType = sessionType;
 		this.viewModel.setSessionType(sessionType);
 		this.updateAddModelsButton();
 	}
