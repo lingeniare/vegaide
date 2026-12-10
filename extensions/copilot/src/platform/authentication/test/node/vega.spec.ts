@@ -28,6 +28,7 @@ describe('createVegaTokenInfo', () => {
 		const info = createVegaTokenInfo(session);
 		expect(info.token).toBe(session.accessToken);
 		expect(info.endpoints?.api).toBe(VEGA_API_BASE_URL);
+		expect(info.endpoints?.proxy).toBe(VEGA_API_BASE_URL);
 		expect(info.sku).toBe('vega');
 		expect(info.copilot_plan).toBe('vega');
 		expect(info.username).toBe('vega-user');

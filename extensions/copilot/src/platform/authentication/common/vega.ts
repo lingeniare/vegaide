@@ -78,6 +78,7 @@ export function createVegaTokenInfo(session: { accessToken: string; account: { l
 		telemetry: 'disabled',
 		endpoints: {
 			api: VEGA_API_BASE_URL,
+			proxy: VEGA_API_BASE_URL,
 			telemetry: VEGA_API_BASE_URL,
 		},
 		username: session.account.label,

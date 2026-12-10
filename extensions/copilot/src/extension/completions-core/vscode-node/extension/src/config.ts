@@ -22,6 +22,8 @@ import { CopilotConfigPrefix } from '../../lib/src/constants';
 import { Logger } from '../../lib/src/logger';
 import { transformEvent } from '../../lib/src/util/event';
 import { Schemas } from '../../../../../util/vs/base/common/network';
+import { IAuthenticationService } from '../../../../../platform/authentication/common/authentication';
+import { isVegaAuthSession } from '../../../../../platform/authentication/common/vega';
 
 const logger = new Logger('extensionConfig');
 
@@ -184,6 +186,15 @@ export function isCompletionEnabled(accessor: ServicesAccessor): boolean | undef
 export function isCompletionEnabledForDocument(accessor: ServicesAccessor, document: vscode.TextDocument): boolean {
 	if (document.uri.scheme === Schemas.vscodeChatInput) {
 		return vscode.workspace.getConfiguration(CopilotConfigPrefix).get<boolean>('completions.chat.enabled', false);
+	}
+	// VEGA sessions serve ghost text through the gateway chat completions
+	// API; honor the dedicated opt-out so users can disable it without
+	// turning off completions for other providers.
+	const authService = accessor.get(IAuthenticationService);
+	if (authService && isVegaAuthSession(authService.anySession)) {
+		if (!vscode.workspace.getConfiguration(CopilotConfigPrefix).get<boolean>('completions.vega.enabled', true)) {
+			return false;
+		}
 	}
 	return getEnabledConfig(accessor, document.languageId);
 }

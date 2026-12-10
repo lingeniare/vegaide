@@ -3188,6 +3188,11 @@
             "default": false,
             "markdownDescription": "%github.copilot.completions.chat.enabled%"
           },
+          "github.copilot.completions.vega.enabled": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "%github.copilot.completions.vega.enabled%"
+          },
           "github.copilot.nextEditSuggestions.extendedRange": {
             "type": "boolean",
             "default": true,

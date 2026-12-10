@@ -12,6 +12,7 @@ import { IDisposable } from '../../../util/vs/base/common/lifecycle';
 import { ThemeIcon } from '../../../util/vs/base/common/themables';
 import { IAuthenticationService } from '../../authentication/common/authentication';
 import { QuotaTokenRefreshRequest } from '../../authentication/common/quotaTokenRefresh';
+import { isVegaAuthSession } from '../../authentication/common/vega';
 import { getRequestId, RequestId } from '../../networking/common/fetch';
 import { FetchOptions, IFetcherService, IHeaders, Response } from '../../networking/common/fetcherService';
 import { IRequestLogger, LoggedRequestKind } from '../../requestLogger/common/requestLogger';
@@ -19,6 +20,7 @@ import { Completion } from '../common/completionsAPI';
 import { Completions, ICompletionsFetchService } from '../common/completionsFetchService';
 import { ResponseStream } from '../common/responseStream';
 import { jsonlStreamToCompletions } from './streamTransformer';
+import { getVegaChatCompletionsUrl, toVegaChatCompletionRequest, vegaSseStreamToCompletions } from './vegaCompletionsAdapter';
 
 export type FetchResponse = {
 	status: number;
@@ -61,17 +63,25 @@ export class CompletionsFetchService implements ICompletionsFetchService {
 			return result;
 		}
 
+		// VEGA sessions carry a long-lived `sk-apivega-...` key and the gateway
+		// has no Copilot engines endpoint, so route the request through the
+		// chat completions API and translate the legacy completions payload.
+		const isVega = isVegaAuthSession({ accessToken: secretKey });
+		const requestUrl = isVega ? getVegaChatCompletionsUrl() : url;
+
 		const options = {
 			requestId,
 			headers: this.getHeaders(requestId, secretKey, headerOverrides),
-			body: JSON.stringify({
-				...params,
-				stream: true,
-			})
+			body: isVega
+				? JSON.stringify(toVegaChatCompletionRequest(params))
+				: JSON.stringify({
+					...params,
+					stream: true,
+				})
 		};
 
 		const quotaRequest = new QuotaTokenRefreshRequest(JSON.stringify(['completions', url, params.model]), this.authService);
-		const fetchResponse = await this._fetchFromUrl(url, options, ct, quotaRequest);
+		const fetchResponse = await this._fetchFromUrl(requestUrl, options, ct, quotaRequest);
 
 		if (fetchResponse.isError()) {
 			this._logCompletionsRequest(url, params, requestId, startTimeMs, fetchResponse);
@@ -81,7 +91,9 @@ export class CompletionsFetchService implements ICompletionsFetchService {
 		if (fetchResponse.val.status === 200) {
 
 			const jsonlStream = AsyncIterUtilsExt.splitLines(fetchResponse.val.body);
-			const completionsStream = jsonlStreamToCompletions(jsonlStream);
+			const completionsStream = isVega
+				? vegaSseStreamToCompletions(jsonlStream, params)
+				: jsonlStreamToCompletions(jsonlStream);
 
 			const response = new ResponseStream(fetchResponse.val.response, completionsStream, fetchResponse.val.requestId, fetchResponse.val.headers);
 

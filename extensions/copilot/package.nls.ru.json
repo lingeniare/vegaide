@@ -151,6 +151,7 @@
 	"github.copilot.config.codesearch.enabled": "Включить агентный поиск по коду при использовании `#codebase`.",
 	"github.copilot.nextEditSuggestions.enabled": "Включить предложения следующих правок (NES).\n\nNES может предложить следующую правку на основе ваших недавних изменений. [Подробнее](https://aka.ms/vscode-nes) о предложениях следующих правок.",
 	"github.copilot.completions.chat.enabled": "Включить встроенные дополнения в чате.",
+	"github.copilot.completions.vega.enabled": "Включить автодополнение кода (призрачный текст) при входе через VEGA IDE. Дополнения обслуживаются через API чат-дополнений шлюза VEGA с использованием бесплатного роутера моделей.",
 	"github.copilot.nextEditSuggestions.extendedRange": "Разрешить предложениям следующих правок (NES) изменять код дальше от позиции курсора.",
 	"github.copilot.nextEditSuggestions.fixes": "Предлагать исправления для диагностики через предложения следующих правок (NES).",
 	"github.copilot.nextEditSuggestions.allowWhitespaceOnlyChanges": "Разрешить предложениям следующих правок (NES) вносить изменения, состоящие только из пробелов.",

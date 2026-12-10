@@ -5,7 +5,7 @@
 
 import { describe, expect, test } from 'vitest';
 import { IChatModelInformation, ModelSupportedEndpoint } from '../../common/endpointProvider';
-import { isVegaChatModelEntry, isVegaModelEntry, selectVegaUtilityModel, shouldIncludeVegaModelEntry, toVegaModelInformation, type IVegaModelEntry } from '../../common/vegaModelAdapter';
+import { isVegaChatModelEntry, isVegaModelEntry, selectVegaUtilityModel, shouldIncludeVegaModelEntry, toVegaCompletionModelInformation, toVegaModelInformation, VEGA_COMPLETION_ENGINE_ID, type IVegaModelEntry } from '../../common/vegaModelAdapter';
 
 describe('isVegaModelEntry', () => {
 	test('accepts OpenRouter-shaped entries', () => {
@@ -141,6 +141,19 @@ describe('toVegaModelInformation', () => {
 		expect(shouldIncludeVegaModelEntry(image)).toBe(false);
 		expect(isVegaChatModelEntry(chat)).toBe(true);
 		expect(shouldIncludeVegaModelEntry(chat)).toBe(true);
+	});
+});
+
+describe('toVegaCompletionModelInformation', () => {
+	test('builds a hidden completion-type entry for ghost text', () => {
+		const model = toVegaCompletionModelInformation({ id: 'openrouter/free', name: 'Free Models Router' });
+		expect(model.id).toBe(VEGA_COMPLETION_ENGINE_ID);
+		expect(model.capabilities.type).toBe('completion');
+		expect(model.capabilities.family).toBe(VEGA_COMPLETION_ENGINE_ID);
+		expect(model.model_picker_enabled).toBe(false);
+		expect(model.is_chat_default).toBe(false);
+		expect(model.is_chat_fallback).toBe(false);
+		expect(model.name).toBe('Free Models Router');
 	});
 });
 

@@ -21,7 +21,7 @@ import { IRequestLogger } from '../../requestLogger/common/requestLogger';
 import { IExperimentationService } from '../../telemetry/common/nullExperimentationService';
 import { getModelCapabilityOverride } from '../common/chatModelCapabilities';
 import { IChatModelInformation, ICompletionModelInformation, IEmbeddingModelInformation, IModelAPIResponse, isChatModelInformation, isCompletionModelInformation, isEmbeddingModelInformation } from '../common/endpointProvider';
-import { isVegaModelEntry, selectVegaUtilityModel, shouldIncludeVegaModelEntry, toVegaModelInformation } from '../common/vegaModelAdapter';
+import { isVegaModelEntry, selectVegaUtilityModel, shouldIncludeVegaModelEntry, toVegaCompletionModelInformation, toVegaModelInformation, VEGA_COMPLETION_MODEL_ID } from '../common/vegaModelAdapter';
 
 export type EmbeddingsModelFamily = 'text-embedding-3-small' | 'metis';
 
@@ -307,6 +307,16 @@ export class ModelMetadataFetcher extends Disposable implements IModelMetadataFe
 					return shouldIncludeVegaModelEntry(entry) ? [toVegaModelInformation(entry)] : [];
 				})
 				: [];
+			// The VEGA catalog has no completion-type models, so the inline
+			// completions provider would fall back to a GitHub engine id.
+			// Advertise a synthetic completion entry backed by the free
+			// router model when the catalog actually offers it.
+			if (Array.isArray(rawData)) {
+				const completionEntry = rawData.find(entry => isVegaModelEntry(entry) && entry.id === VEGA_COMPLETION_MODEL_ID);
+				if (completionEntry && isVegaModelEntry(completionEntry)) {
+					data.push(toVegaCompletionModelInformation(completionEntry));
+				}
+			}
 			if (data.length && !data.some(model => model.is_chat_fallback)) {
 				// The utility/default model must exist; VEGA listings carry no
 				// fallback flag. Prefer stable small tool-capable utility models

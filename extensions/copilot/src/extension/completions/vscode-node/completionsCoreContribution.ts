@@ -32,12 +32,15 @@ export class CompletionsCoreContribution extends Disposable {
 			const configEnabled = configurationService.getExperimentBasedConfigObservable<boolean>(ConfigKey.TeamInternal.InlineEditsEnableGhCompletionsProvider, experimentationService).read(reader);
 			const extensionUnification = unificationStateValue?.extensionUnification ?? false;
 			const copilotToken = this._copilotToken.read(reader);
+			const vegaCompletionsEnabled = configurationService.getConfigObservable(ConfigKey.CompletionsVegaEnabled).read(reader);
 
 			let hasInstantiatedProvider = false;
 			// Completions require a Copilot token to call the completions endpoint, so don't
 			// register the provider in air-gapped / signed-out scenarios — it would just fail
 			// with GitHubLoginFailedError on every keystroke.
-			const wantsProvider = unificationStateValue?.codeUnification || extensionUnification || configEnabled || copilotToken?.isNoAuthUser;
+			// VEGA sessions additionally honor the dedicated opt-out setting.
+			const vegaOptOut = copilotToken?.sku === 'vega' && !vegaCompletionsEnabled;
+			const wantsProvider = (unificationStateValue?.codeUnification || extensionUnification || configEnabled || copilotToken?.isNoAuthUser) && !vegaOptOut;
 			if (wantsProvider && copilotToken) {
 				const provider = _copilotInlineCompletionItemProviderService.getOrCreateProvider();
 				reader.store.add(

@@ -4,7 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { TokenizerType } from '../../../util/common/tokenizer';
-import { IChatModelInformation, IEmbeddingModelInformation, IModelAPIResponse, ModelSupportedEndpoint } from './endpointProvider';
+import { IChatModelInformation, ICompletionModelInformation, IEmbeddingModelInformation, IModelAPIResponse, ModelSupportedEndpoint } from './endpointProvider';
 
 /**
  * Entry shape returned by the VEGA `/api/v1/models` endpoint
@@ -45,6 +45,18 @@ const DEFAULT_CONTEXT_WINDOW = 128000;
 const DEFAULT_MAX_OUTPUT_TOKENS = 4096;
 const VEGA_CHAT_COMPLETIONS_ENDPOINT = '/api/v1/chat/completions';
 const VEGA_EMBEDDINGS_ENDPOINT = '/api/v1/embeddings';
+
+/**
+ * Catalog id of the free router model used for inline code completions
+ * (ghost text). The gateway has no Copilot engines endpoint, so completions
+ * are served by translating the request to `/chat/completions` client-side
+ * (see `CompletionsFetchService`); this id is the engine id the completions
+ * provider resolves, and the adapter maps it back to the chat model id.
+ */
+export const VEGA_COMPLETION_MODEL_ID = 'openrouter/free';
+
+/** Synthetic engine id advertised to the completions provider for VEGA. */
+export const VEGA_COMPLETION_ENGINE_ID = 'vega-completion';
 
 /** Detects an OpenRouter-shaped model entry (i.e. not a CAPI `capabilities` payload). */
 export function isVegaModelEntry(model: unknown): model is IVegaModelEntry {
@@ -155,6 +167,33 @@ const preferredUtilityModelIds = [
 	'openai/gpt-5-mini',
 	'anthropic/claude-haiku-4.5',
 ];
+
+/**
+ * Builds the synthetic completion-type model entry that backs inline code
+ * completions (ghost text) for VEGA sessions. The gateway catalog contains
+ * only chat/embeddings models, so without this entry the completions
+ * provider falls back to a GitHub engine id that the gateway cannot serve.
+ * The entry is hidden from the model picker; the completions fetch adapter
+ * maps {@link VEGA_COMPLETION_ENGINE_ID} back to {@link VEGA_COMPLETION_MODEL_ID}.
+ */
+export function toVegaCompletionModelInformation(entry: IVegaModelEntry): ICompletionModelInformation {
+	return {
+		id: VEGA_COMPLETION_ENGINE_ID,
+		vendor: 'vega',
+		name: entry.name ?? VEGA_COMPLETION_MODEL_ID,
+		model_picker_enabled: false,
+		is_chat_default: false,
+		is_chat_fallback: false,
+		version: '1',
+		billing: { is_premium: false, multiplier: 1 },
+		supported_endpoints: [ModelSupportedEndpoint.ChatCompletions],
+		capabilities: {
+			type: 'completion',
+			family: VEGA_COMPLETION_ENGINE_ID,
+			tokenizer: tokenizerType(entry),
+		},
+	};
+}
 
 /**
  * Selects the deterministic utility/default model for an OpenRouter-shaped
