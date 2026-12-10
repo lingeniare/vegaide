@@ -5,7 +5,19 @@
 
 import { Color } from '../../../../../../../base/common/color.js';
 import { localize } from '../../../../../../../nls.js';
-import { registerColor } from '../../../../../../../platform/theme/common/colorRegistry.js';
+import { darken, registerColor } from '../../../../../../../platform/theme/common/colorRegistry.js';
+import { menuBackground } from '../../../../../../../platform/theme/common/colors/menuColors.js';
+import { editorWidgetBorder } from '../../../../../../../platform/theme/common/colors/editorColors.js';
+
+export const chatModelPickerHeaderBackground = registerColor(
+	'chat.modelPickerHeaderBackground',
+	{ dark: darken(menuBackground, 0.04), light: darken(menuBackground, 0.025), hcDark: menuBackground, hcLight: menuBackground },
+	localize('chat.modelPickerHeaderBackground', "Background color of the model picker's header."));
+
+export const chatModelPickerHeaderBorder = registerColor(
+	'chat.modelPickerHeaderBorder',
+	editorWidgetBorder,
+	localize('chat.modelPickerHeaderBorder', "Border color of the model picker's header."));
 
 // The VEGA IDE brand gradient, from mint to purple, drawn as the badge's border.
 // High contrast themes drop it, so the badge takes the contrast border instead.

@@ -121,6 +121,8 @@ export interface ITabBarAction {
 	readonly tooltip: string;
 	/** When true, the button is pushed to the far end of the tab bar. */
 	readonly alignEnd?: boolean;
+	/** When true, the button is placed before the tabs at the start of the tab bar. */
+	readonly alignStart?: boolean;
 	/** When true, use the workbench hover instead of the button's native title. */
 	readonly useManagedHover?: boolean;
 	/** When true, the button renders in its pressed state. */
@@ -179,9 +181,11 @@ export interface ITabbedActionListShowOptions<T> {
 	readonly tabBarActions?: readonly ITabBarAction[];
 	/**
 	 * When tabs show their label beside their icon. `active` labels only the active tab,
-	 * and a tab with no icon always shows its label. Defaults to `always`.
+	 * and a tab with no icon always shows its label. `auto` labels every tab while they
+	 * fit and collapses icon tabs to their icons when the bar runs out of room.
+	 * Defaults to `always`.
 	 */
-	readonly tabLabels?: 'always' | 'active' | 'never';
+	readonly tabLabels?: 'always' | 'active' | 'never' | 'auto';
 	/**
 	 * Moves the tabs the tab bar has no room for into a menu, opened by a button with this
 	 * label, e.g. "More Providers". The active tab always stays on the bar. When unset, every
@@ -189,10 +193,10 @@ export interface ITabbedActionListShowOptions<T> {
 	 */
 	readonly overflowLabel?: string;
 	/**
-	 * Ids of tabs that stay on the bar however little room it has, even at the cost of the
-	 * others moving into the overflow menu. The active tab and tabs whose contents are reachable
-	 * from nowhere else belong here. When unset, tabs move into the menu from the end of the bar
-	 * until the rest fit.
+	 * Ids of tabs that move into the overflow menu only after every other tab, even at the
+	 * cost of those others moving first. The active tab always stays on the bar. Tabs whose
+	 * contents are reachable from nowhere else belong here. When unset, tabs move into the
+	 * menu from the end of the bar until the rest fit.
 	 */
 	readonly overflowExemptTabs?: readonly string[];
 	/**
@@ -254,6 +258,8 @@ export class TabbedActionListWidget extends Disposable {
 
 	private readonly _activePopup = this._register(new MutableDisposable());
 	private _swappingTab = false;
+	/** Whether the collapsing filter was open when the current popup started replacing itself. */
+	private _filterOpenInTabBar = false;
 	private _refreshActiveList: ((options?: ITabbedActionListRefreshOptions) => void) | undefined;
 	private _showDetails: ((options: ITabbedActionListDetailsOptions) => void) | undefined;
 	private _hideDetails: (() => void) | undefined;
@@ -264,7 +270,7 @@ export class TabbedActionListWidget extends Disposable {
 	private _previousTabBoxes: Map<string, ITabBox> | undefined;
 	private _previousTabTexts: ReadonlyMap<string, string> | undefined;
 	/** The tabs the last render moved into the overflow menu, and the bar width it fitted them to. */
-	private _fittedTabs: { readonly width: number; readonly hidden: ReadonlySet<string> } | undefined;
+	private _fittedTabs: { readonly width: number; readonly hidden: ReadonlySet<string>; readonly labelsCollapsed: boolean } | undefined;
 	/** List height from {@link ITabbedActionListShowOptions.sizingTab}, recomputed when items change. */
 	private _fixedListHeight: number | undefined;
 	private _fixedPopupHeight: number | undefined;
@@ -303,12 +309,14 @@ export class TabbedActionListWidget extends Disposable {
 			: undefined;
 		if (isSwap) {
 			this._swappingTab = true;
+			this._filterOpenInTabBar = !!this._contextViewService.getContextViewElement().querySelector('.tabbed-action-list-tabbar.filter-open');
 			this._activePopup.value = undefined;
 		} else {
 			// A fresh popup has nothing to animate from, and its models may have changed.
 			this._previousTabBoxes = undefined;
 			this._previousTabTexts = undefined;
 			this._fittedTabs = undefined;
+			this._filterOpenInTabBar = false;
 			this._fixedListHeight = undefined;
 			this._fixedPopupHeight = undefined;
 			this._hasMeasuredSizingTab = false;
@@ -407,7 +415,7 @@ export class TabbedActionListWidget extends Disposable {
 					// An image icon is drawn by the tab itself rather than through its text.
 					const iconPrefix = tab.icon && ThemeIcon.isThemeIcon(tab.icon) ? `$(${tab.icon.id})` : '';
 					const labelMode = options.tabLabels ?? 'always';
-					const showsLabel = !tab.icon || labelMode === 'always' || (labelMode === 'active' && tab.id === activeTab);
+					const showsLabel = !tab.icon || labelMode === 'always' || labelMode === 'auto' || (labelMode === 'active' && tab.id === activeTab);
 					return [tab.id, showsLabel ? (iconPrefix ? `${iconPrefix} ${label}` : label) : iconPrefix] as const;
 				}));
 
@@ -417,9 +425,13 @@ export class TabbedActionListWidget extends Disposable {
 						return { text: tabTexts.get(tab.id)!, tooltip: tab.tooltip ?? label, ariaLabel: label, isActive: tab.id === activeTab };
 					}),
 				}));
+				radio.domNode.classList.toggle('tab-labels-auto', options.tabLabels === 'auto');
 				tabStrip.appendChild(radio.domNode);
 				options.tabs.forEach((tab, index) => {
 					const element = radio.optionElements[index];
+					if (element && tab.icon) {
+						element.classList.add('tabbed-action-list-tab-has-icon');
+					}
 					if (element && tab.className) {
 						element.classList.add(tab.className);
 					}
@@ -513,10 +525,24 @@ export class TabbedActionListWidget extends Disposable {
 				}
 				/** Fits the tabs to the bar's width, so none overflows it or squeezes the active tab's label. */
 				let fittedWidth: number | undefined;
+				const autoLabels = options.tabLabels === 'auto';
+				const setLabelsCollapsed = (collapsed: boolean) => {
+					radio.domNode.classList.toggle('tab-labels-collapsed', collapsed);
+				};
 				const fitTabs = () => {
-					// The tabs animate their widths on a switch, so the bar is only refitted when its own width changes.
+					if (!overflowButton && !autoLabels) {
+						return;
+					}
 					const width = tabBar.clientWidth;
-					if (!overflowButton || width === fittedWidth) {
+					// A rebuilt strip first takes the collapse state the previous strip settled on. When the
+					// width changes, measuring starts expanded again so labels can come back.
+					const previous = this._fittedTabs;
+					const sameWidth = previous?.width === width;
+					if (autoLabels) {
+						setLabelsCollapsed(!!sameWidth && previous.labelsCollapsed);
+					}
+					// The tabs animate their widths on a switch, so the bar is only refitted when its own width changes.
+					if (width === fittedWidth) {
 						return;
 					}
 					fittedWidth = width;
@@ -525,23 +551,24 @@ export class TabbedActionListWidget extends Disposable {
 					const overflowHadFocus = activeElement === overflowButton || !!overflowMenuHost?.contains(activeElement);
 					closeOverflowMenu(false);
 					const elements = radio.optionElements;
-					// Tabs the consumer pins to the bar stay there whatever the bar has room for; every
-					// other tab may be moved into the overflow menu.
+					// Tabs the consumer pins to the bar move into the overflow menu only after
+					// every unpinned tab.
 					const exemptTabIds = new Set(options.overflowExemptTabs);
 					const isExempt = (tab: ITabDescriptor) => tab.id === activeTab || exemptTabIds.has(tab.id);
 					// A switch keeps the tabs the bar already hid, and may only hide more to make room for
 					// the new active tab's label: a tab that appears where the user clicked reads as a misclick.
-					const previous = this._fittedTabs;
-					const keptHidden = previous?.width === width ? previous.hidden : undefined;
+					const keptHidden = sameWidth ? previous.hidden : undefined;
 					const isHidden = (index: number) => elements[index].style.display === 'none';
 					options.tabs.forEach((tab, index) => {
-						if (!isExempt(tab) && keptHidden?.has(tab.id)) {
+						if (tab.id !== activeTab && keptHidden?.has(tab.id)) {
 							dom.hide(elements[index]);
 						} else {
 							dom.show(elements[index]);
 						}
 					});
-					dom.hide(overflowButton);
+					if (overflowButton) {
+						dom.hide(overflowButton);
+					}
 					overflowTabs = [];
 					// Nothing to fit while the strip is hidden, e.g. by a filter in its place.
 					if (!tabStrip.getClientRects().length) {
@@ -554,11 +581,21 @@ export class TabbedActionListWidget extends Disposable {
 						element.style.flexShrink = '0';
 					}
 					const overflows = () => radio.domNode.scrollWidth > radio.domNode.clientWidth + 1 || tabBar.scrollWidth > tabBar.clientWidth + 1;
-					if (options.tabs.some((_, index) => isHidden(index)) || overflows()) {
+					if (autoLabels && overflows()) {
+						setLabelsCollapsed(true);
+					}
+					if (overflowButton && (options.tabs.some((_, index) => isHidden(index)) || overflows())) {
 						dom.show(overflowButton);
 						// From the end of the bar towards its start, so the leading tabs keep their place.
+						// Pinned tabs go only after everything unpinned; when even they cannot fit,
+						// the trailing ones still move rather than spilling the bar out of the popup.
 						for (let index = options.tabs.length - 1; index >= 0 && overflows(); index--) {
 							if (!isExempt(options.tabs[index])) {
+								dom.hide(elements[index]);
+							}
+						}
+						for (let index = options.tabs.length - 1; index >= 0 && overflows(); index--) {
+							if (options.tabs[index].id !== activeTab) {
 								dom.hide(elements[index]);
 							}
 						}
@@ -570,8 +607,8 @@ export class TabbedActionListWidget extends Disposable {
 					for (const element of elements) {
 						element.style.removeProperty('flex-shrink');
 					}
-					this._fittedTabs = { width, hidden: new Set(overflowTabs.map(tab => tab.id)) };
-					if (overflowHadFocus) {
+					this._fittedTabs = { width, hidden: new Set(overflowTabs.map(tab => tab.id)), labelsCollapsed: autoLabels && radio.domNode.classList.contains('tab-labels-collapsed') };
+					if (overflowHadFocus && overflowButton) {
 						if (overflowTabs.length) {
 							overflowButton.focus();
 						} else {
@@ -591,7 +628,10 @@ export class TabbedActionListWidget extends Disposable {
 				let tabBarActionToFocus: HTMLElement | undefined;
 				for (const tabAction of options.tabBarActions ?? []) {
 					const container = tabAction.alignEnd ? tabBar : tabStrip;
-					const button = dom.append(container, dom.$('button.tabbed-action-list-tabbar-action'));
+					const button = tabAction.alignStart
+						? tabStrip.insertBefore(dom.$('button.tabbed-action-list-tabbar-action'), radio.domNode)
+						: dom.append(container, dom.$('button.tabbed-action-list-tabbar-action'));
+					button.classList.toggle('align-start', !!tabAction.alignStart);
 					button.classList.toggle('align-end', !!tabAction.alignEnd);
 					button.classList.toggle('checked', !!tabAction.checked);
 					button.dataset.id = tabAction.id;
@@ -668,6 +708,7 @@ export class TabbedActionListWidget extends Disposable {
 					options.accessibilityProvider,
 					{
 						...listOptions,
+						focusFilterOnOpen: listOptions?.focusFilterOnOpen || (options.filterInTabBar && options.collapseFilterInTabBar && this._filterOpenInTabBar),
 						anchorPosition: this._anchorPosition ?? listOptions?.anchorPosition,
 						// The tabs are part of the popup, so they have to fit beside the anchor too.
 						getPopupChromeHeight: getChromeHeight,
@@ -760,7 +801,7 @@ export class TabbedActionListWidget extends Disposable {
 						// actions stay put and no extra row appears.
 						(options.filterInTabBar ? filterSlot : bodyContent).appendChild(list.filterContainer);
 						if (options.filterInTabBar && options.collapseFilterInTabBar) {
-							renderDisposables.add(this._collapseFilterInTabBar(tabBar, filterSlot, list.filterInput));
+							renderDisposables.add(this._collapseFilterInTabBar(tabBar, filterSlot, list.filterInput, this._filterOpenInTabBar || !!listOptions?.focusFilterOnOpen || !!list.filterInput?.value));
 						}
 					}
 					bodyContent.appendChild(list.domNode);
@@ -1238,9 +1279,13 @@ export class TabbedActionListWidget extends Disposable {
 	 * icon reveals the field above everything else in the bar, stretching left over the tabs;
 	 * the field hides again when it loses focus.
 	 */
-	private _collapseFilterInTabBar(tabBar: HTMLElement, filterSlot: HTMLElement, filterInput: HTMLInputElement | undefined): IDisposable {
+	private _collapseFilterInTabBar(tabBar: HTMLElement, filterSlot: HTMLElement, filterInput: HTMLInputElement | undefined, initiallyOpen = false): IDisposable {
 		const store = new DisposableStore();
 		tabBar.classList.add('filter-collapsible');
+		// The collapsed search toggle is the bar's trailing control. The slot starts before
+		// the end-aligned actions so that, while expanded, its absolutely positioned field
+		// can cover them; collapsed, it belongs after them in both layout and focus order.
+		tabBar.appendChild(filterSlot);
 		const toggle = dom.append(filterSlot, dom.$('button.tabbed-action-list-tabbar-action.tabbed-action-list-filter-toggle'));
 		toggle.setAttribute('type', 'button');
 		toggle.dataset.id = 'filter';
@@ -1273,6 +1318,9 @@ export class TabbedActionListWidget extends Disposable {
 			// `focusout` rather than `blur`: an input inside a shadow root fires no `blur` on
 			// `document`, and this is where the field has to fold away.
 			store.add(dom.addDisposableListener(filterInput, dom.EventType.FOCUS_OUT, () => setOpen(false)));
+		}
+		if (initiallyOpen) {
+			setOpen(true);
 		}
 		store.add(toDisposable(() => {
 			tabBar.classList.remove('filter-open', 'filter-collapsible');

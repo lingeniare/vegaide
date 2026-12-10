@@ -86,6 +86,11 @@
 	color: var(--vscode-descriptionForeground);
 }
 
+/* Automatic tab labels collapse only on tabs that still have an icon to stand for them. */
+.action-widget .tabbed-action-list-tabbar .monaco-custom-radio.tab-labels-collapsed .monaco-button.tabbed-action-list-tab-has-icon > span:not(.codicon) {
+	display: none;
+}
+
 /* A closing tab holds its old label while it shrinks, so it has to clip it. */
 .action-widget .tabbed-action-list-tabbar .monaco-custom-radio .monaco-button.label-collapsing {
 	overflow: hidden;

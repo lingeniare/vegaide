@@ -12,6 +12,7 @@ import { getCompactCodicon } from '../../../chatIcons.js';
 import { isHydraFusionModel, isModelRouter } from './modelPickerPresentation.js';
 
 const copilotModelProviderIcon = registerIcon('chat-model-provider-copilot', Codicon.copilotCompact, localize('chatModelProviderCopilotIcon', "Icon for Copilot models."));
+export const vegaModelProviderIcon = registerIcon('chat-model-provider-vega', Codicon.copilotCompact, localize('chatModelProviderVegaIcon', "Icon for VEGA IDE models."));
 const openAIModelProviderIcon = registerIcon('chat-model-provider-openai', Codicon.openai, localize('chatModelProviderOpenAIIcon', "Icon for OpenAI models."));
 const claudeModelProviderIcon = registerIcon('chat-model-provider-claude', Codicon.claude, localize('chatModelProviderClaudeIcon', "Icon for Claude models."));
 const geminiModelProviderIcon = registerIcon('chat-model-provider-gemini', Codicon.googleGemini, localize('chatModelProviderGeminiIcon', "Icon for Gemini models."));

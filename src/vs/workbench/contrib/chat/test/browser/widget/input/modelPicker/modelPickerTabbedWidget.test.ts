@@ -189,7 +189,6 @@ suite('TabbedModelPicker', () => {
 		organizationSupport?: IModelPickerOrganizationSupport;
 		manageSettingsUrl?: string;
 		showManageModels?: boolean;
-		manageModelsDisabledReason?: string;
 		comparisonKeybinding?: number;
 		providerPlaceholders?: ITabbedModelPickerContext['providerPlaceholders'];
 		beforeSave?: (values: IStringDictionary<unknown>) => Promise<void>;
@@ -343,7 +342,7 @@ suite('TabbedModelPicker', () => {
 			comparisonModels: options.comparisonModels,
 			pinnedModelIds: options.pinnedModelIds ?? [],
 			controlModels: options.controlModels ?? Object.fromEntries(availableModels.map(model => [model.metadata.id, { exists: true, featured: true, label: model.metadata.name }])),
-			configurationAccess: access, isUBB: false, showManageModels: options.showManageModels ?? false, manageModelsDisabledReason: options.manageModelsDisabledReason, providerPlaceholders: options.providerPlaceholders ?? [],
+			configurationAccess: access, isUBB: false, showManageModels: options.showManageModels ?? false, providerPlaceholders: options.providerPlaceholders ?? [],
 			unavailableContext: { show: !!options.showUnavailable, currentVSCodeVersion: '1.140.0', manageSettingsUrl: options.manageSettingsUrl, organizationSupport: options.organizationSupport, updateStateType: StateType.Idle },
 			onUnavailableLinkClick: () => { },
 			onSelect: model => selections.push(model.identifier),
@@ -562,7 +561,7 @@ suite('TabbedModelPicker', () => {
 			accessible: firstRow.getAttribute('aria-label'),
 			hover: firstRow.getAttribute('title'),
 		}, {
-			heading: 'Select models.', addProvider: false, comparisonScope: true, routing: false, checks: 3, checkboxes: 3, buttons: ['Done (disabled)', 'Configure Judge (disabled)'], status: '',
+			heading: 'Select models.', addProvider: true, comparisonScope: true, routing: false, checks: 3, checkboxes: 3, buttons: ['Done (disabled)', 'Configure Judge (disabled)'], status: '',
 			badge: '25% off', configuration: 'Low · 32K', details: 'First Details, Low · 32K',
 			accessible: 'First, 25% off, Effort Level: Low, Context: 32K',
 			hover: 'First · Low · 32K',
@@ -599,7 +598,7 @@ suite('TabbedModelPicker', () => {
 			buttons: buttons(),
 			radios: offered('menuitemradio'),
 			checkboxes: popup.querySelectorAll('[role="menuitemcheckbox"], .chat-model-picker-comparison-checkbox').length,
-		}, { heading: 'Optional review.', addProvider: false, buttons: ['Configure Attempts', 'Done', 'Configure Synthesis (disabled)'], radios: 3, checkboxes: 0 });
+		}, { heading: 'Optional review.', addProvider: true, buttons: ['Configure Attempts', 'Done', 'Configure Synthesis (disabled)'], radios: 3, checkboxes: 0 });
 		element(popup, '.chat-model-picker-model').click();
 		const judgeWithChoice = buttons();
 		button('Configure Synthesis').click();
@@ -609,7 +608,7 @@ suite('TabbedModelPicker', () => {
 			addProvider: !!popup.querySelector('[data-id="addProvider"]'),
 			radios: offered('menuitemradio'),
 			buttons: buttons(),
-		}, { judgeWithChoice: ['Configure Attempts', 'Done', 'Configure Synthesis'], heading: 'Optional review.', addProvider: false, radios: 3, buttons: ['Configure Judge', 'Done'] });
+		}, { judgeWithChoice: ['Configure Attempts', 'Done', 'Configure Synthesis'], heading: 'Optional review.', addProvider: true, radios: 3, buttons: ['Configure Judge', 'Done'] });
 		button('Configure Judge').click();
 		assert.strictEqual(popup.querySelector('.action-list-header-text')?.textContent, 'Optional review.');
 		button('Configure Attempts').click();
@@ -641,15 +640,70 @@ suite('TabbedModelPicker', () => {
 		assert.strictEqual(picker.isVisible, false);
 	});
 
-	test('model management is disabled with its reason when models cannot be added', () => {
-		const { popup, picker } = createPicker({ showManageModels: true, manageModelsDisabledReason: 'Not supported here' });
+	test('the header orders add, provider tabs, and search, with search opening over them', () => {
+		const { popup } = createPicker({ showManageModels: true });
+		const add = element(popup, '[data-id="addProvider"]');
+		const radio = element(popup, '.chat-model-picker-tabbar .monaco-custom-radio');
+		const search = element(popup, '[data-id="filter"]');
+		const tabStrip = element(popup, '.chat-model-picker-tabbar .tabbed-action-list-tabstrip');
+		assert.strictEqual(tabStrip.firstElementChild, add);
+		assert.strictEqual(add.nextElementSibling, radio);
+		assert.ok(!!(add.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING), 'search follows the tabs');
+
+		const addBox = add.getBoundingClientRect();
+		const searchBox = search.getBoundingClientRect();
+		search.click();
+		const input = element<HTMLInputElement>(popup, 'input.action-list-filter-input');
+		const overlayBox = element(popup, '.tabbed-action-list-filter-slot').getBoundingClientRect();
+		assert.deepStrictEqual({
+			open: element(popup, '.chat-model-picker-tabbar').classList.contains('filter-open'),
+			focused: dom.isActiveElement(input),
+			coversAdd: overlayBox.left <= addBox.left + 1,
+			reachesSearch: overlayBox.right >= searchBox.right - 1,
+		}, { open: true, focused: true, coversAdd: true, reachesSearch: true });
+	});
+
+	test('clearing search keeps its overlay open until the field loses focus', async () => {
+		const { picker, popup } = createPicker();
+		picker.openWithFilter({ initialFilterValue: 'Fi' });
+		let input = element<HTMLInputElement>(popup, 'input.action-list-filter-input');
+		input.value = '';
+		input.dispatchEvent(new InputEvent('input', { bubbles: true }));
+		await timeout(0);
+		input = element<HTMLInputElement>(popup, 'input.action-list-filter-input');
+		assert.deepStrictEqual({
+			value: input.value,
+			open: element(popup, '.chat-model-picker-tabbar').classList.contains('filter-open'),
+			focused: dom.isActiveElement(input),
+		}, { value: '', open: true, focused: true });
+	});
+
+	test('provider labels collapse to icons when the tab bar runs out of room', () => {
+		const providerPlaceholders = ['cerebras', 'deepseek', 'fireworks', 'groq', 'mistral', 'openrouter', 'perplexity', 'together']
+			.map(vendor => ({ vendor, label: vendor, message: 'Sign in to see models.' }));
+		const wide = createPicker();
+		const narrow = createPicker({ providerPlaceholders });
+		const wideRadio = element(wide.popup, '.chat-model-picker-tabbar .monaco-custom-radio');
+		const narrowRadio = element(narrow.popup, '.chat-model-picker-tabbar .monaco-custom-radio');
+		const iconTab = element(narrow.popup, '.chat-model-picker-tabbar [role="radio"]');
+		assert.deepStrictEqual({
+			wideCollapsed: wideRadio.classList.contains('tab-labels-collapsed'),
+			narrowCollapsed: narrowRadio.classList.contains('tab-labels-collapsed'),
+			labelHidden: getComputedStyle(iconTab.querySelector('span:not(.codicon)')!).display === 'none',
+			accessibleName: iconTab.getAttribute('aria-label'),
+		}, { wideCollapsed: false, narrowCollapsed: true, labelHidden: true, accessibleName: 'Copilot' });
+	});
+
+	test('model management stays enabled so its editor can explain environment limitations', () => {
+		let invoked = 0;
+		const { popup, picker } = createPicker({ showManageModels: true, onManageModels: () => invoked++ });
 		const action = element(popup, '[data-id="addProvider"]');
 		action.click();
 		assert.deepStrictEqual({
 			disabled: action.getAttribute('aria-disabled'),
-			description: action.getAttribute('aria-description'),
+			invoked,
 			stillOpen: picker.isVisible,
-		}, { disabled: 'true', description: 'Not supported here', stillOpen: true });
+		}, { disabled: null, invoked: 1, stillOpen: false });
 	});
 
 	test('comparison footer shows the configured shortcut and the shortcut opens Attempts without selecting a model', () => {
@@ -3497,7 +3551,7 @@ suite('TabbedModelPicker', () => {
 			tab: {
 				ariaLabel: tab.getAttribute('aria-label'),
 				label: tab.textContent,
-				hasIcon: !!tab.querySelector('.codicon'),
+				hasIcon: !!tab.querySelector('.codicon-chat-model-provider-vega'),
 				hasVegaClass: tab.classList.contains('chat-model-picker-vega-tab'),
 			},
 			rows,
@@ -3513,7 +3567,7 @@ suite('TabbedModelPicker', () => {
 			maxContextInCard: card.textContent?.includes('Max context'),
 			selections: result.selections,
 		}, {
-			tab: { ariaLabel: 'VEGA IDE', label: 'VEGA IDE', hasIcon: false, hasVegaClass: true },
+			tab: { ariaLabel: 'VEGA IDE', label: 'VEGA IDE', hasIcon: true, hasVegaClass: true },
 			rows: ['First', 'Fixed', 'Priced', 'Second'],
 			multiplierInRow: false,
 			detailsLabel: '',

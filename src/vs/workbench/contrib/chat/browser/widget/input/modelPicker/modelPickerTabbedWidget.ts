@@ -57,7 +57,7 @@ import { buildModelToProviderGroupMap, createModelAction, createUnavailableModel
 import { getModelPickerAccessibilityProvider, getModelPickerControlModels, NEW_MODEL_ROUTER_ACTION_ID } from './modelPickerItems.js';
 import { compareModelNames } from './modelPickerLineage.js';
 import { filterModelPickerControlModelsForEntitlement, filterModelPickerModelsForEntitlement, getFusionDiscountPercent, getFusionTierLabel, getHydraFusionTierLabel, getRoutingModelBadge, isAutoModel, isHydraFusionModel, isHydraFusionUpgradeOnly, isModelComparisonSupported, isModelRouter } from './modelPickerPresentation.js';
-import { modelRouterIcon } from './modelProviderIcons.js';
+import { modelRouterIcon, vegaModelProviderIcon } from './modelProviderIcons.js';
 import { buildModelPickerDestinations, buildModelPickerSections, getModelProviderLabel, hasPromotedModels, IModelPickerDestination, IModelPickerProviderPlaceholder, IModelPickerSections, IModelPickerUnavailableEntry, MODEL_PICKER_BUILT_IN_DESTINATION, MODEL_PICKER_ON_DEVICE_DESTINATION, MODEL_PICKER_ROUTERS_DESTINATION } from './modelPickerTabs.js';
 import { ModelPickerWelcome } from './modelPickerWelcome.js';
 import { getVegaPricing, vegaPricingCost, vegaPricingForModel, IVegaModelPricing } from './modelPickerVegaPricing.js';
@@ -96,8 +96,6 @@ export interface ITabbedModelPickerContext {
 	/** Whether the account is billed by credits, which is when cost numbers are shown. */
 	readonly isUBB: boolean;
 	readonly showManageModels: boolean;
-	/** When set, the Add Models action is shown disabled with this reason as its tooltip. */
-	readonly manageModelsDisabledReason?: string;
 	/**
 	 * What it takes to unlock a curated model the user cannot select yet, used to
 	 * offer the upgrade, admin or update path instead of simply omitting the model.
@@ -529,7 +527,7 @@ export class TabbedModelPicker extends Disposable {
 				return {
 					id: destination.id,
 					label: isBuiltInVega ? withRuBrandNames('VEGA IDE') : destination.label,
-					icon: isBuiltInVega ? undefined : destination.icon,
+					icon: isBuiltInVega ? vegaModelProviderIcon : destination.icon,
 					className: isBuiltInVega ? 'chat-model-picker-vega-tab' : undefined,
 					tooltip: destination.label,
 				};
@@ -553,12 +551,12 @@ export class TabbedModelPicker extends Disposable {
 				ModelComparisonPickerFocusedContext.bindTo(context).set(true);
 				return context;
 			} : undefined,
-			tabLabels: 'active',
+			tabLabels: 'auto',
 			overflowLabel: localize('chat.modelPicker.moreProviders', "More Providers"),
-			// Provider tabs are each the only way to reach the models under them, so they stay on
-			// the bar; the rest (On This Device, Routers) fold into the overflow menu when the bar
-			// runs out of room. Without this the least important tabs can push every provider the
-			// user added out of sight behind "More Providers".
+			// Provider tabs are each the only way to reach the models under them, so they are
+			// the last to fold into the overflow menu; On This Device and Routers go first.
+			// Without this the least important tabs can push every provider the user added out
+			// of sight behind "More Providers".
 			overflowExemptTabs: destinations.filter(destination => destination.isProvider || destination.id === MODEL_PICKER_BUILT_IN_DESTINATION).map(destination => destination.id),
 			filterInTabBar: true,
 			// The picker is narrow and its bar already holds the provider tabs, so the search field
@@ -983,13 +981,14 @@ export class TabbedModelPicker extends Disposable {
 				},
 			});
 		}
-		// Hidden while searching, when the flattened results span every tab anyway.
-		if (context.showManageModels && !this._searchVisible && !comparison?.state.get()) {
+		// Model management is the picker's persistent entry point for adding providers and models.
+		if (context.showManageModels) {
 			actions.push({
 				id: 'addProvider',
 				icon: Codicon.add,
 				tooltip: localize('chat.modelPicker.addProvider', "Add Models..."),
-				disabledReason: context.manageModelsDisabledReason,
+				alignStart: true,
+				useManagedHover: true,
 				run: () => {
 					this._widget.hide();
 					context.onManageModels();
