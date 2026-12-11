@@ -140,3 +140,23 @@ jobs:
               --target "$GITHUB_SHA" --title "VEGA IDE SSH server $GITHUB_SHA" \
               --notes "Linux x64 server for VEGA IDE commit $GITHUB_SHA." --latest=false
           fi
+
+      # Clients download the server from the stable ssh-latest tag (see
+      # serverDownloadUrlTemplate in product.json), so every publish also
+      # refreshes that release. The per-commit release above stays as a
+      # fallback for older clients.
+      - name: Publish the server to the stable tag
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          tag="ssh-latest"
+          asset=vegaide-reh-linux-x64.tar.gz
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "artifacts/$asset" --clobber
+          else
+            gh release create "$tag" "artifacts/$asset" \
+              --target "$GITHUB_SHA" --title "VEGA IDE SSH server (latest)" \
+              --notes "Linux x64 server for VEGA IDE commit $GITHUB_SHA. Clients download the server from this stable tag regardless of their own commit." --latest=false
+          fi

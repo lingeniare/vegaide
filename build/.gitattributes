@@ -1,3 +1,41 @@
 * text eol=lf
 *.exe binary
 *.dll binary
+# Archives and other binaries must never be line-ending normalized; the blanket
+# `* text` above would otherwise corrupt them (e.g. the RU language pack VSIX).
+*.vsix -text
+*.zip -text
+*.tar -text
+*.gz -text
+*.tgz -text
+*.bz2 -text
+*.xz -text
+*.7z -text
+*.rar -text
+*.png -text
+*.jpg -text
+*.jpeg -text
+*.gif -text
+*.webp -text
+*.bmp -text
+*.ico -text
+*.icns -text
+*.woff -text
+*.woff2 -text
+*.ttf -text
+*.otf -text
+*.eot -text
+*.so -text
+*.dylib -text
+*.node -text
+*.bin -text
+*.dat -text
+*.sqlite -text
+*.sqlite3 -text
+*.db -text
+*.wasm -text
+*.pdf -text
+*.mp3 -text
+*.mp4 -text
+*.wav -text
+*.ogg -text

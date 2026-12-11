@@ -8,6 +8,49 @@ ThirdPartyNotices.txt eol=crlf
 *.ps1 eol=lf
 *.sh eol=lf
 *.rtf -text
+
+# Binaries must never be line-ending normalized: git's text heuristic (NUL byte in the
+# first 8000 bytes) misses some archives (e.g. the RU language pack VSIX), and CRLF->LF
+# conversion silently corrupts them. Mark known binary extensions explicitly.
+*.vsix -text
+*.zip -text
+*.tar -text
+*.gz -text
+*.tgz -text
+*.bz2 -text
+*.xz -text
+*.7z -text
+*.rar -text
+*.png -text
+*.jpg -text
+*.jpeg -text
+*.gif -text
+*.webp -text
+*.bmp -text
+*.ico -text
+*.icns -text
+*.woff -text
+*.woff2 -text
+*.ttf -text
+*.otf -text
+*.eot -text
+*.exe -text
+*.dll -text
+*.so -text
+*.dylib -text
+*.node -text
+*.bin -text
+*.dat -text
+*.sqlite -text
+*.sqlite3 -text
+*.db -text
+*.wasm -text
+*.pdf -text
+*.mp3 -text
+*.mp4 -text
+*.wav -text
+*.ogg -text
+
 **/*.json linguist-language=jsonc
 
 .github/workflows/*.lock.yml linguist-generated=true

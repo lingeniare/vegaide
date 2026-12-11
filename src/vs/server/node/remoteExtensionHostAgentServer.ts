@@ -350,11 +350,11 @@ class RemoteExtensionHostAgentServer extends Disposable implements IServerAPI {
 
 				const rendererCommit = msg2.commit;
 				const myCommit = this._productService.commit;
-				if (rendererCommit && myCommit) {
-					// Running in the built version where commits are defined
-					if (rendererCommit !== myCommit) {
-						return rejectWebSocketConnection(`Client refused: version mismatch`);
-					}
+				if (rendererCommit && myCommit && rendererCommit !== myCommit) {
+					// VEGA IDE serves one stable server build for every client commit
+					// (see serverDownloadUrlTemplate), so a commit mismatch is expected
+					// and must not refuse the connection.
+					this._logService.warn(`Client commit ${rendererCommit} does not match server commit ${myCommit}; continuing anyway.`);
 				}
 
 				let valid = false;

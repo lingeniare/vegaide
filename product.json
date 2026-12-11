@@ -13,7 +13,7 @@
 	"serverLicensePrompt": "",
 	"serverApplicationName": "vegaide-server",
 	"serverDataFolderName": ".vegaide-server",
-	"serverDownloadUrlTemplate": "https://github.com/lingeniare/vegaide/releases/download/ssh-${commit}/vegaide-reh-${os}-${arch}.tar.gz",
+	"serverDownloadUrlTemplate": "https://github.com/lingeniare/vegaide/releases/download/ssh-latest/vegaide-reh-${os}-${arch}.tar.gz",
 	"tunnelApplicationName": "vegaide-tunnel",
 	"win32DirName": "VEGA IDE",
 	"win32NameVersion": "VEGA IDE",

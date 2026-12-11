@@ -23,7 +23,7 @@ import { ExtensionHostMain, IExitFn } from '../common/extensionHostMain.js';
 import { IHostUtils } from '../common/extHostExtensionService.js';
 import { createURITransformer } from '../../../base/common/uriTransformer.js';
 import { ExtHostConnectionType, readExtHostConnection } from '../../services/extensions/common/extensionHostEnv.js';
-import { ExtensionHostExitCode, IExtHostReadyMessage, IExtHostReduceGraceTimeMessage, IExtHostSocketMessage, IExtensionHostInitData, MessageType, createMessageOfType, isMessageOfType } from '../../services/extensions/common/extensionHostProtocol.js';
+import { IExtHostReadyMessage, IExtHostReduceGraceTimeMessage, IExtHostSocketMessage, IExtensionHostInitData, MessageType, createMessageOfType, isMessageOfType } from '../../services/extensions/common/extensionHostProtocol.js';
 import { IDisposable } from '../../../base/common/lifecycle.js';
 import '../common/extHost.common.services.js';
 import './extHost.node.services.js';
@@ -341,11 +341,11 @@ function connectToRenderer(protocol: IMessagePassingProtocol): Promise<IRenderer
 			const rendererCommit = initData.commit;
 			const myCommit = product.commit;
 
-			if (rendererCommit && myCommit) {
-				// Running in the built version where commits are defined
-				if (rendererCommit !== myCommit) {
-					nativeExit(ExtensionHostExitCode.VersionMismatch);
-				}
+			if (rendererCommit && myCommit && rendererCommit !== myCommit) {
+				// VEGA IDE serves one stable server build for every client commit
+				// (see serverDownloadUrlTemplate), so a commit mismatch is expected
+				// and must not terminate the extension host.
+				console.warn(`Client commit ${rendererCommit} does not match extension host commit ${myCommit}; continuing anyway.`);
 			}
 
 			if (initData.parentPid) {

@@ -65,6 +65,19 @@ function patchOpenRemoteSshSetup(source: string): string {
 }
 
 function patchOpenRemoteSsh(source: string): string {
+	// VEGA IDE serves one stable server build for every client commit
+	// (serverDownloadUrlTemplate points at the ssh-latest release), so the
+	// extension's strict commit validation would reject the downloaded server.
+	// Default to 'skip' unless the user configured a validation mode explicitly.
+	const validationOriginal = 'get("serverValidation","strict")';
+	const validationReplacement = 'get("serverValidation","skip")';
+	if (!source.includes(validationReplacement)) {
+		if (source.indexOf(validationOriginal) === -1 || source.indexOf(validationOriginal, source.indexOf(validationOriginal) + validationOriginal.length) !== -1) {
+			throw new Error('The bundled Open Remote SSH server validation default could not be patched. Check the pinned extension version.');
+		}
+		source = source.replace(validationOriginal, validationReplacement);
+	}
+
 	// Open Remote SSH 0.6.2 reads the raw product.json. Only packaged VEGA IDE has a commit there.
 	const original = 'commit:e.commit,quality:e.quality,release:e.release';
 	const replacement = `commit:await (async function resolveVegaServerCommit() {
