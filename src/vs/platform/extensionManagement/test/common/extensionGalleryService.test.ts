@@ -49,12 +49,14 @@ class RecordingRequestService implements IRequestService {
 	readonly _serviceBrand: undefined;
 	readonly onDidCompleteRequest = Event.None;
 	readonly requests: { readonly type: string | undefined; readonly url: string | undefined }[] = [];
+	readonly requestOptions: IRequestOptions[] = [];
 	readonly authorizationHeaders: (string | string[] | undefined)[] = [];
 
 	constructor(private readonly response: (options: IRequestOptions) => IRequestContext) { }
 
 	async request(options: IRequestOptions, _token: CancellationToken): Promise<IRequestContext> {
 		this.requests.push({ type: options.type, url: options.url });
+		this.requestOptions.push(options);
 		this.authorizationHeaders.push(options.headers?.Authorization);
 		return this.response(options);
 	}
@@ -77,6 +79,13 @@ function requestContext(statusCode: number, body: object): IRequestContext {
 	return {
 		res: { statusCode, headers: {} },
 		stream: bufferToStream(VSBuffer.fromString(JSON.stringify(body))),
+	};
+}
+
+function binaryRequestContext(statusCode: number, body: string, headers: IRequestContext['res']['headers'] = {}): IRequestContext {
+	return {
+		res: { statusCode, headers },
+		stream: bufferToStream(VSBuffer.fromString(body)),
 	};
 }
 
@@ -288,6 +297,74 @@ suite('Extension Gallery Service', () => {
 			{ type: 'GET', url: `${version.assetUri}/Microsoft.VisualStudio.Code.Manifest?targetPlatform=win32-x64` },
 			{ type: 'GET', url: manifestSource }
 		]);
+		assert.deepStrictEqual(requestService.requestOptions.slice(1).map(options => options.disableCache), [true, true]);
+	});
+
+	test('VSIX direct file fallback stays unchanged and bypasses HTTP cache', async () => {
+		const vsixSource = 'https://open-vsx.test/api/publisher/extension/win32-x64/1.0.0/file/publisher.extension-1.0.0.vsix';
+		const version: IRawGalleryExtensionVersion = {
+			...rawVersion('1.0.0'),
+			targetPlatform: TargetPlatform.WIN32_X64,
+			files: [{ assetType: 'Microsoft.VisualStudio.Services.VSIXPackage', source: vsixSource }]
+		};
+		const requestService = new RecordingRequestService(options => {
+			if (options.url?.includes('/latest')) {
+				return requestContext(200, rawLatestExtension([version]));
+			}
+			if (options.url === vsixSource) {
+				return binaryRequestContext(200, 'vsix');
+			}
+			return binaryRequestContext(500, 'synthetic primary failure');
+		});
+		const galleryService = createExtensionGalleryService(requestService);
+		const [extension] = await galleryService.getExtensions([{ id: 'publisher.extension', uuid: 'extension-uuid' }], CancellationToken.None);
+		const location = joinPath(environmentService.serviceMachineIdResource, '..', 'extension.vsix');
+
+		await galleryService.download(extension, location, InstallOperation.Install);
+
+		assert.strictEqual(extension.assets.download.fallbackIsDirectFileSource, true);
+		assert.deepStrictEqual(requestService.requests, [
+			{ type: 'GET', url: 'https://marketplace.test/_apis/public/gallery/publishers/publisher/extensions/extension/latest' },
+			{ type: 'GET', url: 'https://marketplace.test/fallback/publisher/extension/1.0.0/Microsoft.VisualStudio.Services.VSIXPackage?redirect=true&targetPlatform=win32-x64&install=true' },
+			{ type: 'GET', url: vsixSource }
+		]);
+		assert.deepStrictEqual(requestService.requestOptions.slice(1).map(options => options.disableCache), [true, true]);
+	});
+
+	test('asset fallback errors are not written as successful downloads', async () => {
+		const requestService = new RecordingRequestService(options => {
+			if (options.url?.includes('/latest')) {
+				return requestContext(200, rawLatestExtension());
+			}
+			return binaryRequestContext(302, '');
+		});
+		const galleryService = createExtensionGalleryService(requestService);
+		const [extension] = await galleryService.getExtensions([{ id: 'publisher.extension', uuid: 'extension-uuid' }], CancellationToken.None);
+		const location = joinPath(environmentService.serviceMachineIdResource, '..', 'extension.vsix');
+
+		await assert.rejects(
+			galleryService.download(extension, location, InstallOperation.Install),
+			/fallback asset URL/
+		);
+		assert.strictEqual(await fileService.exists(location), false);
+	});
+
+	test('truncated VSIX downloads fail size validation', async () => {
+		const requestService = new RecordingRequestService(options => {
+			if (options.url?.includes('/latest')) {
+				return requestContext(200, rawLatestExtension());
+			}
+			return binaryRequestContext(200, '123', { 'content-length': '10' });
+		});
+		const galleryService = createExtensionGalleryService(requestService);
+		const [extension] = await galleryService.getExtensions([{ id: 'publisher.extension', uuid: 'extension-uuid' }], CancellationToken.None);
+		const location = joinPath(environmentService.serviceMachineIdResource, '..', 'extension.vsix');
+
+		await assert.rejects(
+			galleryService.download(extension, location, InstallOperation.Install),
+			/Downloaded file size mismatch\. Expected 10 bytes, got 3 bytes\./
+		);
+		assert.strictEqual(await fileService.exists(location), false);
 	});
 
 	test('marketplace machine id', async () => {

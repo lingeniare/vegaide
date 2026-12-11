@@ -196,6 +196,7 @@ export interface IExtensionBlockingInfo {
 export interface IGalleryExtensionAsset {
 	uri: string;
 	fallbackUri: string;
+	fallbackIsDirectFileSource?: boolean;
 }
 
 export interface IGalleryExtensionAssets {

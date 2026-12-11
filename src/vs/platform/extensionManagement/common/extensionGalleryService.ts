@@ -23,7 +23,7 @@ import { isEngineValid } from '../../extensions/common/extensionValidator.js';
 import { IFileService } from '../../files/common/files.js';
 import { ILogService } from '../../log/common/log.js';
 import { IProductService } from '../../product/common/productService.js';
-import { asJson, asTextOrError, IRequestService, isClientError, isServerError, isSuccess } from '../../request/common/request.js';
+import { asJson, asText, asTextOrError, IRequestService, isClientError, isServerError, isSuccess } from '../../request/common/request.js';
 import { resolveMarketplaceHeaders } from '../../externalServices/common/marketplace.js';
 import { IStorageService } from '../../storage/common/storage.js';
 import { ITelemetryService } from '../../telemetry/common/telemetry.js';
@@ -340,12 +340,40 @@ function getRepositoryAsset(version: IRawGalleryExtensionVersion): IGalleryExten
 	return getVersionAsset(version, AssetType.Repository);
 }
 
+function getHeaderValueAsString(headers: IHeaders | undefined, name: string): string | undefined {
+	if (!headers) {
+		return undefined;
+	}
+	const lowerCaseName = name.toLowerCase();
+	for (const key of Object.keys(headers)) {
+		if (key.toLowerCase() === lowerCaseName) {
+			const value = headers[key];
+			return Array.isArray(value) ? value[0] : value;
+		}
+	}
+	return undefined;
+}
+
+function getDownloadSizeHint(headers: IHeaders | undefined): number | undefined {
+	const contentEncoding = getHeaderValueAsString(headers, 'content-encoding');
+	if (contentEncoding && contentEncoding.toLowerCase() !== 'identity') {
+		return undefined;
+	}
+	const contentLength = getHeaderValueAsString(headers, 'content-length');
+	if (!contentLength) {
+		return undefined;
+	}
+	const size = Number(contentLength);
+	return Number.isSafeInteger(size) && size >= 0 ? size : undefined;
+}
+
 function getDownloadAsset(version: IRawGalleryExtensionVersion): IGalleryExtensionAsset {
 	const file = version.files.filter(f => f.assetType === AssetType.VSIX)[0];
 	return {
 		// always use fallbackAssetUri for download asset to hit the Marketplace API so that downloads are counted
 		uri: `${version.fallbackAssetUri}/${AssetType.VSIX}?redirect=true${version.targetPlatform ? `&targetPlatform=${version.targetPlatform}` : ''}`,
-		fallbackUri: file?.source ?? `${version.fallbackAssetUri}/${AssetType.VSIX}${version.targetPlatform ? `?targetPlatform=${version.targetPlatform}` : ''}`
+		fallbackUri: file?.source ?? `${version.fallbackAssetUri}/${AssetType.VSIX}${version.targetPlatform ? `?targetPlatform=${version.targetPlatform}` : ''}`,
+		fallbackIsDirectFileSource: !!file?.source
 	};
 }
 
@@ -1779,21 +1807,7 @@ export abstract class AbstractExtensionGalleryService implements IExtensionGalle
 		} catch (error) { /* Ignore */ }
 	}
 
-	async download(extension: IGalleryExtension, location: URI, operation: InstallOperation): Promise<void> {
-		this.logService.trace('ExtensionGalleryService#download', extension.identifier.id);
-		const data = getGalleryExtensionTelemetryData(extension);
-		const startTime = new Date().getTime();
-
-		const operationParam = operation === InstallOperation.Install ? 'install' : operation === InstallOperation.Update ? 'update' : '';
-		const downloadAsset = operationParam ? {
-			uri: `${extension.assets.download.uri}${URI.parse(extension.assets.download.uri).query ? '&' : '?'}${operationParam}=true`,
-			fallbackUri: `${extension.assets.download.fallbackUri}${URI.parse(extension.assets.download.fallbackUri).query ? '&' : '?'}${operationParam}=true`
-		} : extension.assets.download;
-
-		const activityId = extension.queryContext?.[SEARCH_ACTIVITY_HEADER_NAME];
-		const headers: IHeaders | undefined = activityId && typeof activityId === 'string' ? { [SEARCH_ACTIVITY_HEADER_NAME]: activityId } : undefined;
-		const context = await this.getAsset(extension.identifier.id, downloadAsset, AssetType.VSIX, extension.version, 'extensionGalleryService.download', headers ? { headers } : undefined);
-
+	private async writeAssetToFile(location: URI, context: IRequestContext): Promise<void> {
 		try {
 			await this.fileService.writeFile(location, context.stream);
 		} catch (error) {
@@ -1805,6 +1819,44 @@ export abstract class AbstractExtensionGalleryService implements IExtensionGalle
 			}
 			throw new ExtensionGalleryError(getErrorMessage(error), ExtensionGalleryErrorCode.DownloadFailedWriting);
 		}
+
+		const expectedSize = getDownloadSizeHint(context.res.headers);
+		if (expectedSize === undefined) {
+			return;
+		}
+
+		const stat = await this.fileService.resolve(location, { resolveMetadata: true });
+		if (stat.size === undefined || stat.size === expectedSize) {
+			return;
+		}
+
+		try {
+			await this.fileService.del(location);
+		} catch (e) {
+			/* ignore */
+			this.logService.warn(`Error while deleting the truncated file ${location.toString()}`, getErrorMessage(e));
+		}
+		throw new ExtensionGalleryError(`Downloaded file size mismatch. Expected ${expectedSize} bytes, got ${stat.size} bytes.`, ExtensionGalleryErrorCode.Failed);
+	}
+
+	async download(extension: IGalleryExtension, location: URI, operation: InstallOperation): Promise<void> {
+		this.logService.trace('ExtensionGalleryService#download', extension.identifier.id);
+		const data = getGalleryExtensionTelemetryData(extension);
+		const startTime = new Date().getTime();
+
+		const operationParam = operation === InstallOperation.Install ? 'install' : operation === InstallOperation.Update ? 'update' : '';
+		const withOperationParam = (url: string) => `${url}${URI.parse(url).query ? '&' : '?'}${operationParam}=true`;
+		const downloadAsset = operationParam ? {
+			...extension.assets.download,
+			uri: withOperationParam(extension.assets.download.uri),
+			fallbackUri: extension.assets.download.fallbackIsDirectFileSource ? extension.assets.download.fallbackUri : withOperationParam(extension.assets.download.fallbackUri)
+		} : extension.assets.download;
+
+		const activityId = extension.queryContext?.[SEARCH_ACTIVITY_HEADER_NAME];
+		const headers: IHeaders | undefined = activityId && typeof activityId === 'string' ? { [SEARCH_ACTIVITY_HEADER_NAME]: activityId } : undefined;
+		const context = await this.getAsset(extension.identifier.id, downloadAsset, AssetType.VSIX, extension.version, 'extensionGalleryService.download', headers ? { headers } : undefined);
+
+		await this.writeAssetToFile(location, context);
 
 		/* __GDPR__
 			"galleryService:downloadVSIX" : {
@@ -1826,18 +1878,7 @@ export abstract class AbstractExtensionGalleryService implements IExtensionGalle
 		this.logService.trace('ExtensionGalleryService#downloadSignatureArchive', extension.identifier.id);
 
 		const context = await this.getAsset(extension.identifier.id, extension.assets.signature, AssetType.Signature, extension.version, 'extensionGalleryService.signature');
-		try {
-			await this.fileService.writeFile(location, context.stream);
-		} catch (error) {
-			try {
-				await this.fileService.del(location);
-			} catch (e) {
-				/* ignore */
-				this.logService.warn(`Error while deleting the file ${location.toString()}`, getErrorMessage(e));
-			}
-			throw new ExtensionGalleryError(getErrorMessage(error), ExtensionGalleryErrorCode.DownloadFailedWriting);
-		}
-
+		await this.writeAssetToFile(location, context);
 	}
 
 	async getReadme(extension: IGalleryExtension, token: CancellationToken): Promise<string> {
@@ -1966,6 +2007,9 @@ export abstract class AbstractExtensionGalleryService implements IExtensionGalle
 
 	private async getAsset(extension: string, asset: IGalleryExtensionAsset, assetType: string, extensionVersion: string, callSite: string, options: Omit<IRequestOptions, 'callSite'> = {}, token: CancellationToken = CancellationToken.None): Promise<IRequestContext> {
 		options = { ...options, type: 'GET' };
+		if (assetType === AssetType.Manifest || assetType === AssetType.VSIX || assetType === AssetType.Signature) {
+			options.disableCache = true;
+		}
 		const url = asset.uri;
 		const fallbackUrl = asset.fallbackUri;
 		const firstOptions = { ...options, headers: await this.getRequestHeaders(url, options.headers), url, timeout: this.getRequestTimeout(), callSite };
@@ -1976,7 +2020,7 @@ export abstract class AbstractExtensionGalleryService implements IExtensionGalle
 			if (context.res.statusCode === 200) {
 				return context;
 			}
-			const message = await asTextOrError(context);
+			const message = await asText(context);
 			throw new Error(`Expected 200, got back ${context.res.statusCode} instead.\n\n${message}`);
 		} catch (err) {
 			if (isCancellationError(err)) {
@@ -2015,7 +2059,12 @@ export abstract class AbstractExtensionGalleryService implements IExtensionGalle
 			});
 
 			const fallbackOptions = { ...options, headers: await this.getRequestHeaders(fallbackUrl, options.headers), url: fallbackUrl, timeout: this.getRequestTimeout(), callSite: `${callSite}.fallback` };
-			return this.requestService.request(fallbackOptions, token);
+			const fallbackContext = await this.requestService.request(fallbackOptions, token);
+			if (fallbackContext.res.statusCode === 200) {
+				return fallbackContext;
+			}
+			const fallbackMessage = await asText(fallbackContext);
+			throw new Error(`Expected 200, got back ${fallbackContext.res.statusCode} from the fallback asset URL instead.\n\n${fallbackMessage}`);
 		}
 	}
 
