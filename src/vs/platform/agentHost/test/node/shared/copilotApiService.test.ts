@@ -2629,6 +2629,16 @@ suite('CopilotApiService', () => {
 			assert.strictEqual(fallback?.is_chat_default, true);
 		});
 
+		test('VEGA fallback prefers gpt-6-luna over gpt-4o-mini', async () => {
+			const service = createService(async () => modelsResponse([
+				{ id: 'openai/gpt-4o-mini', endpoints: ['/api/v1/chat/completions'], architecture: { output_modalities: ['text'] }, supported_parameters: ['tools'] },
+				{ id: 'openai/gpt-6-luna', endpoints: ['/api/v1/chat/completions'], architecture: { output_modalities: ['text'] }, supported_parameters: ['tools'] },
+			]));
+
+			const result = await service.models('sk-apivega-test-key');
+			assert.strictEqual(result.find(model => model.is_chat_fallback)?.id, 'openai/gpt-6-luna');
+		});
+
 		test('VEGA fallback selection skips models without tool support', async () => {
 			const service = createService(async () => modelsResponse([
 				{ id: 'first/no-tools', endpoints: ['/api/v1/chat/completions'], architecture: { output_modalities: ['text'] }, supported_parameters: [] },

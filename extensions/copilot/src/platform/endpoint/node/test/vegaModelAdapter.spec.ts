@@ -173,6 +173,14 @@ describe('selectVegaUtilityModel', () => {
 		expect(selected?.id).toBe('openai/gpt-4o-mini');
 	});
 
+	test('prefers gpt-6-luna over gpt-4o-mini when both are present', () => {
+		const selected = selectVegaUtilityModel([
+			chatModel('openai/gpt-4o-mini'),
+			chatModel('openai/gpt-6-luna'),
+		]);
+		expect(selected?.id).toBe('openai/gpt-6-luna');
+	});
+
 	test('skips preferred and first catalog models that do not support tools', () => {
 		const selected = selectVegaUtilityModel([
 			chatModel('first/no-tools', false),

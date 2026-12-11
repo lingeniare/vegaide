@@ -162,6 +162,7 @@ function tokenParameter(entry: IVegaModelEntry): 'max_tokens' | 'max_completion_
 }
 
 const preferredUtilityModelIds = [
+	'openai/gpt-6-luna',
 	'openai/gpt-4o-mini',
 	'openai/gpt-4.1-mini',
 	'openai/gpt-5-mini',
