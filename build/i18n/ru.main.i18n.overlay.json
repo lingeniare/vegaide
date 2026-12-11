@@ -10883,6 +10883,7 @@
 		"chat.responseTokenStats.model": "Модель: {0}",
 		"chat.responseTokenStats.output": "Выходные токены: {0}",
 		"chat.responseTokenStats.title": "Сведения об ответе",
+		"chat.responseTokenStats.sessionTotalCost": "Стоимость сессии: {0}",
 		"chat.responseTokenStats.totalCost": "Общая стоимость: {0}",
 		"chat.restoreCheckpoint.cancelTooltip": "Отменить восстановление этой контрольной точки",
 		"chat.restoreCheckpoint.confirmTooltip": "Подтвердить восстановление этой контрольной точки и отбросить более поздние изменения",

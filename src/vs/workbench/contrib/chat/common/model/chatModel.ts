@@ -2175,6 +2175,10 @@ export interface IChatModel extends IDisposable {
 	readonly sessionCostStatus?: IChatUsage['sessionCopilotCreditsStatus'];
 	/** Aggregate-only billing, including charges received after a turn ended. */
 	readonly sessionCostInfo?: IChatSessionCost;
+	/** The whole session's monetary cost in US dollars, summed from the turns' reported costs; `undefined` when no turn reported one. */
+	readonly sessionCostUsd?: number;
+	/** The whole session's monetary cost in Russian rubles, summed from the turns' reported costs; `undefined` when no turn reported one. */
+	readonly sessionCostRub?: number;
 	setSessionCost(cost: IChatSessionCost): void;
 	getRequests(): IChatRequestModel[];
 	setCheckpoint(requestId: string | undefined): void;
@@ -3162,6 +3166,31 @@ export class ChatModel extends Disposable implements IChatModel {
 			return aggregate.status !== undefined || usage?.sessionCopilotCreditsStatus !== undefined ? 'partial' : undefined;
 		}
 		return aggregate.status === 'unavailable' && cost > 0 ? 'partial' : aggregate.status;
+	}
+
+	/**
+	 * The whole session's monetary cost in US dollars, summed from the
+	 * individual turns' reported costs. `undefined` when no turn reported a
+	 * cost. Derived client-side, so it only covers turns that reported one.
+	 */
+	get sessionCostUsd(): number | undefined {
+		return this._sumTurnCost('costUsd');
+	}
+
+	/** The whole session's monetary cost in Russian rubles, summed from the individual turns' reported costs. */
+	get sessionCostRub(): number | undefined {
+		return this._sumTurnCost('costRub');
+	}
+
+	private _sumTurnCost(field: 'costUsd' | 'costRub'): number | undefined {
+		let total: number | undefined;
+		for (const request of this._requests) {
+			const value = request.response?.usage?.[field];
+			if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
+				total = (total ?? 0) + value;
+			}
+		}
+		return total;
 	}
 
 	private _timestamp: number;

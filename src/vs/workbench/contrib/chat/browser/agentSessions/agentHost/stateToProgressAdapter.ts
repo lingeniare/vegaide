@@ -1148,6 +1148,7 @@ export function usageInfoToChatUsage(usage: UsageInfo | undefined, modelDisplayN
 		promptTokens: usage?.inputTokens ?? 0,
 		completionTokens: usage?.outputTokens ?? 0,
 		...(metadata.costUsd !== undefined ? { costUsd: metadata.costUsd } : {}),
+		...(metadata.costRub !== undefined ? { costRub: metadata.costRub } : {}),
 		copilotCredits: getCopilotCredits(usage),
 		sessionCopilotCredits: getSessionCopilotCredits(usage),
 		...(metadata.copilotUsage?.sessionAiCreditsStatus !== undefined ? { sessionCopilotCreditsStatus: metadata.copilotUsage.sessionAiCreditsStatus } : {}),

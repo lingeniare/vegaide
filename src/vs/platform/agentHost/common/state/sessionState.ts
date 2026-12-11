@@ -149,6 +149,7 @@ export function mergeLogicalTurnUsage(previous: UsageInfo | undefined, current: 
 	const currentMeta = readUsageInfoMeta(current);
 	const cost = sumDefined(previousMeta.cost, currentMeta.cost);
 	const costUsd = sumDefined(previousMeta.costUsd, currentMeta.costUsd);
+	const costRub = sumDefined(previousMeta.costRub, currentMeta.costRub);
 	const totalNanoAiu = sumDefined(previousMeta.copilotUsage?.totalNanoAiu, currentMeta.copilotUsage?.totalNanoAiu);
 	const turnTokenTotals = mergeTurnTokenTotals(previousMeta.turnTokenTotals, currentMeta.turnTokenTotals);
 	const directTotalNanoAiu = sumDefined(previousMeta.directCopilotUsage?.totalNanoAiu, currentMeta.directCopilotUsage?.totalNanoAiu);
@@ -158,6 +159,7 @@ export function mergeLogicalTurnUsage(previous: UsageInfo | undefined, current: 
 		...current._meta,
 		...(cost !== undefined ? { cost } : {}),
 		...(costUsd !== undefined ? { costUsd } : {}),
+		...(costRub !== undefined ? { costRub } : {}),
 		...(previousMeta.copilotUsage || currentMeta.copilotUsage ? {
 			copilotUsage: {
 				...previousMeta.copilotUsage,

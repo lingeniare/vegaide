@@ -1021,9 +1021,9 @@ export class TabbedModelPicker extends Disposable {
 		})];
 	}
 
-	/** Whether model rows sort by their cost, remembered across sessions. */
+	/** Whether model rows sort by their cost, remembered across sessions. VEGA defaults to cost order. */
 	private get _sortByCost(): boolean {
-		return this._storageService.getBoolean(SORT_BY_COST_STORAGE_KEY, StorageScope.APPLICATION, false);
+		return this._storageService.getBoolean(SORT_BY_COST_STORAGE_KEY, StorageScope.APPLICATION, this._isVegaProduct);
 	}
 
 	/** The model's sortable cost: VEGA IDE's catalog pricing, or the provider's request multiplier. */

@@ -490,12 +490,28 @@ export function getVisibleCompletedResponseItemCount(nodes: ReadonlyArray<Node>)
  * verbose footer already includes it in its accessible name.
  */
 const responseCostUsdFormatter = safeIntl.NumberFormat(language, { style: 'currency', currency: 'USD', maximumSignificantDigits: 4 });
+const responseCostRubFormatter = safeIntl.NumberFormat(language, { style: 'currency', currency: 'RUB', maximumSignificantDigits: 4 });
 
 export function formatResponseCostUsd(costUsd: number): string {
 	return responseCostUsdFormatter.value.format(costUsd);
 }
 
-export function formatResponseTokenStats(modelTotals: readonly IChatUsageModelTotal[] | undefined, completedAt?: number, costUsd?: number): { readonly markdown: MarkdownString; readonly markdownNotSupportedFallback: string; readonly footerAriaLabel: string } | undefined {
+export function formatResponseCostRub(costRub: number): string {
+	return responseCostRubFormatter.value.format(costRub);
+}
+
+function formatCostPair(costUsd: number | undefined, costRub: number | undefined): string | undefined {
+	const parts: string[] = [];
+	if (costRub !== undefined) {
+		parts.push(formatResponseCostRub(costRub));
+	}
+	if (costUsd !== undefined) {
+		parts.push(formatResponseCostUsd(costUsd));
+	}
+	return parts.length ? parts.join(' / ') : undefined;
+}
+
+export function formatResponseTokenStats(modelTotals: readonly IChatUsageModelTotal[] | undefined, completedAt?: number, costUsd?: number, costRub?: number, sessionCostUsd?: number, sessionCostRub?: number): { readonly markdown: MarkdownString; readonly markdownNotSupportedFallback: string; readonly footerAriaLabel: string } | undefined {
 	if (!modelTotals?.length) {
 		return undefined;
 	}
@@ -514,10 +530,17 @@ export function formatResponseTokenStats(modelTotals: readonly IChatUsageModelTo
 		completed = localize('chat.responseTokenStats.completed', "Completed: {0}", completion.fullText);
 		markdown.appendMarkdown(`${escapeMarkdownSyntaxTokens(completed)}\n\n`);
 	}
-	if (costUsd !== undefined) {
-		const totalCost = localize('chat.responseTokenStats.totalCost', "Total cost: {0}", formatResponseCostUsd(costUsd));
+	const turnCost = formatCostPair(costUsd, costRub);
+	if (turnCost !== undefined) {
+		const totalCost = localize('chat.responseTokenStats.totalCost', "Total cost: {0}", turnCost);
 		markdown.appendMarkdown(`${escapeMarkdownSyntaxTokens(totalCost)}\n\n`);
 		tokenDetailsAriaParts.push(totalCost);
+	}
+	const sessionCost = formatCostPair(sessionCostUsd, sessionCostRub);
+	if (sessionCost !== undefined && sessionCost !== turnCost) {
+		const sessionTotalCost = localize('chat.responseTokenStats.sessionTotalCost', "Session total cost: {0}", sessionCost);
+		markdown.appendMarkdown(`${escapeMarkdownSyntaxTokens(sessionTotalCost)}\n\n`);
+		tokenDetailsAriaParts.push(sessionTotalCost);
 	}
 
 	for (const total of modelTotals) {
@@ -2174,7 +2197,7 @@ export class ChatListItemRenderer extends Disposable implements ITreeRenderer<Ch
 			// whose provider reports no totals get no hover rather than an empty one.
 			const tokenStats = isResponseVM(element)
 				&& !rendersInlineSystemNotificationTiming
-				? formatResponseTokenStats(element.model.usage?.modelTotals, element.model.completionTimestamp, element.model.usage?.costUsd)
+				? formatResponseTokenStats(element.model.usage?.modelTotals, element.model.completionTimestamp, element.model.usage?.costUsd, element.model.usage?.costRub, element.session.model.sessionCostUsd, element.session.model.sessionCostRub)
 				: undefined;
 			const responseStats = this.configService.getValue<ChatResponseStats>(ChatConfiguration.ResponseStats);
 			const workingTime = isResponseVM(element) && !rendersInlineSystemNotificationTiming && element.isComplete

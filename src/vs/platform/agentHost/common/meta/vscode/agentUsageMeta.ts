@@ -116,6 +116,13 @@ export interface UsageInfoMeta {
 	 * multiplier, and from Copilot's nano-AIU credit billing.
 	 */
 	costUsd?: number;
+	/**
+	 * Exact whole-turn monetary cost in Russian rubles, when the provider
+	 * exposes usage accounting in both currencies. Kept separate from
+	 * {@link costUsd} so clients can show the amount the user is actually
+	 * billed in their own currency.
+	 */
+	costRub?: number;
 	/** The concrete model selected by Copilot Auto and the routing explanation. */
 	autoModeResolved?: IAutoModeResolvedInfo;
 	/** The model a host-side router picked for this turn. */
@@ -224,6 +231,7 @@ export function readUsageInfoMeta(usage: UsageInfo | undefined): UsageInfoMeta {
 	const result: Mutable<UsageInfoMeta> = {};
 	if (typeof meta.cost === 'number') { result.cost = meta.cost; }
 	if (typeof meta.costUsd === 'number' && Number.isFinite(meta.costUsd) && meta.costUsd >= 0) { result.costUsd = meta.costUsd; }
+	if (typeof meta.costRub === 'number' && Number.isFinite(meta.costRub) && meta.costRub >= 0) { result.costRub = meta.costRub; }
 	const autoModeResolved = readAutoModeResolvedInfo(meta.autoModeResolved);
 	if (autoModeResolved) { result.autoModeResolved = autoModeResolved; }
 	const modelRouted = readModelRoutedInfo(meta.modelRouted);

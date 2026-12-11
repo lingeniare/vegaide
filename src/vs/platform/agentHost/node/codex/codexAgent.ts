@@ -82,7 +82,7 @@ import { ensureWorkspacelessScratchDir } from '../workspacelessScratchDir.js';
 import { IAgentHostCheckpointService } from '../../common/agentHostCheckpointService.js';
 import { ISessionDataService, MAX_TERMINAL_OUTPUT_BYTES } from '../../common/sessionDataService.js';
 import { IAgentHostFileEditCoordinator } from '../agentHostFileEditCoordinator.js';
-import { ICopilotApiService } from '../shared/copilotApiService.js';
+import { computeVegaTokenCost, ICopilotApiService, type IVegaModelPricing } from '../shared/copilotApiService.js';
 import { extractForwardedErrorInfo } from '../shared/proxyChatError.js';
 import { IAgentHostWorktreeIsolation, type IAgentHostWorktreePendingState } from '../shared/worktreeIsolation.js';
 import { getServerToolDisplay } from '../shared/serverToolGroups.js';
@@ -1264,6 +1264,12 @@ export class CodexAgent extends Disposable implements IAgent {
 	 */
 	private readonly _mcpAuthServerUrlsByResource = new Map<string, Set<string>>();
 	private _githubToken: string | undefined;
+	/**
+	 * Per-model VEGA pricing cache for turn-cost computation (keyed by model
+	 * id). A failed lookup is cached as `undefined` for the lifetime of the
+	 * agent so a pricing outage doesn't turn into a request per usage update.
+	 */
+	private readonly _vegaPricingCache = new Map<string, Promise<IVegaModelPricing | undefined>>();
 	private _gitHubMcpServerConfiguration: IMcpServerConfiguration | undefined;
 	private _githubAuthenticationGeneration = 0;
 	private _telemetryAuthenticationGeneration = 0;
@@ -3906,9 +3912,12 @@ export class CodexAgent extends Disposable implements IAgent {
 		const subagent = this._subagentsByThreadId.get(params.threadId);
 		if (subagent) {
 			const mapped = this._withHostTurnId(subagent.session, params);
-			for (const action of mapTokenUsageUpdated(subagent.session.mapState, mapped, subagent.session.model?.id)) {
-				this._fireSubagent(subagent, action);
-			}
+			const actions = mapTokenUsageUpdated(subagent.session.mapState, mapped, subagent.session.model?.id);
+			void this._withVegaCost(actions, subagent.session.mapState, mapped, subagent.session.model?.id).then(enriched => {
+				for (const action of enriched) {
+					this._fireSubagent(subagent, action);
+				}
+			});
 			const modelCall = mapTokenUsageModelCallCompleted(mapped, subagent.session.chatChannel!);
 			if (subagent.session.lastModelCallUsageId !== modelCall.modelCallId) {
 				subagent.session.lastModelCallUsageId = modelCall.modelCallId;
@@ -3932,12 +3941,79 @@ export class CodexAgent extends Disposable implements IAgent {
 		if (!session.currentTurnId) {
 			return;
 		}
-		for (const action of mapTokenUsageUpdated(session.mapState, mapped, session.model?.id)) {
-			this._fire(session.sessionUri, action);
-		}
+		const actions = mapTokenUsageUpdated(session.mapState, mapped, session.model?.id);
+		void this._withVegaCost(actions, session.mapState, mapped, session.model?.id).then(enriched => {
+			for (const action of enriched) {
+				this._fire(session.sessionUri, action);
+			}
+		});
 		if (isNewModelCall) {
 			this._emitChatProgress(session, modelCall);
 		}
+	}
+
+	/**
+	 * Attaches the VEGA-billed turn cost (USD and RUB) to the `ChatUsage`
+	 * action's `_meta`, computed from the whole-turn token totals the mapper
+	 * derived (thread-cumulative usage minus the turn baseline). Codex
+	 * `inputTokens` includes cached tokens, so plain input is
+	 * `inputTokens - cachedTokens`; cache-write tokens are not tracked in
+	 * the turn baseline and are priced as plain input. Returns the actions
+	 * unchanged when there is no VEGA credential, no model, or no pricing.
+	 */
+	private async _withVegaCost(actions: (SessionAction | ChatAction)[], mapState: ICodexSessionMapState, params: ThreadTokenUsageUpdatedNotification, modelId: string | undefined): Promise<(SessionAction | ChatAction)[]> {
+		const token = this._githubToken;
+		const baseline = mapState.turnTokenUsageBaseline;
+		if (!token || !modelId || !baseline || baseline.turnId !== params.turnId) {
+			return actions;
+		}
+		const pricing = await this._vegaPricingForModel(token, modelId);
+		if (!pricing) {
+			return actions;
+		}
+		const { total } = params.tokenUsage;
+		const cachedTokens = Math.max(0, total.cachedInputTokens - baseline.cachedTokens);
+		const inputTokens = Math.max(0, total.inputTokens - baseline.inputTokens);
+		const cost = computeVegaTokenCost(pricing, {
+			inputTokens: Math.max(0, inputTokens - cachedTokens),
+			cacheReadTokens: cachedTokens,
+			cacheWriteTokens: 0,
+			outputTokens: Math.max(0, total.outputTokens - baseline.outputTokens),
+		});
+		if (cost.costUsd === undefined && cost.costRub === undefined) {
+			return actions;
+		}
+		return actions.map(action => {
+			if (action.type !== ActionType.ChatUsage) {
+				return action;
+			}
+			return {
+				...action,
+				usage: {
+					...action.usage,
+					_meta: {
+						...action.usage._meta,
+						...(cost.costUsd !== undefined ? { costUsd: cost.costUsd } : {}),
+						...(cost.costRub !== undefined ? { costRub: cost.costRub } : {}),
+					},
+				},
+			};
+		});
+	}
+
+	private _vegaPricingForModel(token: string, modelId: string): Promise<IVegaModelPricing | undefined> {
+		let cached = this._vegaPricingCache.get(modelId);
+		if (!cached) {
+			cached = (async () => {
+				try {
+					return await this._copilotApiService.vegaModelPricing?.(token, modelId);
+				} catch {
+					return undefined;
+				}
+			})();
+			this._vegaPricingCache.set(modelId, cached);
+		}
+		return cached;
 	}
 
 	/**

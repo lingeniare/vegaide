@@ -3568,7 +3568,7 @@ suite('TabbedModelPicker', () => {
 			selections: result.selections,
 		}, {
 			tab: { ariaLabel: 'VEGA IDE', label: 'VEGA IDE', hasIcon: true, hasVegaClass: true },
-			rows: ['First', 'Fixed', 'Priced', 'Second'],
+			rows: ['Priced', 'First', 'Fixed', 'Second'],
 			multiplierInRow: false,
 			detailsLabel: '',
 			pricingCaption: '$ per 1M tokens',
@@ -3617,7 +3617,7 @@ suite('TabbedModelPicker', () => {
 		});
 	});
 
-	test('on VEGA the sort button orders models by their catalog price, in the list and in search', async () => {
+	test('on VEGA models are sorted by catalog price by default, and the sort button switches to name order', async () => {
 		const result = createPicker({
 			vega: true,
 			vegaSession: true,
@@ -3634,14 +3634,14 @@ suite('TabbedModelPicker', () => {
 		const rows = () => listRows(result.popup);
 		const before = rows();
 		element(result.popup, '.action-list-filter-actions .action-label').click();
-		const byCost = rows();
+		const byName = rows();
 		const input = element<HTMLInputElement>(result.popup, 'input.action-list-filter-input');
 		input.value = 'model';
 		input.dispatchEvent(new InputEvent('input', { bubbles: true }));
-		assert.deepStrictEqual({ before, byCost, search: rows() }, {
-			before: ['model-a', 'model-b', 'model-c', 'unpriced'],
-			byCost: ['model-b', 'model-c', 'model-a', 'unpriced'],
-			search: ['model-b', 'model-c', 'model-a'],
+		assert.deepStrictEqual({ before, byName, search: rows() }, {
+			before: ['model-b', 'model-c', 'model-a', 'unpriced'],
+			byName: ['model-a', 'model-b', 'model-c', 'unpriced'],
+			search: ['model-a', 'model-b', 'model-c'],
 		});
 	});
 });

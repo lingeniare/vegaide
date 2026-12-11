@@ -1122,6 +1122,8 @@ class CopilotTurn extends Disposable {
 
 	/** Exact OpenRouter/VEGA charges already resolved for this turn, in USD. */
 	costUsd: number | undefined;
+	/** The same charges in Russian rubles, converted at the VEGA pricing rate. */
+	costRub: number | undefined;
 	/** Generation ids whose cost is already counted or being fetched, so retries cannot double-count. */
 	readonly vegaCostGenerationIds = new Set<string>();
 	/** Best-effort generation-cost lookups the completion path briefly waits for. */
@@ -13304,6 +13306,11 @@ export class CopilotAgentSession extends Disposable {
 		// completion id is the generation id. Read the cost captured from the
 		// response stream once per id, with the generation metadata endpoint as a
 		// fallback, and re-emit parent usage with the whole-turn USD total.
+		let vegaRubPerUsdCache: Promise<number | undefined> | undefined;
+		const vegaRubPerUsd = (token: string): Promise<number | undefined> => {
+			vegaRubPerUsdCache ??= this._copilotApiService.vegaRubPerUsd?.(token).catch(() => undefined) ?? Promise.resolve(undefined);
+			return vegaRubPerUsdCache;
+		};
 		const trackVegaGenerationCost = (turn: CopilotTurn | undefined, apiCallId: string | undefined): void => {
 			const token = this._launchPlan.githubCredentials.token;
 			const canLookupCost = typeof this._launchPlan.lookupVegaGenerationCostUsd === 'function' || typeof this._copilotApiService.vegaGenerationCostUsd === 'function';
@@ -13341,6 +13348,12 @@ export class CopilotAgentSession extends Disposable {
 					return;
 				}
 				turn.costUsd = (turn.costUsd ?? 0) + costUsd;
+				// The exact charge is USD-only; the ruble amount is the same
+				// charge at the rate VEGA applies in its pricing catalog.
+				const rubPerUsd = await vegaRubPerUsd(token);
+				if (rubPerUsd !== undefined) {
+					turn.costRub = (turn.costRub ?? 0) + costUsd * rubPerUsd;
+				}
 				const turnId = this._turnId;
 				if (this._currentTurn.value !== turn || !turnId || lastParentUsageTurnId !== turnId || !lastParentUsage) {
 					return;
@@ -13350,6 +13363,7 @@ export class CopilotAgentSession extends Disposable {
 					_meta: {
 						...(lastParentUsage._meta ?? {}),
 						costUsd: turn.costUsd,
+						...(turn.costRub !== undefined ? { costRub: turn.costRub } : {}),
 					},
 				};
 				lastParentUsage = usage;
@@ -13620,6 +13634,9 @@ export class CopilotAgentSession extends Disposable {
 				}
 				if (isParentScope && turn?.costUsd !== undefined) {
 					metadata.costUsd = turn.costUsd;
+				}
+				if (isParentScope && turn?.costRub !== undefined) {
+					metadata.costRub = turn.costRub;
 				}
 				if (isParentScope && autoModeResolved?.turnId === this._turnId) {
 					metadata.autoModeResolved = autoModeResolved.data;

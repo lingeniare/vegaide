@@ -335,6 +335,16 @@ export class ClaudeAgentSession extends Disposable implements IRematerializer {
 	private _currentTurnNanoAiu = 0;
 
 	/**
+	 * VEGA-billed cost of the current turn (USD and RUB), summed across
+	 * every `/v1/messages` request the SDK made. Fed by
+	 * {@link recordTurnCredits} from the proxy's cost report, reset at the
+	 * start of each {@link send}, attached to the turn's `ChatUsage` signal
+	 * by {@link _enrichSignalWithCredits}.
+	 */
+	private _currentTurnCostUsd = 0;
+	private _currentTurnCostRub = 0;
+
+	/**
 	 * Transport the session materialized under (Phase 19). Defaults to `proxy`
 	 * until {@link materialize} resolves it from {@link IMaterializeContext}.
 	 * Gates {@link _enrichSignalWithCredits} so native turns never carry a
@@ -385,9 +395,15 @@ export class ClaudeAgentSession extends Disposable implements IRematerializer {
 	 * Called from {@link ClaudeAgent} for every proxy `onDidReportCredits`
 	 * routed to this session. Ignores non-positive / non-finite values.
 	 */
-	recordTurnCredits(totalNanoAiu: number): void {
+	recordTurnCredits(totalNanoAiu: number, costUsd?: number, costRub?: number): void {
 		if (Number.isFinite(totalNanoAiu) && totalNanoAiu > 0) {
 			this._currentTurnNanoAiu += totalNanoAiu;
+		}
+		if (costUsd !== undefined && Number.isFinite(costUsd) && costUsd >= 0) {
+			this._currentTurnCostUsd += costUsd;
+		}
+		if (costRub !== undefined && Number.isFinite(costRub) && costRub >= 0) {
+			this._currentTurnCostRub += costRub;
 		}
 	}
 
@@ -398,7 +414,7 @@ export class ClaudeAgentSession extends Disposable implements IRematerializer {
 	 * All other signals pass through untouched.
 	 */
 	private _enrichSignalWithCredits(signal: AgentSignal): AgentSignal {
-		if (this._transportKind !== 'proxy' || signal.kind !== 'action' || signal.action.type !== ActionType.ChatUsage || this._currentTurnNanoAiu <= 0) {
+		if (this._transportKind !== 'proxy' || signal.kind !== 'action' || signal.action.type !== ActionType.ChatUsage || (this._currentTurnNanoAiu <= 0 && this._currentTurnCostUsd <= 0 && this._currentTurnCostRub <= 0)) {
 			return signal;
 		}
 		const usage = signal.action.usage;
@@ -410,7 +426,9 @@ export class ClaudeAgentSession extends Disposable implements IRematerializer {
 					...usage,
 					_meta: {
 						...usage._meta,
-						copilotUsage: { totalNanoAiu: this._currentTurnNanoAiu },
+						...(this._currentTurnNanoAiu > 0 ? { copilotUsage: { totalNanoAiu: this._currentTurnNanoAiu } } : {}),
+						...(this._currentTurnCostUsd > 0 ? { costUsd: this._currentTurnCostUsd } : {}),
+						...(this._currentTurnCostRub > 0 ? { costRub: this._currentTurnCostRub } : {}),
 					},
 				},
 			},
@@ -1083,6 +1101,8 @@ export class ClaudeAgentSession extends Disposable implements IRematerializer {
 		// New turn: reset the per-turn credit accumulator so proxy reports
 		// for this turn's `/v1/messages` calls sum from zero.
 		this._currentTurnNanoAiu = 0;
+		this._currentTurnCostUsd = 0;
+		this._currentTurnCostRub = 0;
 		const rebindReason = this._getRebindReason();
 		if (rebindReason) {
 			this._logService.info(`[Claude] session ${this.sessionId}: rebinding before turn ${turnId} for changed ${rebindReason}`);

@@ -670,7 +670,7 @@ export class ClaudeAgent extends Disposable implements IAgent {
 		// the originating session by the session id the proxy decoded from
 		// the Bearer token, so the session can surface real per-turn credits.
 		this._register(this._claudeProxyService.onDidReportCredits(e => {
-			this._findSessionBySdkId(e.sessionId)?.recordTurnCredits(e.totalNanoAiu);
+			this._findSessionBySdkId(e.sessionId)?.recordTurnCredits(e.totalNanoAiu, e.costUsd, e.costRub);
 		}));
 
 		// Emit a host-produced session-title metadata span whenever this agent's

@@ -1145,6 +1145,7 @@ class TestCopilotApiService implements ICopilotApiService {
 	declare readonly _serviceBrand: undefined;
 
 	apiEndpoint: string | undefined;
+	vegaRubPerUsdValue: number | undefined;
 	restrictedTelemetryContext: IRestrictedTelemetryContext = { restrictedTelemetryEnabled: false, trackingId: undefined, telemetryEndpoint: undefined };
 	restrictedTelemetryContextError: Error | undefined;
 
@@ -1162,6 +1163,7 @@ class TestCopilotApiService implements ICopilotApiService {
 		return this.restrictedTelemetryContext;
 	}
 	async resolveApiEndpoint() { return this.apiEndpoint; }
+	async vegaRubPerUsd() { return this.vegaRubPerUsdValue; }
 }
 
 class CapturingRestrictedTelemetryService implements ITelemetryService, IAgentHostRestrictedTelemetry {
@@ -9241,6 +9243,27 @@ suite('CopilotAgentSession', () => {
 
 		const usages = getActions(signals).filter((action): action is ChatUsageAction => action.type === ActionType.ChatUsage);
 		assert.strictEqual(readUsageInfoMeta(usages.at(-1)?.usage).costUsd, 0.375);
+	});
+
+	test('VEGA generation costs also accumulate in rubles via the pricing exchange rate', async () => {
+		const costs = new Map([
+			['gen-root-a', 0.125],
+			['gen-root-b', 0.25],
+		]);
+		const { session, mockSession, signals, copilotApiService } = await createAgentSession(disposables, {
+			githubToken: 'sk-apivega-test-key',
+			lookupVegaGenerationCostUsd: generationId => costs.get(generationId),
+		});
+		copilotApiService.vegaRubPerUsdValue = 80;
+		session.resetTurnState('vega-cost-rub-turn');
+		mockSession.fire('assistant.usage', { model: 'gpt-5', inputTokens: 10, outputTokens: 2, apiCallId: 'gen-root-a' } as SessionEventPayload<'assistant.usage'>['data'], { id: 'usage-a' });
+		mockSession.fire('assistant.usage', { model: 'gpt-5', inputTokens: 20, outputTokens: 3, apiCallId: 'gen-root-b' } as SessionEventPayload<'assistant.usage'>['data'], { id: 'usage-b' });
+		await timeout(0);
+
+		const usages = getActions(signals).filter((action): action is ChatUsageAction => action.type === ActionType.ChatUsage);
+		const meta = readUsageInfoMeta(usages.at(-1)?.usage);
+		assert.strictEqual(meta.costUsd, 0.375);
+		assert.strictEqual(meta.costRub, 30);
 	});
 
 	test('observed request usage preserves missing counters and counts compaction once', async () => {

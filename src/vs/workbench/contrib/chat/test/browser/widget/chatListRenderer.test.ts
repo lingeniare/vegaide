@@ -977,6 +977,22 @@ suite('ChatListRenderer', () => {
 			});
 		});
 
+		test('includes the ruble cost and the session total cost in the footer stat hover', () => {
+			const stats = formatResponseTokenStats([
+				{ model: 'Claude Haiku 5.5', inputTokens: 2_500_000, cachedTokens: 0, outputTokens: 18_000 },
+			], undefined, 0.0125, 1, 0.04375, 3.5);
+
+			assert.deepStrictEqual({
+				markdown: stats?.markdown.value,
+				markdownNotSupportedFallback: stats?.markdownNotSupportedFallback,
+				footerAriaLabel: stats?.footerAriaLabel,
+			}, {
+				markdown: '**Response details**\n\nTotal cost: RUB\u00A01 / $0.0125\n\nSession total cost: RUB\u00A03.5 / $0.04375\n\nModel: Claude Haiku 5.5\n\n- Input tokens: 2.5M\n- Output tokens: 18K\n\n',
+				markdownNotSupportedFallback: 'Response details. Total cost: RUB\u00A01 / $0.0125. Session total cost: RUB\u00A03.5 / $0.04375. Model: Claude Haiku 5.5. Input tokens: 2500000. Output tokens: 18000',
+				footerAriaLabel: 'Response details. Total cost: RUB\u00A01 / $0.0125. Session total cost: RUB\u00A03.5 / $0.04375. Model: Claude Haiku 5.5. Input tokens: 2500000. Output tokens: 18000',
+			});
+		});
+
 		test('reports no token usage summary when the provider reported none', () => {
 			assert.deepStrictEqual([
 				formatResponseTokenStats(undefined),

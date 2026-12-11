@@ -33,6 +33,51 @@ import { getUtilityModelCallFailureOutcome, reportUtilityModelCall, toUtilityMod
  * `signal` propagates to the outgoing API request but not to the shared
  * endpoint-discovery request.
  */
+/**
+ * VEGA's per-1M-token prices for one model, in USD and RUB. Cache fields are
+ * `undefined` when the model has no cache pricing (`null` in the catalog).
+ */
+export interface IVegaModelPricing {
+	readonly promptUsdPer1M: number;
+	readonly completionUsdPer1M: number;
+	readonly cacheReadUsdPer1M?: number;
+	readonly cacheWriteUsdPer1M?: number;
+	readonly promptRubPer1M: number;
+	readonly completionRubPer1M: number;
+	readonly cacheReadRubPer1M?: number;
+	readonly cacheWriteRubPer1M?: number;
+}
+
+/** Token counts by bucket, for {@link computeVegaTokenCost}. */
+export interface IVegaTokenUsage {
+	readonly inputTokens: number;
+	readonly cacheReadTokens: number;
+	readonly cacheWriteTokens: number;
+	readonly outputTokens: number;
+}
+
+/**
+ * Computes the VEGA-billed cost (USD and RUB) of a token usage from the
+ * model's per-1M pricing. Cache buckets fall back to the prompt price when
+ * the model has no cache pricing. Fields are `undefined` when the computed
+ * value is not finite or negative.
+ */
+export function computeVegaTokenCost(pricing: IVegaModelPricing, usage: IVegaTokenUsage): { costUsd?: number; costRub?: number } {
+	const per1M = 1 / 1_000_000;
+	const costUsd = usage.inputTokens * pricing.promptUsdPer1M * per1M
+		+ usage.cacheReadTokens * (pricing.cacheReadUsdPer1M ?? pricing.promptUsdPer1M) * per1M
+		+ usage.cacheWriteTokens * (pricing.cacheWriteUsdPer1M ?? pricing.promptUsdPer1M) * per1M
+		+ usage.outputTokens * pricing.completionUsdPer1M * per1M;
+	const costRub = usage.inputTokens * pricing.promptRubPer1M * per1M
+		+ usage.cacheReadTokens * (pricing.cacheReadRubPer1M ?? pricing.promptRubPer1M) * per1M
+		+ usage.cacheWriteTokens * (pricing.cacheWriteRubPer1M ?? pricing.promptRubPer1M) * per1M
+		+ usage.outputTokens * pricing.completionRubPer1M * per1M;
+	return {
+		...(Number.isFinite(costUsd) && costUsd >= 0 ? { costUsd } : {}),
+		...(Number.isFinite(costRub) && costRub >= 0 ? { costRub } : {}),
+	};
+}
+
 export interface ICopilotApiServiceRequestOptions {
 	readonly headers?: Readonly<Record<string, string>>;
 	readonly signal?: AbortSignal;
@@ -737,6 +782,23 @@ export interface ICopilotApiService {
 	vegaGenerationCostUsd?(githubToken: string, generationId: string, options?: ICopilotApiServiceRequestOptions): Promise<number | undefined>;
 
 	/**
+	 * Reads the RUB-per-USD rate VEGA applies, derived from the pricing
+	 * catalog: rubles = OpenRouter price × markup × rate, dollars = price ×
+	 * markup, so the ratio of the two prompt prices is the rate itself.
+	 * Returns `undefined` when the credential is not a VEGA application key
+	 * or no usable price pair is found. Non-2xx responses throw.
+	 */
+	vegaRubPerUsd?(githubToken: string, options?: ICopilotApiServiceRequestOptions): Promise<number | undefined>;
+
+	/**
+	 * Reads VEGA's per-1M-token prices (prompt, completion, cache read/write)
+	 * for one model from the pricing catalog, in both USD and RUB. Returns
+	 * `undefined` when the credential is not a VEGA application key or the
+	 * model has no pricing row. Non-2xx responses throw.
+	 */
+	vegaModelPricing?(githubToken: string, modelId: string, options?: ICopilotApiServiceRequestOptions): Promise<IVegaModelPricing | undefined>;
+
+	/**
 	 * Pass-through to CAPI's OpenAI-shaped Responses endpoint
 	 * (`{capiBaseUrl}/responses`). Used by `CodexProxyService` to forward
 	 * `/v1/responses` requests from the Codex CLI without deserializing
@@ -926,6 +988,95 @@ export class CopilotApiService extends Disposable implements ICopilotApiService 
 		const json = await response.json() as { readonly data?: { readonly total_cost?: unknown; readonly usage?: unknown } };
 		const cost = typeof json.data?.total_cost === 'number' ? json.data.total_cost : json.data?.usage;
 		return typeof cost === 'number' && Number.isFinite(cost) && cost >= 0 ? cost : undefined;
+	}
+
+	async vegaRubPerUsd(githubToken: string, options?: ICopilotApiServiceRequestOptions): Promise<number | undefined> {
+		if (!isVegaApiKey(githubToken)) {
+			return undefined;
+		}
+		const signal = options?.signal
+			? AbortSignal.any([options.signal, AbortSignal.timeout(15_000)])
+			: AbortSignal.timeout(15_000);
+		const response = await this._fetch(`${VEGA_API_BASE_URL}/pricing?limit=200&page=1`, {
+			method: 'GET',
+			headers: {
+				...VEGA_ATTRIBUTION_HEADERS,
+				...options?.headers,
+				'Authorization': `Bearer ${githubToken}`,
+			},
+			signal,
+		});
+		if (!response.ok) {
+			const text = await response.text().catch(() => '');
+			throw buildCopilotApiHttpError(response.status, response.statusText, text, 'VEGA pricing request failed');
+		}
+		const json = await response.json() as { readonly data?: unknown };
+		const entries = Array.isArray(json.data) ? json.data : [];
+		for (const entry of entries) {
+			if (!entry || typeof entry !== 'object') {
+				continue;
+			}
+			const record = entry as Record<string, unknown>;
+			const rub = record.prompt_rub_per_1m;
+			const usd = record.prompt_usd_per_1m;
+			if (typeof rub === 'number' && typeof usd === 'number' && Number.isFinite(rub) && Number.isFinite(usd) && rub > 0 && usd > 0) {
+				return rub / usd;
+			}
+		}
+		return undefined;
+	}
+
+	async vegaModelPricing(githubToken: string, modelId: string, options?: ICopilotApiServiceRequestOptions): Promise<IVegaModelPricing | undefined> {
+		if (!isVegaApiKey(githubToken)) {
+			return undefined;
+		}
+		const signal = options?.signal
+			? AbortSignal.any([options.signal, AbortSignal.timeout(15_000)])
+			: AbortSignal.timeout(15_000);
+		const response = await this._fetch(`${VEGA_API_BASE_URL}/pricing?model=${encodeURIComponent(modelId)}`, {
+			method: 'GET',
+			headers: {
+				...VEGA_ATTRIBUTION_HEADERS,
+				...options?.headers,
+				'Authorization': `Bearer ${githubToken}`,
+			},
+			signal,
+		});
+		if (!response.ok) {
+			const text = await response.text().catch(() => '');
+			throw buildCopilotApiHttpError(response.status, response.statusText, text, 'VEGA pricing request failed');
+		}
+		const json = await response.json() as { readonly data?: unknown };
+		const entries = Array.isArray(json.data) ? json.data : [];
+		for (const entry of entries) {
+			if (!entry || typeof entry !== 'object') {
+				continue;
+			}
+			const record = entry as Record<string, unknown>;
+			const promptUsd = record.prompt_usd_per_1m;
+			const completionUsd = record.completion_usd_per_1m;
+			const promptRub = record.prompt_rub_per_1m;
+			const completionRub = record.completion_rub_per_1m;
+			if (typeof promptUsd !== 'number' || typeof completionUsd !== 'number' || typeof promptRub !== 'number' || typeof completionRub !== 'number'
+				|| !Number.isFinite(promptUsd) || !Number.isFinite(completionUsd) || !Number.isFinite(promptRub) || !Number.isFinite(completionRub)) {
+				continue;
+			}
+			const cacheReadUsd = record.input_cache_read_usd_per_1m;
+			const cacheWriteUsd = record.input_cache_write_usd_per_1m;
+			const cacheReadRub = record.input_cache_read_rub_per_1m;
+			const cacheWriteRub = record.input_cache_write_rub_per_1m;
+			return {
+				promptUsdPer1M: promptUsd,
+				completionUsdPer1M: completionUsd,
+				...(typeof cacheReadUsd === 'number' && Number.isFinite(cacheReadUsd) ? { cacheReadUsdPer1M: cacheReadUsd } : {}),
+				...(typeof cacheWriteUsd === 'number' && Number.isFinite(cacheWriteUsd) ? { cacheWriteUsdPer1M: cacheWriteUsd } : {}),
+				promptRubPer1M: promptRub,
+				completionRubPer1M: completionRub,
+				...(typeof cacheReadRub === 'number' && Number.isFinite(cacheReadRub) ? { cacheReadRubPer1M: cacheReadRub } : {}),
+				...(typeof cacheWriteRub === 'number' && Number.isFinite(cacheWriteRub) ? { cacheWriteRubPer1M: cacheWriteRub } : {}),
+			};
+		}
+		return undefined;
 	}
 
 	async responses(

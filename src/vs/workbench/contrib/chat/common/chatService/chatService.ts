@@ -211,6 +211,11 @@ export interface IChatUsage {
 	 */
 	costUsd?: number;
 	/**
+	 * The whole turn's provider-reported monetary cost in Russian rubles, when
+	 * the backend exposes exact usage accounting. Mirrors {@link costUsd}.
+	 */
+	costRub?: number;
+	/**
 	 * The whole session's Copilot credit cost as reported by the backend, rather
 	 * than summed from the individual turns. Unlike {@link copilotCredits} this
 	 * deliberately describes more than its container: it is authoritative when

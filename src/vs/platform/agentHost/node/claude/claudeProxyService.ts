@@ -12,9 +12,11 @@ import { createDecorator } from '../../../instantiation/common/instantiation.js'
 import { ILogService } from '../../../log/common/log.js';
 import {
 	COPILOT_API_ERROR_STATUS_STREAMING,
+	computeVegaTokenCost,
 	CopilotApiError,
 	ICopilotApiService,
 	type ICopilotApiServiceRequestOptions,
+	type IVegaModelPricing,
 } from '../shared/copilotApiService.js';
 import { buildForwardedChatError, encodeForwardedChatError } from '../shared/proxyChatError.js';
 import {
@@ -84,6 +86,14 @@ export interface IClaudeProxyCreditsReport {
 	readonly sessionId: string;
 	/** Billed credits for the request, in nano-AIU (1 credit = 1e9 nano-AIU). */
 	readonly totalNanoAiu: number;
+	/**
+	 * VEGA-billed cost of the request in USD, computed from the reported
+	 * token usage × the model's VEGA pricing. `undefined` for non-VEGA
+	 * credentials or when pricing is unavailable.
+	 */
+	readonly costUsd?: number;
+	/** Same cost in RUB. */
+	readonly costRub?: number;
 }
 
 export interface IClaudeProxyService {
@@ -156,6 +166,51 @@ function readCopilotUsageNanoAiu(event: unknown): number | undefined {
 	return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
 }
 
+/** Token counts of one Anthropic `/v1/messages` response, normalized for pricing. */
+interface IAnthropicUsage {
+	readonly inputTokens: number;
+	readonly cacheReadTokens: number;
+	readonly cacheWriteTokens: number;
+	readonly outputTokens: number;
+}
+
+function readAnthropicUsage(value: unknown): IAnthropicUsage | undefined {
+	if (!value || typeof value !== 'object') {
+		return undefined;
+	}
+	const usage = value as Record<string, unknown>;
+	const num = (v: unknown): number => typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0;
+	const cacheCreation = usage.cache_creation && typeof usage.cache_creation === 'object'
+		? usage.cache_creation as Record<string, unknown>
+		: undefined;
+	return {
+		inputTokens: num(usage.input_tokens),
+		cacheReadTokens: num(usage.cache_read_input_tokens),
+		cacheWriteTokens: num(usage.cache_creation_input_tokens) || num(cacheCreation?.ephemeral_5m_input_tokens) + num(cacheCreation?.ephemeral_1h_input_tokens),
+		outputTokens: num(usage.output_tokens),
+	};
+}
+
+/**
+ * Extracts the usage of an Anthropic stream event: `message_start` carries
+ * input/cache counts on `message.usage`; `message_delta` carries the final
+ * output count on `usage`. Returns `undefined` for other events.
+ */
+function readAnthropicEventUsage(event: unknown): IAnthropicUsage | undefined {
+	if (!event || typeof event !== 'object') {
+		return undefined;
+	}
+	const record = event as Record<string, unknown>;
+	if (record.type === 'message_start') {
+		const message = record.message as Record<string, unknown> | undefined;
+		return message ? readAnthropicUsage(message.usage) : undefined;
+	}
+	if (record.type === 'message_delta') {
+		return readAnthropicUsage(record.usage);
+	}
+	return undefined;
+}
+
 /**
  * Local HTTP proxy that speaks the Anthropic Messages API on the inbound
  * side and {@link ICopilotApiService} on the outbound side. The Claude
@@ -211,12 +266,59 @@ export class ClaudeProxyService extends LoopbackProxyServer<IClaudeProxyState, s
 	 * the request carried no credits (`copilot_usage` absent) or the
 	 * Bearer token lacked a session id (shouldn't happen post-auth).
 	 */
-	private _reportCredits(sessionId: string | undefined, totalNanoAiu: number | undefined): void {
-		if (sessionId === undefined || totalNanoAiu === undefined) {
+	private _reportCredits(sessionId: string | undefined, totalNanoAiu: number | undefined, cost?: { readonly costUsd?: number; readonly costRub?: number }): void {
+		if (sessionId === undefined || (totalNanoAiu === undefined && cost?.costUsd === undefined)) {
 			return;
 		}
-		this._logService.trace(`[${PROXY_USER_FACING_NAME}] credits: session=${sessionId} totalNanoAiu=${totalNanoAiu}`);
-		this._onDidReportCredits.fire({ sessionId, totalNanoAiu });
+		this._logService.trace(`[${PROXY_USER_FACING_NAME}] credits: session=${sessionId} totalNanoAiu=${totalNanoAiu} costUsd=${cost?.costUsd}`);
+		this._onDidReportCredits.fire({
+			sessionId,
+			totalNanoAiu: totalNanoAiu ?? 0,
+			...(cost?.costUsd !== undefined ? { costUsd: cost.costUsd } : {}),
+			...(cost?.costRub !== undefined ? { costRub: cost.costRub } : {}),
+		});
+	}
+
+	/**
+	 * Per-model VEGA pricing cache (keyed by endpoint model id). Pricing
+	 * changes rarely; a failed lookup is cached as `undefined` for the
+	 * lifetime of the proxy so a pricing outage doesn't turn into a
+	 * request per message.
+	 */
+	private readonly _vegaPricingCache = new Map<string, Promise<IVegaModelPricing | undefined>>();
+
+	private _vegaPricingForModel(token: string, endpointModelId: string): Promise<IVegaModelPricing | undefined> {
+		let cached = this._vegaPricingCache.get(endpointModelId);
+		if (!cached) {
+			cached = (async () => {
+				try {
+					return await this._copilotApiService.vegaModelPricing?.(token, endpointModelId)
+						?? await this._copilotApiService.vegaModelPricing?.(token, `anthropic/${endpointModelId}`);
+				} catch {
+					return undefined;
+				}
+			})();
+			this._vegaPricingCache.set(endpointModelId, cached);
+		}
+		return cached;
+	}
+
+	/**
+	 * Computes the VEGA-billed cost of one request from its Anthropic
+	 * token usage and the model's pricing. Anthropic `usage.input_tokens`
+	 * excludes cache tokens, so prompt cost splits into plain input,
+	 * cache-read, and cache-write buckets. Returns `undefined` when the
+	 * credential is not a VEGA key or pricing is unavailable.
+	 */
+	private async _vegaCostForUsage(token: string, endpointModelId: string, usage: IAnthropicUsage | undefined): Promise<{ readonly costUsd?: number; readonly costRub?: number } | undefined> {
+		if (!usage) {
+			return undefined;
+		}
+		const pricing = await this._vegaPricingForModel(token, endpointModelId);
+		if (!pricing) {
+			return undefined;
+		}
+		return computeVegaTokenCost(pricing, usage);
 	}
 
 	// #region Dispatch
@@ -380,6 +482,7 @@ export class ClaudeProxyService extends LoopbackProxyServer<IClaudeProxyState, s
 					runtime,
 					sdkModelId,
 					sessionId,
+					endpointModelId,
 				);
 			} else {
 				await this._sendNonStreamingMessage(
@@ -390,6 +493,7 @@ export class ClaudeProxyService extends LoopbackProxyServer<IClaudeProxyState, s
 					runtime,
 					sdkModelId,
 					sessionId,
+					endpointModelId,
 				);
 			}
 		} finally {
@@ -406,6 +510,7 @@ export class ClaudeProxyService extends LoopbackProxyServer<IClaudeProxyState, s
 		runtime: IClaudeProxyRuntime,
 		originalSdkModelId: string,
 		sessionId: string | undefined,
+		endpointModelId: string,
 	): Promise<void> {
 		const options: ICopilotApiServiceRequestOptions = { headers, signal: entry.ac.signal, suppressIntegrationId: true };
 		let message: Anthropic.Message;
@@ -422,7 +527,8 @@ export class ClaudeProxyService extends LoopbackProxyServer<IClaudeProxyState, s
 			return;
 		}
 
-		this._reportCredits(sessionId, readCopilotUsageNanoAiu(message));
+		const cost = await this._vegaCostForUsage(runtime.state.githubToken, endpointModelId, readAnthropicUsage((message as unknown as Record<string, unknown>).usage));
+		this._reportCredits(sessionId, readCopilotUsageNanoAiu(message), cost);
 
 		// Rewrite outbound `model` to SDK format. Failure to re-parse
 		// shouldn't normally happen because we just translated it on
@@ -442,6 +548,7 @@ export class ClaudeProxyService extends LoopbackProxyServer<IClaudeProxyState, s
 		runtime: IClaudeProxyRuntime,
 		_originalSdkModelId: string,
 		sessionId: string | undefined,
+		endpointModelId: string,
 	): Promise<void> {
 		const options: ICopilotApiServiceRequestOptions = { headers, signal: entry.ac.signal, suppressIntegrationId: true };
 		let stream: AsyncGenerator<Anthropic.MessageStreamEvent>;
@@ -504,10 +611,25 @@ export class ClaudeProxyService extends LoopbackProxyServer<IClaudeProxyState, s
 		// stream; CAPI sends the request's running total on `message_delta`
 		// (assign-last-wins). Reported once on clean stream end.
 		let reportedNanoAiu: number | undefined;
+		// Token usage for the VEGA cost computation: input/cache counts come
+		// from `message_start`, the final output count from `message_delta`.
+		let streamUsage: IAnthropicUsage | undefined;
+		const trackUsage = (event: Anthropic.MessageStreamEvent): void => {
+			const usage = readAnthropicEventUsage(event);
+			if (usage) {
+				streamUsage = {
+					inputTokens: usage.inputTokens || streamUsage?.inputTokens || 0,
+					cacheReadTokens: usage.cacheReadTokens || streamUsage?.cacheReadTokens || 0,
+					cacheWriteTokens: usage.cacheWriteTokens || streamUsage?.cacheWriteTokens || 0,
+					outputTokens: usage.outputTokens || streamUsage?.outputTokens || 0,
+				};
+			}
+		};
 
 		try {
 			if (!first.done) {
 				reportedNanoAiu = readCopilotUsageNanoAiu(first.value) ?? reportedNanoAiu;
+				trackUsage(first.value);
 				const ok = await writeFrame(first.value);
 				if (!ok) {
 					return;
@@ -542,6 +664,7 @@ export class ClaudeProxyService extends LoopbackProxyServer<IClaudeProxyState, s
 					break;
 				}
 				reportedNanoAiu = readCopilotUsageNanoAiu(next.value) ?? reportedNanoAiu;
+				trackUsage(next.value);
 				const ok = await writeFrame(next.value);
 				if (!ok) {
 					return;
@@ -555,7 +678,8 @@ export class ClaudeProxyService extends LoopbackProxyServer<IClaudeProxyState, s
 			// (assign-last-wins, matching the Copilot messages client).
 			// Fire only after a clean end so we never attribute credits
 			// for a request the client abandoned mid-stream.
-			this._reportCredits(sessionId, reportedNanoAiu);
+			const cost = await this._vegaCostForUsage(runtime.state.githubToken, endpointModelId, streamUsage);
+			this._reportCredits(sessionId, reportedNanoAiu, cost);
 		} catch (err) {
 			// Defense in depth — should not be reached.
 			this._logService.warn(`[${PROXY_USER_FACING_NAME}] stream loop unexpected error: ${stringifyError(err)}`);
