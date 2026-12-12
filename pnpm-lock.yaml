@@ -667,16 +667,6 @@ importers:
         specifier: npm:@typescript/typescript6@^6.0.2
         version: '@typescript/typescript6@6.0.2'
 
-  .vscode/extensions/vscode-pr-pinger:
-    dependencies:
-      '@octokit/graphql':
-        specifier: ^5.0.1
-        version: 5.0.6
-    devDependencies:
-      '@types/node':
-        specifier: 24.x
-        version: 24.12.4
-
   .vscode/extensions/vscode-selfhost-import-aid:
     dependencies:
       typescript:

@@ -181,12 +181,20 @@ describe('selectVegaUtilityModel', () => {
 		expect(selected?.id).toBe('openai/gpt-6-luna');
 	});
 
-	test('skips preferred and first catalog models that do not support tools', () => {
+	test('skips preferred models that do not support tools', () => {
 		const selected = selectVegaUtilityModel([
 			chatModel('first/no-tools', false),
 			chatModel('openai/gpt-4o-mini', false),
+			chatModel('openai/gpt-4.1-mini'),
+		]);
+		expect(selected?.id).toBe('openai/gpt-4.1-mini');
+	});
+
+	test('does not fall back to the first catalog entry when no preferred model is available', () => {
+		const selected = selectVegaUtilityModel([
+			chatModel('openai/gpt-6.3-astra-20261211'),
 			chatModel('vendor/tool-capable'),
 		]);
-		expect(selected?.id).toBe('vendor/tool-capable');
+		expect(selected).toBeUndefined();
 	});
 });

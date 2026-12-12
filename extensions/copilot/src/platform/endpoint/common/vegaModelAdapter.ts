@@ -167,6 +167,11 @@ const preferredUtilityModelIds = [
 	'openai/gpt-4.1-mini',
 	'openai/gpt-5-mini',
 	'anthropic/claude-haiku-4.5',
+	'openai/gpt-5.4-nano',
+	'anthropic/claude-haiku-5.5',
+	'google/gemini-3.5-flash-lite',
+	'openai/gpt-5.4-mini',
+	'deepseek/deepseek-v4.1-flash',
 ];
 
 /**
@@ -198,17 +203,15 @@ export function toVegaCompletionModelInformation(entry: IVegaModelEntry): ICompl
 
 /**
  * Selects the deterministic utility/default model for an OpenRouter-shaped
- * catalog. Utility flows may issue tool calls, so catalog order and
- * tool-less chat models are only a last resort.
+ * catalog. Utility flows may issue tool calls, so only tool-capable models
+ * qualify. Returns `undefined` when no preferred small model is available so
+ * callers fail closed instead of silently spending on a flagship model.
  */
 export function selectVegaUtilityModel(models: readonly IModelAPIResponse[]): IChatModelInformation | undefined {
-	const chatModels = models.filter((model): model is IChatModelInformation => model.capabilities.type === 'chat');
-	const toolCapable = chatModels.filter(model => !!model.capabilities.supports.tool_calls);
+	const toolCapable = models.filter((model): model is IChatModelInformation => model.capabilities.type === 'chat' && !!model.capabilities.supports.tool_calls);
 	return preferredUtilityModelIds
 		.map(id => toolCapable.find(model => model.id === id))
-		.find(model => model !== undefined)
-		?? toolCapable[0]
-		?? chatModels[0];
+		.find(model => model !== undefined);
 }
 
 /**

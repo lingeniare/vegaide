@@ -18,7 +18,6 @@ export const workspaceMembers = [
 	'.eslint-plugin-local',
 	'.vscode/extensions/vscode-selfhost-import-aid',
 	'.vscode/extensions/vscode-selfhost-test-provider',
-	'.vscode/extensions/vscode-pr-pinger',
 	'extensions',
 	'extensions/configuration-editing',
 	'extensions/copilot',

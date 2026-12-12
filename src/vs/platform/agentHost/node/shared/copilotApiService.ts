@@ -377,11 +377,16 @@ function markVegaFallbackModel(models: CCAModel[]): CCAModel[] {
 		'openai/gpt-4.1-mini',
 		'openai/gpt-5-mini',
 		'anthropic/claude-haiku-4.5',
+		'openai/gpt-5.4-nano',
+		'anthropic/claude-haiku-5.5',
+		'google/gemini-3.5-flash-lite',
+		'openai/gpt-5.4-mini',
+		'deepseek/deepseek-v4.1-flash',
 	];
 	const supportsTools = (model: CCAModel): boolean => model.capabilities?.supports?.tool_calls === true;
-	const fallback = preferredUtilityIds.map(id => models.find(model => model.id === id && supportsTools(model))).find(model => model !== undefined)
-		?? models.find(supportsTools)
-		?? models[0];
+	// Fail closed when no preferred small model is available: falling back to
+	// the first catalog entry would silently spend on a flagship model.
+	const fallback = preferredUtilityIds.map(id => models.find(model => model.id === id && supportsTools(model))).find(model => model !== undefined);
 	if (fallback) {
 		fallback.is_chat_fallback = true;
 		fallback.is_chat_default = true;
@@ -1726,9 +1731,9 @@ export class CopilotApiService extends Disposable implements ICopilotApiService 
 		const models = await this.models(githubToken);
 		const match = models.find(m => m.capabilities?.family === modelFamily)
 			// VEGA catalogs use qualified ids and may not carry the preferred
-			// family at all; fall back to the flagged fallback model or the
-			// first catalog entry rather than failing the utility request.
-			?? (isVegaApiKey(githubToken) ? models.find(m => m.is_chat_fallback) ?? models[0] : undefined);
+			// family at all; fall back to the flagged fallback model only.
+			// Never use the first catalog entry: it may be an expensive flagship.
+			?? (isVegaApiKey(githubToken) ? models.find(m => m.is_chat_fallback) : undefined);
 		if (!match) {
 			throw new Error(`No CAPI model available for family '${modelFamily}'`);
 		}

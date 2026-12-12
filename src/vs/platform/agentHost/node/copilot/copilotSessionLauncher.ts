@@ -2105,7 +2105,9 @@ export class CopilotSessionLauncher implements ICopilotSessionLauncher {
 			},
 			filesystem: { additionalDirectories },
 			git: {
-				coauthorEnabled: this._configurationService.getRootValue(copilotCliConfigSchema, CopilotCliConfigKey.IncludeCoAuthoredBy),
+				// The SDK runtime hardcodes the trailer text (`Co-authored-by: Copilot <...>`),
+				// so it cannot be rebranded to Vega; keep it off entirely.
+				coauthorEnabled: false,
 				...(plan.workspace?.kind === 'virtual' ? { enableHostGitOperations: false } : {}),
 			},
 			policy: { managedSettings: { permissions: managedSettingsPermissions } },

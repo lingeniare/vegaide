@@ -2643,11 +2643,21 @@ suite('CopilotApiService', () => {
 			const service = createService(async () => modelsResponse([
 				{ id: 'first/no-tools', endpoints: ['/api/v1/chat/completions'], architecture: { output_modalities: ['text'] }, supported_parameters: [] },
 				{ id: 'openai/gpt-4o-mini', endpoints: ['/api/v1/chat/completions'], architecture: { output_modalities: ['text'] }, supported_parameters: [] },
+				{ id: 'openai/gpt-4.1-mini', endpoints: ['/api/v1/chat/completions'], architecture: { output_modalities: ['text'] }, supported_parameters: ['tools'] },
+			]));
+
+			const result = await service.models('sk-apivega-test-key');
+			assert.strictEqual(result.find(model => model.is_chat_fallback)?.id, 'openai/gpt-4.1-mini');
+		});
+
+		test('VEGA fallback is not marked when no preferred model is available', async () => {
+			const service = createService(async () => modelsResponse([
+				{ id: 'openai/gpt-6.3-astra-20261211', endpoints: ['/api/v1/chat/completions'], architecture: { output_modalities: ['text'] }, supported_parameters: ['tools'] },
 				{ id: 'vendor/tool-capable', endpoints: ['/api/v1/chat/completions'], architecture: { output_modalities: ['text'] }, supported_parameters: ['tools'] },
 			]));
 
 			const result = await service.models('sk-apivega-test-key');
-			assert.strictEqual(result.find(model => model.is_chat_fallback)?.id, 'vendor/tool-capable');
+			assert.strictEqual(result.find(model => model.is_chat_fallback), undefined);
 		});
 
 		test('sends Bearer token in Authorization header', async () => {

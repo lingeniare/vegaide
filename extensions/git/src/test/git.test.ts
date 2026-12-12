@@ -764,10 +764,10 @@ suite('git', () => {
 			);
 		});
 
-		test('AI co-author (Copilot)', function () {
+		test('AI co-author (Vega)', function () {
 			assert.deepStrictEqual(
-				parseCoAuthors('Fix bug\n\nCo-authored-by: Copilot <copilot@github.com>'),
-				[{ name: 'Copilot', email: 'copilot@github.com' }]
+				parseCoAuthors('Fix bug\n\nCo-authored-by: Vega <mail@vega.chat>'),
+				[{ name: 'Vega', email: 'mail@vega.chat' }]
 			);
 		});
 

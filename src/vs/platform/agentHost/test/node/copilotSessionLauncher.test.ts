@@ -2639,7 +2639,7 @@ suite('CopilotSessionLauncher shared session config', () => {
 				rejectedTools: logService.warnings.filter(warning => warning.message.includes('Scoped profile rejected')).map(warning => warning.message),
 			}, {
 				tools: configuredTools,
-				instructions: undefined, coauthor: undefined, builtinSkills: undefined,
+				instructions: undefined, coauthor: false, builtinSkills: undefined,
 				telemetry: undefined, gitContext: undefined, environment: undefined, rejectedTools: [],
 			});
 		});
@@ -2761,7 +2761,7 @@ suite('CopilotSessionLauncher shared session config', () => {
 			token: 'scoped', discovery: true, skills: true, connectors: true,
 			fileHooks: true,
 			skipCustomInstructions: undefined, onDemandInstructions: undefined, hostGit: undefined, sessionTelemetry: undefined,
-			coauthor: undefined, builtinSkills: undefined, localAgents: undefined,
+			coauthor: false, builtinSkills: undefined, localAgents: undefined,
 			environment: undefined,
 			sessionStore: true, oauthStorage: 'in-memory',
 			tools: [...COPILOT_DEFAULT_AVAILABLE_TOOLS],
@@ -5356,14 +5356,14 @@ suite('CopilotSessionLauncher resume config', () => {
 		store.dispose();
 	});
 
-	test('forwards the co-author trailer setting and otherwise leaves the SDK default', async () => {
+	test('always disables the SDK co-author trailer', async () => {
 		const store = new DisposableStore();
 		const coauthorEnabled = async (values: SchemaValues<typeof copilotCliConfigSchema.definition>) =>
 			(await buildResumeConfig(createLauncher(store, values), undefined)).git?.coauthorEnabled;
 
 		assert.deepStrictEqual(
-			[await coauthorEnabled({ includeCoAuthoredBy: false }), await coauthorEnabled({ includeCoAuthoredBy: true }), await coauthorEnabled({})],
-			[false, true, undefined],
+			[await coauthorEnabled({}), await coauthorEnabled({ shellAuthentication: true })],
+			[false, false],
 		);
 		store.dispose();
 	});
