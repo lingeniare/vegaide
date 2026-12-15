@@ -52,6 +52,12 @@ export const AgentHostCreatePullRequestOperationId = {
 } as const;
 
 /**
+ * All create-pull-request operation ids, for checks that treat every variant
+ * the same (for example, rendering the primary changes button icon-only).
+ */
+export const AGENT_HOST_CREATE_PULL_REQUEST_OPERATION_IDS: ReadonlySet<string> = new Set(Object.values(AgentHostCreatePullRequestOperationId));
+
+/**
  * The subset that hands the merge off to GitHub's own auto-merge. Agent Merge
  * covers the same intent and replaces them on the changes button bar, which
  * drops them from the button and its dropdown.

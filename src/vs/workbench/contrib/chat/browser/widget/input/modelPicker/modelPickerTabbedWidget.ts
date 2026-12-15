@@ -28,6 +28,7 @@ import { IActionWidgetDropdownAction, withActionWidgetDropdownMotion } from '../
 import { ITabBarAction, ITabDescriptor, TabbedActionListWidget } from '../../../../../../../platform/actionWidget/browser/tabbedActionListWidget.js';
 import { COPILOT_HYDRA_FUSION_MAX_MODEL_ID, COPILOT_HYDRA_FUSION_MODEL_ID, COPILOT_HYDRA_FUSION_MODEL_IDS } from '../../../../../../../platform/agentHost/common/copilotCliConfig.js';
 import { IConfigurationService } from '../../../../../../../platform/configuration/common/configuration.js';
+import { IManagedSettingsService } from '../../../../../../../platform/policy/common/copilotManagedSettings.js';
 import { IContextKeyService } from '../../../../../../../platform/contextkey/common/contextkey.js';
 import { IKeybindingService } from '../../../../../../../platform/keybinding/common/keybinding.js';
 import { IInstantiationService } from '../../../../../../../platform/instantiation/common/instantiation.js';
@@ -52,7 +53,7 @@ import { getModelConfigDescription, getModelConfigProperty, getModelConfigSummar
 import { IModelCardOptions, IPricingDisclosure, ModelCard } from './modelPickerCard.js';
 import { ModelRouterDetails } from './modelPickerRouterDetails.js';
 import { getPreferredSpeedVariant, IModelSpeedVariants } from './modelPickerVariants.js';
-import { getModelBadge, getOrganizationDefaultDescription, getOrganizationDefaultModel, organizationDefaultLabel } from './modelPickerBadges.js';
+import { getModelBadge, getOrganizationDefaultDescription, getOrganizationDefaultModel, IOrganizationDefaultModel, organizationDefaultLabel } from './modelPickerBadges.js';
 import { buildModelToProviderGroupMap, createModelAction, createUnavailableModelItem, getModelRouterWarning, getUnavailableReason, IModelPickerOrganizationSupport, IProviderGroupInfo, requiresNewerVSCode } from './modelPickerItemPrimitives.js';
 import { getModelPickerAccessibilityProvider, getModelPickerControlModels, NEW_MODEL_ROUTER_ACTION_ID } from './modelPickerItems.js';
 import { compareModelNames } from './modelPickerLineage.js';
@@ -96,6 +97,8 @@ export interface ITabbedModelPickerContext {
 	/** Whether the account is billed by credits, which is when cost numbers are shown. */
 	readonly isUBB: boolean;
 	readonly showManageModels: boolean;
+	/** When set, the Add Models action is shown disabled with this reason as its tooltip. */
+	readonly manageModelsDisabledReason?: string;
 	/**
 	 * What it takes to unlock a curated model the user cannot select yet, used to
 	 * offer the upgrade, admin or update path instead of simply omitting the model.
@@ -119,6 +122,8 @@ export interface ITabbedModelPickerContext {
 	readonly onCreateModelRouter?: () => void;
 	/** Opens the model router that a file defines, where routers are changed. When set, a router's details link there rather than to its file. */
 	readonly onEditModelRouter?: (file: URI) => void;
+	/** Whether {@link onEditModelRouter} opens the router that `file` defines. When absent, it opens every router. One it does not open links to its file. */
+	readonly canEditModelRouter?: (file: URI) => boolean;
 	readonly onDidToggleOtherModels: (collapsed: boolean) => void;
 	/** Reports that the user opened search or typed a search query. */
 	readonly onDidSearch: () => void;
@@ -142,7 +147,7 @@ interface IPickerContextDerivations {
 	autoModel?: { readonly model: ILanguageModelChatMetadataAndIdentifier | undefined };
 	hydraFusionModels?: readonly ILanguageModelChatMetadataAndIdentifier[];
 	hydraFusionTiers?: readonly ILanguageModelChatMetadataAndIdentifier[];
-	organizationDefaultModel?: { readonly model: ILanguageModelChatMetadataAndIdentifier | undefined };
+	organizationDefault?: { readonly value: IOrganizationDefaultModel | undefined };
 	modelToProviderGroup?: Map<string, IProviderGroupInfo>;
 }
 
@@ -216,6 +221,7 @@ export class TabbedModelPicker extends Disposable {
 		@IRequestService private readonly _requestService: IRequestService,
 		@ILogService private readonly _logService: ILogService,
 		@IEditorService private readonly _editorService: IEditorService,
+		@IManagedSettingsService private readonly _managedSettingsService: IManagedSettingsService,
 	) {
 		super();
 		this._widget = this._register(instantiationService.createInstance(TabbedActionListWidget));
@@ -226,6 +232,11 @@ export class TabbedModelPicker extends Disposable {
 				this._derivations = new WeakMap();
 				this.refresh();
 			}
+		}));
+		this._register(this._managedSettingsService.onDidChangeManagedSettings(() => {
+			// Unless enforced, the organization default is read from managed settings, without a policy change.
+			this._derivations = new WeakMap();
+			this.refresh();
 		}));
 		this._register(this._entitlementService.onDidChangeEntitlement(() => {
 			if (!this.isVisible || !this._context) {
@@ -849,7 +860,7 @@ export class TabbedModelPicker extends Disposable {
 		const organizationDefault = this._getOrganizationDefaultModel(context);
 		return tiers.find(model => model.identifier === context.selectedModelId)
 			?? tiers.find(model => model.identifier === this._preferredHydraFusionTier)
-			?? tiers.find(model => model.identifier === organizationDefault?.identifier)
+			?? tiers.find(model => model.identifier === organizationDefault?.model.identifier)
 			?? tiers[0];
 	}
 
@@ -895,7 +906,7 @@ export class TabbedModelPicker extends Disposable {
 		const sections = buildModelPickerSections({
 			models: destination.models,
 			selectedModelId: context.selectedModelId,
-			organizationDefaultModelId: this._getOrganizationDefaultModel(context)?.identifier,
+			organizationDefaultModelId: this._getOrganizationDefaultModel(context)?.model.identifier,
 			pinnedModelIds: context.pinnedModelIds,
 			controlModels: isBuiltIn ? context.controlModels : {},
 			preferredSpeedVariants: this._preferredSpeedVariants,
@@ -918,10 +929,10 @@ export class TabbedModelPicker extends Disposable {
 		return sections;
 	}
 
-	private _getOrganizationDefaultModel(context: ITabbedModelPickerContext): ILanguageModelChatMetadataAndIdentifier | undefined {
+	private _getOrganizationDefaultModel(context: ITabbedModelPickerContext): IOrganizationDefaultModel | undefined {
 		const derived = this._derived(context);
-		derived.organizationDefaultModel ??= { model: getOrganizationDefaultModel(this._configurationService, context.models) };
-		return derived.organizationDefaultModel.model;
+		derived.organizationDefault ??= { value: getOrganizationDefaultModel(this._configurationService, this._managedSettingsService.getManagedSettings(), context.models) };
+		return derived.organizationDefault.value;
 	}
 
 	/** Each model's provider, so search results can name it without rebuilding the map for every row. */
@@ -940,15 +951,16 @@ export class TabbedModelPicker extends Disposable {
 		return derived;
 	}
 
-	private _getOrganizationDefaultForModel(model: ILanguageModelChatMetadataAndIdentifier, context: ITabbedModelPickerContext): ILanguageModelChatMetadataAndIdentifier | undefined {
-		const defaultModel = this._getOrganizationDefaultModel(context);
+	private _getOrganizationDefaultForModel(model: ILanguageModelChatMetadataAndIdentifier, context: ITabbedModelPickerContext): IOrganizationDefaultModel | undefined {
+		const organizationDefault = this._getOrganizationDefaultModel(context);
+		const defaultModel = organizationDefault?.model;
 		const variants = this._speedVariants.get(model.identifier);
 		// HydraFusion's tiers share one row, which carries the organization default of either.
 		const hydraFusionTiers = this._hydraFusionTiers(context);
 		return defaultModel && (defaultModel.identifier === model.identifier
 			|| defaultModel.identifier === variants?.standard.identifier
 			|| defaultModel.identifier === variants?.fast.identifier
-			|| (hydraFusionTiers.includes(model) && hydraFusionTiers.includes(defaultModel))) ? defaultModel : undefined;
+			|| (hydraFusionTiers.includes(model) && hydraFusionTiers.includes(defaultModel))) ? organizationDefault : undefined;
 	}
 
 	private _buildTabBarActions(context: ITabbedModelPickerContext): ITabBarAction[] {
@@ -987,6 +999,7 @@ export class TabbedModelPicker extends Disposable {
 				id: 'addProvider',
 				icon: Codicon.add,
 				tooltip: localize('chat.modelPicker.addProvider', "Add Models..."),
+				disabledReason: context.manageModelsDisabledReason,
 				alignStart: true,
 				useManagedHover: true,
 				run: () => {
@@ -1384,7 +1397,9 @@ export class TabbedModelPicker extends Disposable {
 					detail: fusionDetail,
 					// The row's label replaces its text for screen readers, so it carries the visible line too.
 					ariaDescription: [fusionDetail, item.ariaDescription].filter(Boolean).join(', '),
-					className: [item.className, 'chat-model-picker-featured'].filter(Boolean).join(' '),
+					// Its other badges, e.g. Org default, lead that line, leaving the first room for its
+					// discount and its whole effort level, which would otherwise shrink to an ellipsis.
+					className: [item.className, 'chat-model-picker-featured', item.additionalBadges?.length ? 'chat-model-picker-badges-beneath' : undefined].filter(Boolean).join(' '),
 				}
 				: item);
 		}
@@ -1413,7 +1428,7 @@ export class TabbedModelPicker extends Disposable {
 		return defaultModel ? [{
 			label: organizationDefaultLabel,
 			className: 'chat-model-picker-org-default-badge',
-			tooltip: getOrganizationDefaultDescription(defaultModel.metadata.name),
+			tooltip: getOrganizationDefaultDescription(defaultModel),
 		}] : undefined;
 	}
 
@@ -1495,7 +1510,7 @@ export class TabbedModelPicker extends Disposable {
 				? localize('chat.modelPicker.hydraFusionTierValue', "Tier: {0}", ownTierLabel)
 				: getModelConfigDescription(model, context.configurationAccess, useModelConfigurationSchema);
 		const defaultModel = this._getOrganizationDefaultForModel(model, context);
-		const defaultDescription = defaultModel && getOrganizationDefaultDescription(defaultModel.metadata.name);
+		const defaultDescription = defaultModel && getOrganizationDefaultDescription(defaultModel);
 		// Auto opens its tiers like any model's details; HydraFusion only when it has tiers of its own, and
 		// Copilot Fusion only when it offers something to configure, which it does not in inline chat.
 		const fusionWithoutConfiguration = !!model.metadata.autoModelFusion
@@ -1504,7 +1519,7 @@ export class TabbedModelPicker extends Disposable {
 		const hasDetails = (!isHydraFusionModel(model) || !!ownTierLabel) && !fusionWithoutConfiguration;
 		// A router's warning, or else its description, is shown on the row as well as in its details: as a
 		// second line in its tab, and in the tooltip of a search result, which stays on one line.
-		const fileDescription = model.metadata.detailsResource ? model.metadata.tooltip : undefined;
+		const fileDescription = isModelRouter(model) ? model.metadata.tooltip : undefined;
 		const fileLine = getModelRouterWarning(model) ?? fileDescription;
 		const descriptionLine = providerLabel ? undefined : fileLine;
 		return {
@@ -1614,16 +1629,16 @@ export class TabbedModelPicker extends Disposable {
 		const hydraFusionTiers = this._hydraFusionTiers(context);
 		const ownTiers = hydraFusionTiers.includes(model) ? hydraFusionTiers : [];
 		const routerFile = model.metadata.detailsResource ? URI.revive(model.metadata.detailsResource) : undefined;
-		const editModelRouter = context.onEditModelRouter;
+		const editModelRouter = routerFile && context.canEditModelRouter?.(routerFile) === false ? undefined : context.onEditModelRouter;
 		const cardOptions: IModelCardOptions = {
 			model,
 			// A model router's details also list its routes, say whether it switches between them, and link to where it is changed.
-			renderAdditionalSections: routerFile
+			renderAdditionalSections: isModelRouter(model)
 				? card => this.instantiationService.createInstance(ModelRouterDetails, card, {
 					routes: model.metadata.modelRouterRoutes ?? [],
 					switching: model.metadata.modelRouterSwitching,
 					definitionFile: routerFile,
-					editRouter: editModelRouter && (() => editModelRouter(routerFile)),
+					editRouter: editModelRouter && routerFile && (() => editModelRouter(routerFile)),
 					onWillOpenDefinitionFile: () => this.hide(),
 				})
 				: undefined,
@@ -1636,7 +1651,7 @@ export class TabbedModelPicker extends Disposable {
 			vegaPricingCurrency: this._vegaCurrency,
 			openerService: this._openerService,
 			isPinned: this._pinnedVariantIds(model.identifier, context).length > 0,
-			organizationDefaultModel: this._getOrganizationDefaultForModel(model, context),
+			organizationDefault: this._getOrganizationDefaultForModel(model, context),
 			externalHeader: true,
 			pricingDisclosure: this._pricingDisclosure,
 			speedVariants: this._speedVariants.get(model.identifier),

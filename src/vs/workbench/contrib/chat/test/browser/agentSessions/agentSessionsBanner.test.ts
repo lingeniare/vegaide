@@ -14,8 +14,8 @@ import { observableValue } from '../../../../../../base/common/observable.js';
 import { mock } from '../../../../../../base/test/common/mock.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../../base/test/common/utils.js';
 import { CommandsRegistry, ICommandService } from '../../../../../../platform/commands/common/commands.js';
-import { IConfigurationChangeEvent, IConfigurationOverrides, IConfigurationValue } from '../../../../../../platform/configuration/common/configuration.js';
-import { TestConfigurationService } from '../../../../../../platform/configuration/test/common/testConfigurationService.js';
+import { IConfigurationChangeEvent } from '../../../../../../platform/configuration/common/configuration.js';
+import { TestConfigurationService, TestExperimentConfigurationService } from '../../../../../../platform/configuration/test/common/testConfigurationService.js';
 import { IContextMenuService } from '../../../../../../platform/contextview/browser/contextView.js';
 import { IDefaultAccountService } from '../../../../../../platform/defaultAccount/common/defaultAccount.js';
 import { NullLogService } from '../../../../../../platform/log/common/log.js';
@@ -29,21 +29,6 @@ import { createAgentsBanner, isAgentsWindowAvailable } from '../../../browser/ag
 import { AGENTS_WINDOW_BANNER_DESCRIPTION_TREATMENT, AGENTS_WINDOW_BANNER_TITLE_TREATMENT, AgentsWindowGraphic } from '../../../browser/agentSessions/agentsWindowGraphic.js';
 import { resetWelcomeSignInCardHidden, WelcomeSignInCard } from '../../../browser/agentSessions/welcomeSignInCard.js';
 import { AgentsWindowGraphicVariant, ChatConfiguration, OPEN_WORKSPACE_IN_AGENTS_WINDOW_COMMAND_ID, WelcomeSignInStyle } from '../../../common/constants.js';
-
-/**
- * Reports the `assigned` settings as the defaults that experiments assign, unlike `TestConfigurationService`, which reports every
- * setting as the user's, and the `userSettings` as values that the user set themselves.
- */
-class ExperimentConfigurationService extends TestConfigurationService {
-	constructor(assigned: Record<string, unknown>, private readonly userSettings: Record<string, unknown> = {}) {
-		super({ ...assigned, ...userSettings });
-	}
-
-	override inspect<T>(key: string, overrides?: IConfigurationOverrides): IConfigurationValue<T> {
-		const inspected = super.inspect<T>(key, overrides);
-		return Object.hasOwn(this.userSettings, key) ? inspected : { ...inspected, defaultValue: inspected.value, userValue: undefined, userLocalValue: undefined };
-	}
-}
 
 suite('AgentsBanner', () => {
 	const store = ensureNoDisposablesAreLeakedInTestSuite();
@@ -198,7 +183,7 @@ suite('AgentsBanner', () => {
 			signInCalls: banner.state().signInCalls,
 		}, {
 			display: '',
-			label: 'Sign in to GitHub',
+			label: 'Sign in to VEGA IDE',
 			signInCalls: 1,
 		});
 	});
@@ -237,9 +222,9 @@ suite('AgentsBanner', () => {
 		banner.button.click();
 
 		assert.deepStrictEqual(banner.state(), {
-			label: 'Sign in to GitHub',
-			title: 'Sign in to GitHub',
-			icon: 'codicon icon-widget codicon-github',
+			label: 'Sign in to VEGA IDE',
+			title: 'Sign in to VEGA IDE',
+			icon: 'codicon icon-widget codicon-copilot',
 			iconHidden: 'true',
 			signInCalls: 1,
 			commands: [],
@@ -290,7 +275,7 @@ suite('AgentsBanner', () => {
 			commands: signedOut.commands,
 		}, {
 			signedIn: { label: 'Try out the new Agents window', title: 'Try out the new Agents window', icon: 'codicon icon-widget codicon-agent' },
-			signedOut: { label: 'Sign in to GitHub', title: 'Sign in to GitHub', icon: 'codicon icon-widget codicon-github' },
+			signedOut: { label: 'Sign in to VEGA IDE', title: 'Sign in to VEGA IDE', icon: 'codicon icon-widget codicon-copilot' },
 			sameButton: true,
 			signInCalls: 1,
 			commands: [{ id: OPEN_WORKSPACE_IN_AGENTS_WINDOW_COMMAND_ID, args: [{ source: AgentsWindowOpenSource.WelcomeTryOut }] }],
@@ -328,7 +313,7 @@ suite('AgentsBanner', () => {
 			signInCalls: disabled.signInCalls,
 			commands: disabled.commands,
 		}, {
-			enabled: { label: 'Sign in to GitHub', title: 'Sign in to GitHub', icon: 'codicon icon-widget codicon-github' },
+			enabled: { label: 'Sign in to VEGA IDE', title: 'Sign in to VEGA IDE', icon: 'codicon icon-widget codicon-copilot' },
 			disabled: { label: 'Try out the new Agents window', title: 'Try out the new Agents window', icon: 'codicon icon-widget codicon-agent' },
 			signInCalls: 1,
 			commands: [{ id: OPEN_WORKSPACE_IN_AGENTS_WINDOW_COMMAND_ID, args: [{ source: AgentsWindowOpenSource.WelcomeTryOut }] }],
@@ -358,9 +343,9 @@ suite('AgentsBanner', () => {
 					commands: [openAgentsCommand],
 				},
 				afterResolution: {
-					label: resolvedAccount ? 'Try out the new Agents window' : 'Sign in to GitHub',
-					title: resolvedAccount ? 'Try out the new Agents window' : 'Sign in to GitHub',
-					icon: resolvedAccount ? 'codicon icon-widget codicon-agent' : 'codicon icon-widget codicon-github',
+					label: resolvedAccount ? 'Try out the new Agents window' : 'Sign in to VEGA IDE',
+					title: resolvedAccount ? 'Try out the new Agents window' : 'Sign in to VEGA IDE',
+					icon: resolvedAccount ? 'codicon icon-widget codicon-agent' : 'codicon icon-widget codicon-copilot',
 					iconHidden: 'true',
 					signInCalls: resolvedAccount ? 0 : 1,
 					commands: resolvedAccount ? [openAgentsCommand, openAgentsCommand] : [openAgentsCommand],
@@ -421,7 +406,7 @@ suite('AgentsBanner graphic', () => {
 
 	/** Creates the banner with the graphic, like the Welcome page does. The user is signed in unless `signedIn` is false. */
 	function createBannerWithGraphic(variant: string, telemetryService: TestExperimentTriggerTelemetryService, options: { agentEnabled?: boolean; exposed?: boolean; signedIn?: boolean; getTreatment?: (name: string) => Promise<string | undefined>; userSettings?: Record<string, unknown> } = {}) {
-		const configurationService = new ExperimentConfigurationService({
+		const configurationService = new TestExperimentConfigurationService({
 			[ChatConfiguration.WelcomePageAgentsWindowGraphic]: variant,
 			[ChatConfiguration.AgentEnabled]: options.agentEnabled ?? true,
 		}, options.userSettings);
@@ -581,7 +566,7 @@ suite('AgentsBanner graphic', () => {
 		states.push(await state());
 
 		assert.deepStrictEqual(states, [
-			{ shown: undefined, graphic: 'none', button: 'Sign in to GitHub', triggers: [] },
+			{ shown: undefined, graphic: 'none', button: 'Sign in to VEGA IDE', triggers: [] },
 			{ shown: 'banner', graphic: '', button: 'Open Agents Window', triggers: [graphicTreatment, cardSurfaceTreatment, ...bannerCopyTreatments] },
 		]);
 	});
@@ -742,7 +727,7 @@ suite('AgentsBanner sign-in card', () => {
 
 	/** Creates the banner with the sign-in card, like the Welcome page does. The user is signed out unless `signedIn` is true. */
 	function createBannerWithSignInCard(style: string, options: { signedIn?: boolean; signInEnabled?: boolean; exposed?: boolean; storageService?: InMemoryStorageService; userSettings?: Record<string, unknown> } = {}) {
-		const configurationService = new ExperimentConfigurationService({
+		const configurationService = new TestExperimentConfigurationService({
 			[ChatConfiguration.WelcomePageSignInStyle]: style,
 			[ChatConfiguration.WelcomePageSignInEnabled]: options.signInEnabled ?? true,
 		}, options.userSettings);
@@ -809,7 +794,7 @@ suite('AgentsBanner sign-in card', () => {
 
 	test('shows signed-out users the card of the selected style, and logs the triggers in every arm once the page is shown', async () => {
 		const states = [];
-		for (const style of [WelcomeSignInStyle.Button, WelcomeSignInStyle.CopilotCard, WelcomeSignInStyle.GitHubCard, WelcomeSignInStyle.CompactCard, 'unknown']) {
+		for (const style of [WelcomeSignInStyle.Button, WelcomeSignInStyle.CopilotCard, WelcomeSignInStyle.GitHubCard, WelcomeSignInStyle.CompactCard, WelcomeSignInStyle.ModelsCard, WelcomeSignInStyle.GitHubModelsCard, WelcomeSignInStyle.CopilotModelsCard, WelcomeSignInStyle.CompactModelsCard, 'unknown']) {
 			const banner = createBannerWithSignInCard(style, { exposed: false });
 			const beforeExposure = (await banner.state()).triggers;
 			banner.setExposed(true);
@@ -817,13 +802,17 @@ suite('AgentsBanner sign-in card', () => {
 		}
 
 		// Whether sign-in is offered is an experiment too, and the card surface only applies to cards, so its trigger waits for one.
-		const button = { button: 'Sign in to GitHub', primary: false, text: '', card: undefined, beforeExposure: [], triggers: [signInEnabledTreatment, styleTreatment] };
+		const button = { button: 'Sign in to VEGA IDE', primary: false, text: '', card: undefined, beforeExposure: [], triggers: [signInEnabledTreatment, styleTreatment] };
 		const cardTriggers = [signInEnabledTreatment, styleTreatment, signInCardSurfaceTreatment];
 		assert.deepStrictEqual(states, [
 			{ style: 'button', ...button },
-			{ style: 'copilotCard', card: 'copilotCard', text: 'Build software with GitHub Copilot agentsTry the free GitHub Copilot featuresHand off tasks to powerful agents that plan, code and testRun several agents at once in the new Agents window', button: 'Sign in to GitHub', primary: true, beforeExposure: [], triggers: cardTriggers },
-			{ style: 'githubCard', card: 'githubCard', text: 'Connect VS Code to GitHubWork with your pull requests and issuesClone and publish your repositoriesUse GitHub Copilot to chat, edit and run agents', button: 'Sign in to GitHub', primary: true, beforeExposure: [], triggers: cardTriggers },
-			{ style: 'compactCard', card: 'compactCard', text: 'Sign in with GitHub to use GitHub Copilot and work with your pull requests, issues and repositories.', button: 'Sign in to GitHub', primary: true, beforeExposure: [], triggers: cardTriggers },
+			{ style: 'copilotCard', card: 'copilotCard', text: 'Build software with Copilot agentsTry the free Copilot featuresHand off tasks to powerful agents that plan, code and testRun several agents at once in the new Agents window', button: 'Sign in to VEGA IDE', primary: true, beforeExposure: [], triggers: cardTriggers },
+			{ style: 'githubCard', card: 'githubCard', text: 'Sign in to VEGA IDEUse Copilot to chat, edit and run agentsHand off tasks to powerful agents that plan, code and testRun several agents at once in the new Agents window', button: 'Sign in to VEGA IDE', primary: true, beforeExposure: [], triggers: cardTriggers },
+			{ style: 'compactCard', card: 'compactCard', text: 'Sign in to VEGA IDE to use Copilot chat, edits and agents.', button: 'Sign in to VEGA IDE', primary: true, beforeExposure: [], triggers: cardTriggers },
+			{ style: 'modelsCard', card: 'modelsCard', text: 'Use leading AI models with CopilotChat with GPT\u00a0Astra, Claude\u00a0Opus, Gemini\u00a0Neon and moreHand off tasks to powerful agents that plan, code and testWork with your pull requests, issues and repositories in VEGA IDE', button: 'Sign in to VEGA IDE', primary: true, beforeExposure: [], triggers: cardTriggers },
+			{ style: 'githubModelsCard', card: 'githubModelsCard', text: 'Sign in to VEGA IDEUse Copilot to chat, edit and run agentsHand off tasks to powerful agents that plan, code and testRun several agents at once in the new Agents window', button: 'Sign in to VEGA IDE', primary: true, beforeExposure: [], triggers: cardTriggers },
+			{ style: 'copilotModelsCard', card: 'copilotModelsCard', text: 'Build software with Copilot agentsPick from GPT\u00a0Astra, Claude\u00a0Opus, Gemini\u00a0Neon and moreHand off tasks to powerful agents that plan, code and testRun several agents at once in the new Agents window', button: 'Sign in to VEGA IDE', primary: true, beforeExposure: [], triggers: cardTriggers },
+			{ style: 'compactModelsCard', card: 'compactModelsCard', text: 'Sign in to VEGA IDE to use Copilot with GPT\u00a0Astra, Claude\u00a0Opus, Gemini\u00a0Neon and more.', button: 'Sign in to VEGA IDE', primary: true, beforeExposure: [], triggers: cardTriggers },
 			// Values that are no longer supported show the button.
 			{ style: 'unknown', ...button },
 		]);
@@ -843,7 +832,7 @@ suite('AgentsBanner sign-in card', () => {
 			signedIn: { card: undefined, text: '', button: 'Try out the new Agents window', primary: false, triggers: [] },
 			// Signed-out users see whether sign-in is offered in every arm of its experiment, but only offered sign-in shows a style.
 			signInDisabled: { card: undefined, text: '', button: 'Try out the new Agents window', primary: false, triggers: [signInEnabledTreatment] },
-			beforeSignIn: { card: 'githubCard', button: 'Sign in to GitHub' },
+			beforeSignIn: { card: 'githubCard', button: 'Sign in to VEGA IDE' },
 			// The user was offered sign-in, so the triggers stay logged.
 			afterSignIn: { card: undefined, text: '', button: 'Try out the new Agents window', primary: false, triggers: [signInEnabledTreatment, styleTreatment, signInCardSurfaceTreatment] },
 		});
@@ -879,12 +868,12 @@ suite('AgentsBanner sign-in card', () => {
 		}, {
 			menu: ['Hide'],
 			afterHide: {
-				card: undefined, text: '', button: 'Sign in to GitHub', primary: false, triggers: [signInEnabledTreatment, styleTreatment, signInCardSurfaceTreatment],
+				card: undefined, text: '', button: 'Sign in to VEGA IDE', primary: false, triggers: [signInEnabledTreatment, styleTreatment, signInCardSurfaceTreatment],
 				menu: undefined,
 				events: [{ name: 'agentsBanner.clicked', data: { source: 'welcomePage', action: 'hideSignInCard' } }],
 			},
 			// Hiding the card applies to every style, but doesn't change who counts in the experiment.
-			otherPage: { card: undefined, text: '', button: 'Sign in to GitHub', primary: false, triggers: [signInEnabledTreatment, styleTreatment, signInCardSurfaceTreatment] },
+			otherPage: { card: undefined, text: '', button: 'Sign in to VEGA IDE', primary: false, triggers: [signInEnabledTreatment, styleTreatment, signInCardSurfaceTreatment] },
 			afterReset: 'copilotCard',
 		});
 	});

@@ -113,7 +113,7 @@ suite('ChangesActionsBar', () => {
 			}),
 		};
 		const container = document.createElement('div');
-		store.add(instantiationService.createInstance(ChangesActionsBar, container, source, new Set<string>()));
+		store.add(instantiationService.createInstance(ChangesActionsBar, container, source, new Set<string>(), undefined));
 		return { menus, session, container, toolbarArgs, shownMenus, errors };
 	}
 
@@ -197,6 +197,18 @@ suite('ChangesActionsBar', () => {
 		const options = getActionsOptions.get(Menus.ChangesOperationsDropdown);
 
 		assert.deepStrictEqual({ args: describeArg(options?.args, session), shouldForwardArgs: options?.shouldForwardArgs }, { args: ['session with its chat', undefined, 'bar window host'], shouldForwardArgs: true });
+	});
+
+	test('shows the Create Pull Request operation as an icon-only button, with its label in the tooltip and aria-label instead of visible text', () => {
+		const operations = [
+			upcastPartial<ISessionChangesetOperation>({ id: 'create-pr', label: 'Create Pull Request', scopes: [SessionChangesetOperationScope.Changeset] }),
+		];
+		const button = createBar('local-agent-host', new Map(), { operations }).container.querySelector('.monaco-button');
+
+		assert.deepStrictEqual(
+			{ text: button?.textContent, title: button?.getAttribute('title'), ariaLabel: button?.getAttribute('aria-label') },
+			{ text: '', title: 'Create Pull Request', ariaLabel: 'Create Pull Request' }
+		);
 	});
 
 	test('leaves the pull request operations, such as Mark Ready and Merge, to the pull request artifact while artifact integrations apply to the session', () => {

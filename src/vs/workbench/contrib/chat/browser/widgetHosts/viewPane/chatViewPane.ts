@@ -45,10 +45,10 @@ import { editorBackground } from '../../../../../../platform/theme/common/colorR
 import { ChatViewTitleControl } from './chatViewTitleControl.js';
 import { IThemeService } from '../../../../../../platform/theme/common/themeService.js';
 import { isDark } from '../../../../../../platform/theme/common/theme.js';
+import { SIDE_BAR_FOREGROUND } from '../../../../../common/theme.js';
 import { IAccessibilityService } from '../../../../../../platform/accessibility/common/accessibility.js';
 import { IViewPaneOptions, ViewPane } from '../../../../../browser/parts/views/viewPane.js';
 import { Memento } from '../../../../../common/memento.js';
-import { SIDE_BAR_FOREGROUND } from '../../../../../common/theme.js';
 import { IViewDescriptorService, ViewContainerLocation } from '../../../../../common/views.js';
 import { ILifecycleService, StartupKind } from '../../../../../services/lifecycle/common/lifecycle.js';
 import { IChatViewTitleActionContext } from '../../../common/actions/chatActions.js';
@@ -384,7 +384,9 @@ export class ChatViewPane extends ViewPane implements IViewWelcomeDelegate {
 
 	private onDidChangeAgents(): void {
 		if (this.chatAgentService.getDefaultAgent(ChatAgentLocation.Chat)) {
-			if (!this._widget?.viewModel && !this.restoringSession) {
+			// A chat that loads, such as one that another window opens here as this window starts, supersedes restoring the chat
+			// the view showed last: its widget shows no chat while it waits for the chat's provider, whose agents change meanwhile
+			if (!this._widget?.viewModel && !this.restoringSession && this._loadingSessionCount === 0) {
 				this._applyModelCts.value?.cancel();
 				const cts = this._applyModelCts.value = new CancellationTokenSource();
 				this.restoringSession =
@@ -1294,7 +1296,7 @@ export class ChatViewPane extends ViewPane implements IViewWelcomeDelegate {
 				dndChat: chatControlsContainer,
 			},
 			{
-				listForeground: SIDE_BAR_FOREGROUND,
+				listForeground: locationBasedColors.foreground && this.themeService.getColorTheme().getColor(locationBasedColors.foreground) ? locationBasedColors.foreground : SIDE_BAR_FOREGROUND,
 				listBackground: locationBasedColors.background,
 				listShadow: locationBasedColors.listOverrideStyles.treeStickyScrollShadow,
 				overlayBackground: locationBasedColors.overlayBackground,
@@ -1533,9 +1535,12 @@ export class ChatViewPane extends ViewPane implements IViewWelcomeDelegate {
 		this._register(addDisposableListener(parent, EventType.CONTEXT_MENU, e => {
 			EventHelper.stop(e, true);
 
+			// While the sessions list shows, its empty space's actions, such as starting a new session, come first
+			const sessionsListActions = this.sessionsViewerVisible ? this.sessionsControl?.getEmptySpaceContextMenuActions?.() ?? [] : [];
 			this.contextMenuService.showContextMenu({
 				menuId: MenuId.ChatWelcomeContext,
 				contextKeyService: this.contextKeyService,
+				getActions: () => sessionsListActions,
 				getAnchor: () => new StandardMouseEvent(getWindow(parent), e)
 			});
 		}));

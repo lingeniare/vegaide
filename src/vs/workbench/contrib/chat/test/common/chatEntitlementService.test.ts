@@ -826,7 +826,7 @@ suite('ChatEntitlementRequests with a default account', () => {
 		});
 		const context = store.add(new ChatEntitlementContext(contextKeyService, storageService, new NullLogService(), new TestConfigurationService(), NullTelemetryService));
 		const requests = store.add(instantiationService.createInstance(ChatEntitlementRequests, context, { clearQuotas: () => { }, acceptQuotas: () => { } }));
-		const internals = requests as unknown as { getSessions(): Promise<AuthenticationSession[]>; resolve(): Promise<void>; state: { entitlement: ChatEntitlement } };
+		const internals = requests as unknown as { getSessions(): Promise<AuthenticationSession[]>; signUpFree(): Promise<unknown>; resolve(): Promise<void>; state: { entitlement: ChatEntitlement } };
 		return { requests, internals, contextKeyService };
 	}
 
@@ -854,6 +854,22 @@ suite('ChatEntitlementRequests with a default account', () => {
 		}, {
 			microsoft: [],
 			signedOut: ['g1', 'g2'],
+		});
+	});
+
+	test('a Microsoft account whose linked GitHub session is gone does not sign up with the session of another GitHub account', async () => {
+		const linkedTo = (sessionId: string): IDefaultAccount => ({ ...microsoftAccount, linkedGitHubAccount: { authenticationProvider: { id: 'github', name: 'GitHub', enterprise: false }, accountName: 'octocat', sessionId, enterprise: false } });
+		const held = createRequests(linkedTo('g1'));
+		const gone = createRequests(linkedTo('gone'));
+
+		assert.deepStrictEqual({
+			held: (await held.internals.getSessions()).map(session => session.id),
+			gone: (await gone.internals.getSessions()).map(session => session.id),
+			signUp: await gone.internals.signUpFree(),
+		}, {
+			held: ['g1'],
+			gone: [],
+			signUp: undefined,
 		});
 	});
 

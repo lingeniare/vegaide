@@ -145,7 +145,6 @@ class FakeCopilotApiService implements ICopilotApiService {
 	async responses(): Promise<Response> {
 		throw new Error('responses not used by Claude proxy tests');
 	}
-
 	async utilityChatCompletion(): Promise<never> {
 		throw new Error('utilityChatCompletion not used by Claude proxy tests');
 	}

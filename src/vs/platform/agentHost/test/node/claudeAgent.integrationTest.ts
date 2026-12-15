@@ -336,7 +336,6 @@ class StubCopilotApiService implements ICopilotApiService {
 	async responses(): Promise<Response> {
 		throw new Error('responses not used in Claude integration tests');
 	}
-
 	async utilityChatCompletion(): Promise<never> {
 		throw new Error('utilityChatCompletion not used in Claude integration tests');
 	}
