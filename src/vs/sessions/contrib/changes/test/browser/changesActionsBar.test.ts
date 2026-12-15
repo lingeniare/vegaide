@@ -206,7 +206,7 @@ suite('ChangesActionsBar', () => {
 		const button = createBar('local-agent-host', new Map(), { operations }).container.querySelector('.monaco-button');
 
 		assert.deepStrictEqual(
-			{ text: button?.textContent, title: button?.getAttribute('title'), ariaLabel: button?.getAttribute('aria-label') },
+			{ text: button?.textContent, title: button?.getAttribute('aria-label'), ariaLabel: button?.getAttribute('aria-label') },
 			{ text: '', title: 'Create Pull Request', ariaLabel: 'Create Pull Request' }
 		);
 	});

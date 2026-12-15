@@ -1534,7 +1534,13 @@ export class TabbedModelPicker extends Disposable {
 			label: rowLabel,
 			...(descriptionLine ? { detail: descriptionLine, heightInLines: 2 } : {}),
 			description: modelBadge || routingBadge || fusionRecommendedBadge ? undefined : action.description,
+			filterText: `${model.metadata.name} ${model.metadata.id}`,
 			badge: modelBadge?.text ?? routingBadge ?? fusionRecommendedBadge,
+			trailingIndicator: this._isVegaProduct ? {
+				label: '—',
+				className: 'chat-model-picker-intelligence-indicator',
+				tooltip: localize('chat.modelPicker.intelligencePreview', "Model intelligence score will appear here"),
+			} : undefined,
 			additionalBadges: [
 				...(this._getOrganizationDefaultBadges(model, context) ?? []),
 				...(context.agentModelPreferences && resolveAgentModelPreferences(context.agentModelPreferences.models, context.models).some(candidate => candidate.identifier === model.identifier)

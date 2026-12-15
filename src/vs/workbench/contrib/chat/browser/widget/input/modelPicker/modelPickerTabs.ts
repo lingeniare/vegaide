@@ -10,6 +10,7 @@ import { localize } from '../../../../../../../nls.js';
 import { COPILOT_VENDOR_ID, getLanguageModelProviderIcon, ILanguageModelChatMetadata, ILanguageModelChatMetadataAndIdentifier, ILanguageModelsService, IModelControlEntry, isUserProvidedModel, LanguageModelProviderIcon } from '../../../../common/languageModels.js';
 import { buildModelToProviderGroupMap, getProviderGroupForModel, getProviderGroupKey, IProviderGroupInfo, isVersionAtLeast } from './modelPickerItemPrimitives.js';
 import { isDeprecated } from './modelPickerBadges.js';
+import { stripModelVendorPrefix } from './modelPickerDisplayNames.js';
 import { compareModelNames, isEarlyAccessModel, latestOfEachLine } from './modelPickerLineage.js';
 import { getProviderIconForIdentity } from './modelProviderIcons.js';
 import { isAutoModel } from './modelPickerPresentation.js';
@@ -258,9 +259,9 @@ export function buildModelPickerSections(options: IModelPickerSectionsOptions): 
 	}
 
 	const byName = (left: ILanguageModelChatMetadataAndIdentifier, right: ILanguageModelChatMetadataAndIdentifier) =>
-		compareModelNames(left.metadata.name, right.metadata.name);
+		compareModelNames(stripModelVendorPrefix(left.metadata.name), stripModelVendorPrefix(right.metadata.name));
+	// Cost ordering from the embedder (e.g. VEGA pricing) overrides the billing-mode ranking and still falls back to names.
 	if (options.costOf) {
-		// Cost ordering from the embedder (e.g. VEGA pricing) overrides the billing-mode ranking and still falls back to names.
 		const costOf = options.costOf;
 		const byCostOrName = (left: ILanguageModelChatMetadataAndIdentifier, right: ILanguageModelChatMetadataAndIdentifier) =>
 			(costOf(left) ?? Number.MAX_VALUE) - (costOf(right) ?? Number.MAX_VALUE) || byName(left, right);
@@ -370,7 +371,7 @@ function buildUnavailableEntries(options: IModelPickerSectionsOptions): IModelPi
 			entries.push({ id, entry, needsUpdate: outOfDate });
 		}
 	}
-	return entries.sort((left, right) => compareModelNames(left.entry.label, right.entry.label));
+	return entries.sort((left, right) => compareModelNames(stripModelVendorPrefix(left.entry.label), stripModelVendorPrefix(right.entry.label)));
 }
 
 /** Whether the entry names a minimum VS Code version this build does not meet. */

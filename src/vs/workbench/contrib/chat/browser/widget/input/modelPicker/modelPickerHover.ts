@@ -19,6 +19,7 @@ import { localize } from '../../../../../../../nls.js';
 import { IOpenerService } from '../../../../../../../platform/opener/common/opener.js';
 import { defaultButtonStyles } from '../../../../../../../platform/theme/browser/defaultStyles.js';
 import { getModelContextWindowTotal, ILanguageModelChatMetadata, ILanguageModelChatMetadataAndIdentifier } from '../../../../common/languageModels.js';
+import { stripModelVendorPrefix } from './modelPickerDisplayNames.js';
 import { formatModelCost, getCreditsPerMillionTokensLabel, getMaxContextLabel, getModelCostMetrics, renderModelDescription } from './modelPickerDetails.js';
 import { MODEL_CONFIG_GROUP_CONTEXT, MODEL_CONFIG_GROUP_EFFORT } from './modelPickerModelConfig.js';
 import { getCategoryLabel, getPriceCategoryLabel, isAutoModel, isHighCostCategory, isHydraFusionModel, isMultiplierPricing } from './modelPickerPresentation.js';
@@ -49,7 +50,7 @@ export function getModelHoverContent(
 	const tabbableElements: HTMLElement[] = [];
 
 	const titleRow = dom.$('.chat-model-hover-title-row');
-	titleRow.appendChild(dom.$('.chat-model-hover-name', undefined, model.metadata.name));
+	titleRow.appendChild(dom.$('.chat-model-hover-name', undefined, stripModelVendorPrefix(model.metadata.name)));
 	const tags = dom.$('.chat-model-hover-title-tags');
 	const categoryLabel = !isRouter && !promo ? getCategoryLabel(model.metadata.category) : undefined;
 	if (categoryLabel) {

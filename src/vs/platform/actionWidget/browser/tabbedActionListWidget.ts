@@ -1293,13 +1293,25 @@ export class TabbedActionListWidget extends Disposable {
 		toggle.ariaLabel = label;
 		dom.append(toggle, dom.$(`span${ThemeIcon.asCSSSelector(Codicon.search)}`));
 		store.add(this._hoverService.setupManagedHover(getDefaultHoverDelegate('element'), toggle, label));
+		const collapseButton = dom.append(filterSlot, dom.$('button.tabbed-action-list-tabbar-action.tabbed-action-list-filter-close'));
+		collapseButton.setAttribute('type', 'button');
+		collapseButton.dataset.id = 'filterClose';
+		const closeLabel = localize('tabbedActionList.filterClose', "Close search");
+		collapseButton.ariaLabel = closeLabel;
+		dom.append(collapseButton, dom.$(`span${ThemeIcon.asCSSSelector(Codicon.close)}`));
+		store.add(this._hoverService.setupManagedHover(getDefaultHoverDelegate('element'), collapseButton, closeLabel));
 		let open = false;
+		const updateToggleState = () => {
+			toggle.classList.toggle('checked', open || !!filterInput?.value);
+			toggle.setAttribute('aria-expanded', String(open));
+		};
 		const setOpen = (next: boolean) => {
 			if (open === next) {
 				return;
 			}
 			open = next;
 			tabBar.classList.toggle('filter-open', open);
+			updateToggleState();
 			// The field only stays expanded while it holds focus: on a click elsewhere in the
 			// popup the button takes the focus, so the field folds away with it.
 			if (open) {
@@ -1313,12 +1325,38 @@ export class TabbedActionListWidget extends Disposable {
 				toggle.focus();
 			}
 		}));
+		store.add(dom.addDisposableListener(collapseButton, dom.EventType.MOUSE_DOWN, e => {
+			e.preventDefault();
+		}));
+		store.add(dom.addDisposableListener(collapseButton, dom.EventType.CLICK, e => {
+			dom.EventHelper.stop(e, true);
+			setOpen(false);
+			if (filterInput && filterInput.value) {
+				filterInput.value = '';
+				filterInput.dispatchEvent(new InputEvent('input', { bubbles: true }));
+			}
+			toggle.focus();
+		}));
+		store.add(dom.addDisposableListener(collapseButton, dom.EventType.FOCUS_OUT, (e: FocusEvent) => {
+			const related = e.relatedTarget as HTMLElement | null;
+			if (!related || !filterSlot.contains(related)) {
+				setOpen(false);
+			}
+		}));
 		if (filterInput) {
 			store.add(dom.addDisposableListener(filterInput, dom.EventType.FOCUS_IN, () => setOpen(true)));
+			store.add(dom.addDisposableListener(filterInput, dom.EventType.INPUT, updateToggleState));
 			// `focusout` rather than `blur`: an input inside a shadow root fires no `blur` on
-			// `document`, and this is where the field has to fold away.
-			store.add(dom.addDisposableListener(filterInput, dom.EventType.FOCUS_OUT, () => setOpen(false)));
+			// `document`, and this is where the field has to fold away. Focus may move inside
+			// the expanded slot, e.g. to its close button or a filter action, without folding it.
+			store.add(dom.addDisposableListener(filterInput, dom.EventType.FOCUS_OUT, (e: FocusEvent) => {
+				const related = e.relatedTarget as HTMLElement | null;
+				if (!related || !filterSlot.contains(related)) {
+					setOpen(false);
+				}
+			}));
 		}
+		updateToggleState();
 		if (initiallyOpen) {
 			setOpen(true);
 		}

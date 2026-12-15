@@ -21,6 +21,7 @@ import { ChatEntitlement, IChatEntitlementService } from '../../../../../../serv
 import { getOrganizationSupportActionLabel } from '../../../../../../services/policies/common/organizationSupport.js';
 import { getLanguageModelProviderDisplayName, getLanguageModelProviderIcon, IModelControlEntry, ILanguageModelChatMetadata, ILanguageModelChatMetadataAndIdentifier, ILanguageModelsService, LanguageModelProviderIcon } from '../../../../common/languageModels.js';
 import { languageModelSourcePresentationRegistry } from '../../../../common/languageModelSourcePresentation.js';
+import { stripModelVendorPrefix } from './modelPickerDisplayNames.js';
 import { getPriceCategoryLabel, isAutoModel, isModelRouter, isMultiplierPricing } from './modelPickerPresentation.js';
 
 export function isVersionAtLeast(current: string, required: string): boolean {
@@ -134,6 +135,7 @@ export function createModelAction(
 	const promoDetail = promo ? localize('chat.promo.discount', "{0}% discount", promo.discountPercent) : undefined;
 	const textParts = [detail, promoDetail, pricingForDescription].filter(Boolean);
 	const textDescription = textParts.length > 0 ? textParts.join(' · ') : undefined;
+	const displayName = stripModelVendorPrefix(model.metadata.name);
 	const action: IActionWidgetDropdownAction & { section?: string } = {
 		id: model.identifier,
 		enabled: true,
@@ -141,8 +143,8 @@ export function createModelAction(
 		checked: model.identifier === selectedModelId,
 		class: undefined,
 		description: textDescription,
-		tooltip: model.metadata.name,
-		label: model.metadata.name,
+		tooltip: displayName,
+		label: displayName,
 		section,
 		run: () => onSelect(model),
 	};

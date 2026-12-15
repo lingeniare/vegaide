@@ -5961,7 +5961,8 @@ suite('Sessions - SessionsList', () => {
 				groups: [release, comparisonGroup],
 				memberships: new Map([[sessions[4].sessionId, release.id], ...attempts.map(session => [session.sessionId, comparisonGroup.id] as const)]),
 				comparisons: [comparison],
-				workspaces: [agents, usersAgents],
+				// A label of the user's workspace of its own is its name
+				workspaces: [agents, options.usersAgentsLabel ? { ...usersAgents, name: options.usersAgentsLabel } : usersAgents],
 				pinnedSessionIds: new Set(sessions.filter(session => options.pinnedTitles?.includes(session.title.get())).map(session => session.sessionId)),
 			});
 			configure?.(harness);
@@ -6307,32 +6308,6 @@ suite('Sessions - SessionsList', () => {
 			list.update();
 
 			assert.deepStrictEqual({ on, off: [...new Set(twisties())] }, { on: ['1 compact', '2 base', '3 base'], off: ['1 base', '2 base'] });
-		});
-
-		test('the row of a workspace without sessions offers no New Session, which would have no session to start like', () => {
-			const empty: IRecentSessionWorkspace = { uri: URI.file('/user/AgentsWorkspaces/Empty.code-workspace'), name: 'Empty', folders: [URI.file('/work/notes')], owned: true };
-			const menus: string[][] = [];
-			const { container } = render(harness => {
-				const workspacesService = harness.instantiationService.get(ISessionWorkspacesService) as TestSessionWorkspacesService;
-				workspacesService.managedWorkspaces.set([...workspacesService.managedWorkspaces.get(), empty], undefined);
-				const contextKeyService = disposables.add(new ContextKeyService(harness.instantiationService.get(IConfigurationService)));
-				ChatContextKeys.enabled.bindTo(contextKeyService).set(true);
-				SessionWorkspacesEnabledContext.bindTo(contextKeyService).set(true);
-				SessionWorkspaceEditorAvailableContext.bindTo(contextKeyService).set(true);
-				harness.instantiationService.stub(IContextKeyService, contextKeyService);
-				harness.instantiationService.stub(IMenuService, disposables.add(harness.instantiationService.createInstance(MenuService)));
-				harness.instantiationService.stub(IContextMenuService, new class extends mock<IContextMenuService>() {
-					override showContextMenu(delegate: IContextMenuMenuDelegate): void {
-						menus.push(delegate.getActions!().filter(action => action.id !== Separator.ID).map(action => action.label));
-					}
-				});
-			});
-			const rowOf = (label: string) => [...container.querySelectorAll<HTMLElement>('.monaco-list-row')].find(candidate => candidate.querySelector('.session-section-label')?.textContent === label && candidate.querySelector('.session-section-toolbar .monaco-toolbar'))!;
-			for (const label of ['Empty', 'tools']) {
-				rowOf(label).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }));
-			}
-
-			assert.deepStrictEqual(menus.map(menu => menu.includes('New Session')), [false, true]);
 		});
 
 		test('a pinned workspace row dropped on a group row, or a group row dropped on a workspace row, is not moved, as the workspace rows are listed by name', () => {

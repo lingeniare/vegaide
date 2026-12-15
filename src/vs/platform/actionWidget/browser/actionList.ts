@@ -252,6 +252,12 @@ export interface IActionListItem<T> {
 		readonly className?: string;
 		readonly tooltip?: string;
 	}[];
+	/** Optional trailing circular metric indicator rendered before the row toolbar, separate from badges. */
+	readonly trailingIndicator?: {
+		readonly label: string;
+		readonly className?: string;
+		readonly tooltip?: string;
+	};
 	/**
 	 * When true, this item is always shown when filtering produces no other results.
 	 */
@@ -274,6 +280,7 @@ interface IActionMenuTemplateData {
 	readonly description?: HTMLElement;
 	readonly groupTitle: HTMLElement;
 	readonly keybinding: KeybindingLabel;
+	readonly trailingIndicator: HTMLElement;
 	readonly toolbar: HTMLElement;
 	readonly submenuIndicator: HTMLElement;
 	readonly inlineToggleContainer: HTMLElement;
@@ -446,6 +453,8 @@ class ActionItemRenderer<T> implements IListRenderer<IActionListItem<T>, IAction
 
 		const keybinding = new KeybindingLabel(container, OS);
 
+		const trailingIndicator = dom.append(container, dom.$('span.action-list-item-trailing-indicator', { 'aria-hidden': 'true' }));
+
 		const toolbar = document.createElement('div');
 		toolbar.className = 'action-list-item-toolbar';
 		container.append(toolbar);
@@ -461,7 +470,7 @@ class ActionItemRenderer<T> implements IListRenderer<IActionListItem<T>, IAction
 
 		const elementDisposables = new DisposableStore();
 
-		return { container, icon, labelIcon, text, detail, badge, additionalBadges, description, groupTitle, keybinding, toolbar, submenuIndicator, inlineToggleContainer, elementDisposables };
+		return { container, icon, labelIcon, text, detail, badge, additionalBadges, description, groupTitle, keybinding, trailingIndicator, toolbar, submenuIndicator, inlineToggleContainer, elementDisposables };
 	}
 
 	renderElement(element: IActionListItem<T>, _index: number, data: IActionMenuTemplateData): void {
@@ -650,6 +659,23 @@ class ActionItemRenderer<T> implements IListRenderer<IActionListItem<T>, IAction
 			}
 		} else {
 			data.container.title = '';
+		}
+
+		// Clear and render trailing metric indicator
+		if (element.trailingIndicator) {
+			data.trailingIndicator.className = element.trailingIndicator.className
+				? `action-list-item-trailing-indicator ${element.trailingIndicator.className}`
+				: 'action-list-item-trailing-indicator';
+			data.trailingIndicator.textContent = element.trailingIndicator.label;
+			data.trailingIndicator.style.display = '';
+			data.trailingIndicator.title = '';
+			if (element.trailingIndicator.tooltip) {
+				data.elementDisposables.add(this._hoverService.setupDelayedHover(data.trailingIndicator, { content: element.trailingIndicator.tooltip }));
+			}
+		} else {
+			data.trailingIndicator.className = 'action-list-item-trailing-indicator';
+			data.trailingIndicator.textContent = '';
+			data.trailingIndicator.style.display = 'none';
 		}
 
 		// Clear and render toolbar actions

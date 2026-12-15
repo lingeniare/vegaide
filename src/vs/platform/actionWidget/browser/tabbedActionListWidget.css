@@ -53,8 +53,17 @@
 	margin: 0;
 }
 
-.action-widget .tabbed-action-list-tabbar.filter-collapsible.filter-open .tabbed-action-list-filter-toggle {
+.action-widget .tabbed-action-list-tabbar.filter-collapsible.filter-open .tabbed-action-list-filter-toggle,
+.action-widget .tabbed-action-list-tabbar.filter-collapsible:not(.filter-open) .tabbed-action-list-filter-close {
 	display: none;
+}
+
+/* The close control is part of the expanded search surface, at the field's right edge. */
+.action-widget .tabbed-action-list-tabbar.filter-collapsible.filter-open .tabbed-action-list-filter-close {
+	flex: 0 0 auto;
+	width: 26px;
+	height: 26px;
+	margin-right: 2px;
 }
 
 .action-widget .tabbed-action-list-tabbar .monaco-custom-radio {
