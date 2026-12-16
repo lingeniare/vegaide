@@ -44,7 +44,7 @@ pnpm run gulp vscode-win32-x64-inno-updater
 pnpm run gulp vscode-win32-x64-user-setup
 ```
 
-Установщик будет в `.build\win32-x64\user-setup\VSCodeSetup.exe`. В `..\VSCode-win32-x64\resources\app\product.json` проверьте поле `commit` и наличие `serverDownloadUrlTemplate`. SHA должен совпасть с суффиксом тега `ssh-<SHA>`. Установщик можно разместить на `vega.codes` или в релизе VEGA IDE на GitHub.
+Установщик будет в `.build\win32-x64\user-setup\VSCodeSetup.exe`. В `..\VSCode-win32-x64\resources\app\product.json` проверьте поле `commit` и наличие `serverDownloadUrlTemplate`. SHA должен совпасть с суффиксом тега `ssh-<SHA>`. Установщик можно разместить на `getmyaio.io` или в релизе VEGA IDE на GitHub.
 
 ## 4. Проверить на удалённом хосте
 

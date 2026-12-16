@@ -87,8 +87,8 @@ else {
 			urlProtocol: 'vegaide',
 			reportIssueUrl: 'https://github.com/microsoft/vscode/issues/new',
 			licenseName: 'LicenseRef-proprietary',
-			licenseUrl: 'https://vega.codes/offer',
-			serverLicenseUrl: 'https://vega.codes/offer',
+			licenseUrl: 'https://getmyaio.io/offer',
+			serverLicenseUrl: 'https://getmyaio.io/offer',
 			defaultChatAgent: {
 				extensionId: 'GitHub.copilot',
 				chatExtensionId: 'GitHub.copilot-chat',

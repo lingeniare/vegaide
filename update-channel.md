@@ -1,11 +1,13 @@
 # Канал обновлений VEGA IDE
 
-## Проект канала `vega.codes/ide/release`
+## Проект канала `getmyaio.io/ide/release`
 
 **Предложение к реализации, не запущенный сервис.** На первом этапе поддерживаем
 автообновление Windows x64 User Setup в канале `stable`. Сайт показывает релиз и
 даёт скачать установщик, программа проверяет обновления через существующий
-апдейтер VS Code. Оба используют один каталог опубликованных релизов.
+апдейтер VS Code. Оба используют один каталог опубликованных релизов. Практическая
+схема развёртывания на домене описана в
+[release-site-implementation.md](release-site-implementation.md).
 
 ### Сайт, API и файлы
 
@@ -15,36 +17,40 @@
 | `GET /ide/release/versions/{releaseId}` | Постоянная страница релиза, например `v1.148.1` |
 | `GET /ide/release/download/stable/{platform}` | `302` на текущий установщик для выбранной платформы |
 | `GET /ide/release/api/update/{platform}/{quality}/{commit}` | `200` с метаданными нового пакета или `204` без тела |
+| `GET /ide/release/files/stable/v{version}/{commit}/{filename}` | Неизменяемый файл установщика на том же домене |
 
 Кнопка на `/ide` ведёт на `/ide/release`. Кнопка «Скачать для Windows» на
 странице релиза ведёт на `/ide/release/download/stable/win32-x64-user`. Программа
 не открывает страницу и не скачивает файл по ссылке `stable`: она получает
 **точный неизменяемый URL пакета** из JSON-ответа API.
 
-Файлы можно сначала хранить в GitHub Releases или сразу за CDN на
-`downloads.vega.codes`. Ни сайт, ни API не проксируют установщики и не запрашивают
-GitHub API при каждой проверке. Для страницы допустим короткий кэш с очисткой при
-публикации; для API и редиректа `stable` — `Cache-Control: no-store`; версионные
-файлы на CDN можно кэшировать долго. Маршруты загрузки и проверки публичны, без
-авторизации, переадресации по языку и Cloudflare JS challenge.
+Файлы раздаём на том же домене по версионным URL
+`/ide/release/files/stable/v{version}/{commit}/{filename}`; отдельный поддомен
+`downloads.*` не нужен. Физическим хранилищем может быть object storage/CDN, а на
+первом этапе — GitHub Releases как внешний источник файлов. Ни сайт, ни API не
+проксируют установщики через serverless-обработчики Next.js и не запрашивают GitHub
+API при каждой проверке. Для страницы допустим короткий кэш с очисткой при публикации; для
+API и редиректа `stable` — `Cache-Control: no-store`; версионные файлы можно
+кэшировать долго. Маршруты загрузки и проверки публичны, без авторизации,
+переадресации по языку и Cloudflare JS challenge.
 
 ### Что запрашивает программа
 
 В конфигурацию выпуска добавляем `quality: "stable"`, `updateUrl` и
-`downloadUrl` со значением `https://vega.codes/ide/release` без завершающего
+`downloadUrl` со значением `https://getmyaio.io/ide/release` без завершающего
 слеша. Проверяем, что упакованный инсталлятор содержит также `commit` сборки и
 `target: "user"`. При фоновой проверке встроенный апдейтер сам соберёт запрос:
 
 ```http
 GET /ide/release/api/update/win32-x64-user/stable/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa?bg=true&u=none
-Host: vega.codes
+Host: getmyaio.io
 ```
 
 Пример ответа `200 OK` (URL, commit и хеш условные):
 
 ```json
 {
-  "url": "https://downloads.vega.codes/ide/stable/v1.148.1/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/VEGAIDE-1.148.1-x64-user-setup.exe",
+  "url": "https://getmyaio.io/ide/release/files/stable/v1.148.1/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/VEGAIDE-1.148.1-x64-user-setup.exe",
   "version": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
   "productVersion": "1.148.1",
   "sha256hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
@@ -95,7 +101,7 @@ SHA-256, требования к ОС). Отдельный указатель в
 
 1. Инсталлятор собирается локально (`pnpm run gulp vscode-win32-x64-min` + `vscode-win32-x64-inno-updater` + `vscode-win32-x64-user-setup`, см. AGENTS.md). Пайплайна публикации в репозитории нет.
 2. Релиз публикуется вручную в GitHub Releases репозитория [`lingeniare/vegaide`](https://github.com/lingeniare/vegaide/releases). Пример: `v1.147.0` (2026-11-23), единственный артефакт — `VEGAIDE-1.147.0-x64-user-setup.exe`.
-3. Сайт `vega.codes` — лендинг на Next.js (за Cloudflare). Страница `/ide` содержит кнопку «Скачать IDE для Windows» (`.ide-price-action.download-button`), но она **ни к чему не привязана**: ни в HTML, ни в JS-чанках нет ссылок на файлы или API загрузки — сайт ещё не готов.
+3. Сайт `getmyaio.io` — лендинг на Next.js (за Cloudflare). Страница `/ide` содержит кнопку «Скачать IDE для Windows» (`.ide-price-action.download-button`), но она **ни к чему не привязана**: ни в HTML, ни в JS-чанках нет ссылок на файлы или API загрузки — сайт ещё не готов.
 4. Обновление для пользователя = вручную скачать новый инсталлятор и поставить поверх. Inno Setup поддерживает установку поверх существующей (тот же `AppId`), так что данные и настройки сохраняются.
 
 ## Почему встроенный авто-апдейтер не работает

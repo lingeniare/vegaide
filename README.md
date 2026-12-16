@@ -19,7 +19,7 @@
 | Темы и шрифт | Default Dark/Light | **VEGA Dark / VEGA Light** (по умолчанию), шрифт **Google Sans** |
 | Брендинг | Visual Studio Code | VEGA IDE: имя, иконка, `vegaide://` протокол |
 | Данные и установка | `~/.vscode*` | `~/.vegaide`, `.vegaide-server`, свой mutex и AppUserModelId в Windows — **ставится рядом с VS Code без конфликтов** |
-| Лицензия сборки | Microsoft EULA | [EULA VEGA IDE](https://vega.codes/offer) |
+| Лицензия сборки | Microsoft EULA | [EULA VEGA IDE](https://getmyaio.io/offer) |
 
 Что сохранено без изменений: вся функциональность Code - OSS, технические идентификаторы
 (`github.copilot*`, `provider.id: 'vega'`), GitHub-аутентификация для git/scm (issues,
@@ -76,4 +76,4 @@ pnpm -C extensions\copilot exec vitest --run          :: юнит-тесты р�
 ## License
 
 Код базы Code - OSS — [MIT](LICENSE.txt) (Microsoft). Продукт, бренд и сборки VEGA IDE
-распространяются по [EULA VEGA IDE](https://vega.codes/offer).
+распространяются по [EULA VEGA IDE](https://getmyaio.io/offer).

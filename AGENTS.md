@@ -134,14 +134,14 @@ The setup wizard's license page shows the **VEGA IDE EULA**, not upstream MIT:
 - `LICENSE.rtf` in the repo root wins over `LICENSE.txt` for every installer language (`RootLicenseFileName` in `build/win32/code.iss`). Pure-ASCII RTF via `\uNNNN?` escapes; regenerate with the temp generator, validate by loading in a `System.Windows.Forms.RichTextBox`. `LICENSE.txt` stays MIT — it is still shipped inside the app via `product.json` `licenseFileName` and referenced by the EULA's OSS clause (plus `ThirdPartyNotices.txt`).
 - If a `licenses/` dir is ever created, **every** `[Languages]` entry needs `licenses/LICENSE-<lang>.rtf` — the ISPP check is `DirExists` only, a missing file fails the compile.
 - `copyrightFilter` in `build/filters.ts` excludes `!**/*.rtf` — without it hygiene demands the C-style MS header in the doc.
-- `product.json` license fields: `licenseUrl`/`serverLicenseUrl` = `https://vega.codes/offer` (Help → View License), `licenseName` = `LicenseRef-proprietary` (feeds rpm `License:` and appdata `project_license`/`metadata_license` via `@@LICENSE@@`). Dev fallbacks mirror in `src/vs/platform/product/common/product.ts`.
-- Publisher metadata: `code.iss` `AppPublisher`/`AppPublisherURL`/`AppSupportURL`/`AppUpdatesURL` = Getmyai.io / vega.codes; `rcedit` stamps in `patchWin32DependenciesTask` (`gulpfile.vscode.ts`, `gulpfile.reh.ts`) write `CompanyName: Getmyai.io` + `Copyright (C) 2026 VEGA` into bundled `*.node`/`rg.exe`.
+- `product.json` license fields: `licenseUrl`/`serverLicenseUrl` = `https://getmyaio.io/offer` (Help → View License), `licenseName` = `LicenseRef-proprietary` (feeds rpm `License:` and appdata `project_license`/`metadata_license` via `@@LICENSE@@`). Dev fallbacks mirror in `src/vs/platform/product/common/product.ts`.
+- Publisher metadata: `code.iss` `AppPublisher`/`AppPublisherURL`/`AppSupportURL`/`AppUpdatesURL` = Getmyai.io / getmyaio.io; `rcedit` stamps in `patchWin32DependenciesTask` (`gulpfile.vscode.ts`, `gulpfile.reh.ts`) write `CompanyName: Getmyai.io` + `Copyright (C) 2026 VEGA` into bundled `*.node`/`rg.exe`.
 - `UpdatingVisualStudioCode` in all 13 `build/win32/i18n/messages.*.isl` is the inno_updater.exe progress caption — keep it translated as "VEGA IDE".
 - Legal entity for docs: ИП Филиппов Дмитрий Семенович, ОГРНИП 324595800091282, ИНН 590310081811, mail@vega.chat (source: officevega.com/oferta). Model: free personal/non-commercial + qualifying NCOs, paid for business.
 
 ## Link protection trusted domains
 
-`product.json` `linkProtectionTrustedDomains` ships VEGA/doc domains (`api.vega.chat`, `vega.codes`, `context7.com`, `deepwiki.com`) so the "Trust domain" quick-pick never appears for them. The same list is duplicated in the web-dev templates `build/vite/workbench-vite.html` and `build/rspack/workbench-rspack.html` (embedded `productConfiguration`) — keep them in sync. Entries have no subdomain matching: `https://api.vega.chat` covers any path on that host only; use `https://*.vega.chat` for all subdomains.
+`product.json` `linkProtectionTrustedDomains` ships VEGA/doc domains (`api.vega.chat`, `getmyaio.io`, `context7.com`, `deepwiki.com`) so the "Trust domain" quick-pick never appears for them. The same list is duplicated in the web-dev templates `build/vite/workbench-vite.html` and `build/rspack/workbench-rspack.html` (embedded `productConfiguration`) — keep them in sync. Entries have no subdomain matching: `https://api.vega.chat` covers any path on that host only; use `https://*.vega.chat` for all subdomains.
 
 ## VEGA theme accent color (learned 2026-11)
 

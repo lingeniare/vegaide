@@ -196,9 +196,9 @@
 - **Google Sans** — шрифт по умолчанию, встроен в сборку (включая markdown и notebooks).
 - **Русский язык по умолчанию.** Встроенный языковой пакет `MS-CEINTL.vscode-language-pack-ru`,
   `defaultLocale: "ru"`, брендинг переводится через `ruLabel` / `withRuBrandNames`.
-- **Open VSX** как источник расширений; `linkProtectionTrustedDomains` для api.vega.chat, vega.codes,
+- **Open VSX** как источник расширений; `linkProtectionTrustedDomains` для api.vega.chat, getmyaio.io,
   context7.com, deepwiki.com.
-- **Своя лицензия.** EULA VEGA IDE (`vega.codes/offer`) вместо MIT; `ThirdPartyNotices` обновлён.
+- **Своя лицензия.** EULA VEGA IDE (`getmyaio.io/offer`) вместо MIT; `ThirdPartyNotices` обновлён.
 - **Иконка приложения** — растр `vegaide.png` (терминальное окно на тёмном скруглённом квадрате)
   во всех потребителях: workbench, title bar, onboarding, задачи Windows, веб-манифест.
 
