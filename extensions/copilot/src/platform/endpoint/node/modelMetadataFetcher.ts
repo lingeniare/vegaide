@@ -273,81 +273,93 @@ export class ModelMetadataFetcher extends Disposable implements IModelMetadataFe
 		const requestId = generateUuid();
 		const requestMetadata: RequestMetadata = { type: RequestType.Models, isModelLab: this._isModelLab };
 
-		try {
-			const response = await this._instantiationService.invokeFunction(getRequest, {
-				endpointOrUrl: requestMetadata,
-				secretKey: copilotToken,
-				intent: 'model-access',
-				requestId,
-			});
+		const maxAttempts = 3;
+		for (let attempt = 0; attempt < maxAttempts; attempt++) {
+			try {
+				const response = await this._instantiationService.invokeFunction(getRequest, {
+					endpointOrUrl: requestMetadata,
+					secretKey: copilotToken,
+					intent: 'model-access',
+					requestId,
+				});
 
-			this._lastFetchTime = Date.now();
-			this._logService.info(`Fetched model metadata in ${Date.now() - requestStartTime}ms ${requestId}`);
+				this._lastFetchTime = Date.now();
+				this._logService.info(`Fetched model metadata in ${Date.now() - requestStartTime}ms ${requestId}`);
 
-			if (response.status < 200 || response.status >= 300) {
-				// If we're rate limited and have models, we should just return
-				if (response.status === 429 && this._familyMap.size > 0) {
-					this._logService.warn(`Rate limited while fetching models ${requestId}`);
-					return;
-				}
-				throw new Error(await this._getErrorMessage(`Failed to fetch models (${requestId}): ${(await response.text()) || response.statusText || `HTTP ${response.status}`}`));
-			}
-
-			this._familyMap.clear();
-			this._copilotUtilityModel = undefined;
-
-			const rawData: unknown = (await response.json()).data;
-			// VEGA returns OpenRouter-shaped entries which lack the CAPI
-			// `capabilities` payload; normalize those into the CAPI shape.
-			const data: IModelAPIResponse[] = Array.isArray(rawData)
-				? rawData.flatMap(entry => {
-					if (!isVegaModelEntry(entry)) {
-						return [entry as IModelAPIResponse];
+				if (response.status < 200 || response.status >= 300) {
+					// If we're rate limited and have models, we should just return
+					if (response.status === 429 && this._familyMap.size > 0) {
+						this._logService.warn(`Rate limited while fetching models ${requestId}`);
+						return;
 					}
-					return shouldIncludeVegaModelEntry(entry) ? [toVegaModelInformation(entry)] : [];
-				})
-				: [];
-			// The VEGA catalog has no completion-type models, so the inline
-			// completions provider would fall back to a GitHub engine id.
-			// Advertise a synthetic completion entry backed by the free
-			// router model when the catalog actually offers it.
-			if (Array.isArray(rawData)) {
-				const completionEntry = rawData.find(entry => isVegaModelEntry(entry) && entry.id === VEGA_COMPLETION_MODEL_ID);
-				if (completionEntry && isVegaModelEntry(completionEntry)) {
-					data.push(toVegaCompletionModelInformation(completionEntry));
+					throw new Error(await this._getErrorMessage(`Failed to fetch models (${requestId}): ${(await response.text()) || response.statusText || `HTTP ${response.status}`}`));
 				}
+
+				this._familyMap.clear();
+				this._copilotUtilityModel = undefined;
+
+				const rawData: unknown = (await response.json()).data;
+				// VEGA returns OpenRouter-shaped entries which lack the CAPI
+				// `capabilities` payload; normalize those into the CAPI shape.
+				const data: IModelAPIResponse[] = Array.isArray(rawData)
+					? rawData.flatMap(entry => {
+						if (!isVegaModelEntry(entry)) {
+							return [entry as IModelAPIResponse];
+						}
+						return shouldIncludeVegaModelEntry(entry) ? [toVegaModelInformation(entry)] : [];
+					})
+					: [];
+				// The VEGA catalog has no completion-type models, so the inline
+				// completions provider would fall back to a GitHub engine id.
+				// Advertise a synthetic completion entry backed by the free
+				// router model when the catalog actually offers it.
+				if (Array.isArray(rawData)) {
+					const completionEntry = rawData.find(entry => isVegaModelEntry(entry) && entry.id === VEGA_COMPLETION_MODEL_ID);
+					if (completionEntry && isVegaModelEntry(completionEntry)) {
+						data.push(toVegaCompletionModelInformation(completionEntry));
+					}
+				}
+				if (data.length && !data.some(model => model.is_chat_fallback)) {
+					// The utility/default model must exist; VEGA listings carry no
+					// fallback flag. Prefer stable small tool-capable utility models
+					// over relying on catalog ordering.
+					const fallback = selectVegaUtilityModel(data);
+					if (fallback) {
+						fallback.is_chat_fallback = true;
+						fallback.is_chat_default = true;
+					}
+				}
+				this._requestLogger.logModelListCall(requestId, requestMetadata, data);
+				for (let model of data) {
+					model = await this._hydrateResolvedModel(model);
+					const isCompletionModel = isCompletionModelInformation(model);
+					// The utility model is whatever model is deemed "fallback" by the server
+					if (model.is_chat_fallback && !isCompletionModel) {
+						this._copilotUtilityModel = model;
+					}
+					const family = model.capabilities.family;
+					const familyMap = isCompletionModel ? this._completionsFamilyMap : this._familyMap;
+					if (!familyMap.has(family)) {
+						familyMap.set(family, []);
+					}
+					familyMap.get(family)?.push(model);
+				}
+				this._lastFetchError = undefined;
+				this._onDidModelRefresh.fire();
+				return;
+			} catch (e) {
+				const message = e instanceof Error ? e.message : String(e);
+				const retryable = /ERR_CONNECTION_TIMED_OUT|ERR_CONNECTION_RESET|ETIMEDOUT|ECONNRESET|UND_ERR_|fetch failed/i.test(message);
+				if (retryable && attempt + 1 < maxAttempts) {
+					this._logService.warn(`Transient error fetching models (${requestId}), retrying (${attempt + 1}/${maxAttempts - 1}): ${message}`);
+					await new Promise(resolve => setTimeout(resolve, (attempt + 1) * 1000));
+					continue;
+				}
+				this._logService.error(e, `Failed to fetch models (${requestId})`);
+				this._lastFetchError = e;
+				this._lastFetchTime = 0;
+				return;
 			}
-			if (data.length && !data.some(model => model.is_chat_fallback)) {
-				// The utility/default model must exist; VEGA listings carry no
-				// fallback flag. Prefer stable small tool-capable utility models
-				// over relying on catalog ordering.
-				const fallback = selectVegaUtilityModel(data);
-				if (fallback) {
-					fallback.is_chat_fallback = true;
-					fallback.is_chat_default = true;
-				}
-			}
-			this._requestLogger.logModelListCall(requestId, requestMetadata, data);
-			for (let model of data) {
-				model = await this._hydrateResolvedModel(model);
-				const isCompletionModel = isCompletionModelInformation(model);
-				// The utility model is whatever model is deemed "fallback" by the server
-				if (model.is_chat_fallback && !isCompletionModel) {
-					this._copilotUtilityModel = model;
-				}
-				const family = model.capabilities.family;
-				const familyMap = isCompletionModel ? this._completionsFamilyMap : this._familyMap;
-				if (!familyMap.has(family)) {
-					familyMap.set(family, []);
-				}
-				familyMap.get(family)?.push(model);
-			}
-			this._lastFetchError = undefined;
-			this._onDidModelRefresh.fire();
-		} catch (e) {
-			this._logService.error(e, `Failed to fetch models (${requestId})`);
-			this._lastFetchError = e;
-			this._lastFetchTime = 0;
 		}
 	}
 

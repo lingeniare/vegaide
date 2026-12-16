@@ -14,6 +14,7 @@ import { IAuthenticationService } from '../../../authentication/common/authentic
 import { CopilotToken, createTestExtendedTokenInfo } from '../../../authentication/common/copilotToken';
 import { ICopilotTokenManager } from '../../../authentication/common/copilotTokenManager';
 import { setCopilotToken } from '../../../authentication/common/staticGitHubAuthenticationService';
+import { createVegaTokenInfo, VEGA_API_KEY_PREFIX } from '../../../authentication/common/vega';
 import { getEditorVersionHeaders, IEnvService } from '../../../env/common/envService';
 import { FetchOptions, IAbortController, IFetcherService, PaginationOptions, Response, WebSocketConnection } from '../../../networking/common/fetcherService';
 import { createFakeResponse } from '../../../test/node/fetcher';
@@ -322,5 +323,50 @@ suite('ProxyModelsService', function () {
 		await assert.rejects(loading, error => isCancellationError(error));
 		assert.strictEqual(fetcher.abortCount, 1);
 		accessor.dispose();
+	});
+
+	test('rejects /models responses missing the models array', async function () {
+		const tokenManager = new TestCopilotTokenManager(new CopilotToken(createTestExtendedTokenInfo({ token: 'test-token' })));
+		const fetcher = new ControllableFetcherService();
+		fetcher.queueResponse(200, { data: [{ id: 'openai/gpt-4o' }] });
+		const { accessor, service } = createService(fetcher, tokenManager);
+		try {
+			await assert.rejects(service.ensureModelsLoaded(CancellationToken.None), /Invalid \/models response data/);
+			assert.strictEqual(service.models, undefined);
+			assert.strictEqual(service.nesModels, undefined);
+		} finally {
+			service.dispose();
+			accessor.dispose();
+		}
+	});
+
+	test('returns an empty model list for VEGA tokens without querying /models', async function () {
+		const vegaToken = new CopilotToken(createVegaTokenInfo({
+			accessToken: `${VEGA_API_KEY_PREFIX}test-key`,
+			account: { label: 'vega-user' },
+		}));
+		const tokenManager = new TestCopilotTokenManager(vegaToken);
+		const fetcher = new ControllableFetcherService();
+		const { accessor, service } = createService(fetcher, tokenManager);
+		try {
+			await service.ensureModelsLoaded(CancellationToken.None);
+
+			assert.deepStrictEqual({
+				requestCount: fetcher.requests.length,
+				modelsLoaded: service.modelsLoaded,
+				nesModels: service.nesModels,
+				cursorJumpModels: service.cursorJumpModels,
+				instantApplyModels: service.instantApplyModels,
+			}, {
+				requestCount: 0,
+				modelsLoaded: true,
+				nesModels: [],
+				cursorJumpModels: [],
+				instantApplyModels: [],
+			});
+		} finally {
+			service.dispose();
+			accessor.dispose();
+		}
 	});
 });

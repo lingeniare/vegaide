@@ -565,6 +565,18 @@ export class TabbedModelPicker extends Disposable {
 				ModelComparisonPickerFocusedContext.bindTo(context).set(true);
 				return context;
 			} : undefined,
+			renderListHeader: this._isVegaProduct ? (container, activeTab) => {
+				if (activeTab === MODEL_PICKER_ON_DEVICE_DESTINATION || activeTab === MODEL_PICKER_ROUTERS_DESTINATION) {
+					container.hidden = true;
+					return Disposable.None;
+				}
+				container.classList.add('chat-model-picker-column-header');
+				dom.append(container,
+					dom.$('span.chat-model-picker-column-header-model', undefined, ruLabel(localize('chat.modelPicker.columnHeaderModel', "Model"), 'Модель')),
+					dom.$('span.chat-model-picker-column-header-price', undefined, ruLabel(localize('chat.modelPicker.columnHeaderOutput1M', "Output for 1M"), 'Выход за 1M')),
+				);
+				return Disposable.None;
+			} : undefined,
 			tabLabels: 'auto',
 			overflowLabel: localize('chat.modelPicker.moreProviders', "More Providers"),
 			// Provider tabs are each the only way to reach the models under them, so they are
@@ -1540,12 +1552,12 @@ export class TabbedModelPicker extends Disposable {
 			filterText: `${model.metadata.name} ${model.metadata.id}`,
 			badge: modelBadge?.text ?? routingBadge ?? fusionRecommendedBadge,
 			trailingIndicator: formattedOutputPrice !== undefined ? {
-				label: ruLabel(
-					localize('chat.modelPicker.outputPricePer1M', "Output 1M / {0}", formattedOutputPrice),
-					`Выход 1M / ${formattedOutputPrice}`,
-				),
+				label: formattedOutputPrice,
 				className: 'chat-model-picker-output-price',
-				tooltip: localize('chat.modelPicker.outputPricePer1MTooltip', "Output cost per 1M tokens"),
+				tooltip: ruLabel(
+					localize('chat.modelPicker.outputPricePer1MTooltip', "Output cost per 1M tokens"),
+					'Стоимость вывода за 1M токенов',
+				),
 			} : undefined,
 			additionalBadges: [
 				...(this._getOrganizationDefaultBadges(model, context) ?? []),

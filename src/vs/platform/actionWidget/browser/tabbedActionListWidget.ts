@@ -171,6 +171,8 @@ export interface ITabbedActionListShowOptions<T> {
 	readonly widgetClassNames?: (activeTab: string) => readonly string[];
 	/** Attaches behavior scoped to the popup's `.action-widget` element for its lifetime. */
 	renderWidget?(container: HTMLElement): IDisposable;
+	/** Optional header rendered directly below the tab bar and above the list. */
+	renderListHeader?(container: HTMLElement, activeTab: string): IDisposable;
 	/** Tab whose contents fix the popup's height, so switching tabs scrolls instead of resizing. */
 	readonly sizingTab?: string;
 	/** Remeasures the popup when its content mode changes, without dismissing it or changing its anchor side. */
@@ -803,6 +805,10 @@ export class TabbedActionListWidget extends Disposable {
 						if (options.filterInTabBar && options.collapseFilterInTabBar) {
 							renderDisposables.add(this._collapseFilterInTabBar(tabBar, filterSlot, list.filterInput, this._filterOpenInTabBar || !!listOptions?.focusFilterOnOpen || !!list.filterInput?.value));
 						}
+					}
+					if (options.renderListHeader) {
+						const listHeader = dom.append(bodyContent, dom.$('.tabbed-action-list-header'));
+						renderDisposables.add(options.renderListHeader(listHeader, activeTab));
 					}
 					bodyContent.appendChild(list.domNode);
 					if (list.footerContainer) {

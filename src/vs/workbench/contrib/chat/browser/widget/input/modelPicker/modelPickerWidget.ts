@@ -54,7 +54,7 @@ import { renderChatInputPickerSplit, renderModelChipChevron } from '../chatInput
 import { createManageModelsAction, getModelPickerControlModels, shouldShowManageModelsAction } from './modelPickerItems.js';
 import { requiresNewerVSCode } from './modelPickerItemPrimitives.js';
 import { renderModelConfigurationButton } from './modelPickerConfiguration.js';
-import { getCompactModelPickerIcon } from './modelProviderIcons.js';
+import { getCompactModelPickerIcon, getModelLobeIconClasses } from './modelProviderIcons.js';
 import { ITabbedModelPickerContext, TabbedModelPicker } from './modelPickerTabbedWidget.js';
 import { IModelPickerOpenTrigger, ModelPickerTelemetrySession } from './modelPickerTelemetry.js';
 import { getModelConfigProperty, MODEL_CONFIG_GROUP_EFFORT, whenModelConfigValuesSaved } from './modelPickerModelConfig.js';
@@ -146,6 +146,7 @@ export class ModelPickerWidget extends Disposable {
 	private _contextViewLayer: number | undefined;
 	private _workspaceTrustInitialized = false;
 	private _activatingAfterTrust = false;
+	private _resolvingBuiltInModels = false;
 	private readonly _activatingTimer = this._register(new MutableDisposable());
 
 	private _domNode: HTMLElement | undefined;
@@ -288,7 +289,24 @@ export class ModelPickerWidget extends Disposable {
 
 		// The setup-required state derives from entitlement / sentiment / anonymous
 		// access, so refresh the label when any of those change (e.g. after sign-in).
-		this._register(this._entitlementService.onDidChangeEntitlement(() => this.setSelectedModel(this._selectedModel)));
+		this._register(this._entitlementService.onDidChangeEntitlement(() => {
+			this.setSelectedModel(this._selectedModel);
+			this._ensureBuiltInModelsResolved();
+		}));
+		if (this._defaultAccountService.onDidChangeDefaultAccount) {
+			this._register(this._defaultAccountService.onDidChangeDefaultAccount(account => {
+				if (account) {
+					this._ensureBuiltInModelsResolved();
+				}
+			}));
+		}
+		if (this._defaultAccountService.getDefaultAccount) {
+			void this._defaultAccountService.getDefaultAccount().then(account => {
+				if (account && !this._store.isDisposed) {
+					this._ensureBuiltInModelsResolved();
+				}
+			});
+		}
 		this._register(this._entitlementService.onDidChangeSentiment(() => this._renderLabel()));
 		this._register(this._entitlementService.onDidChangeAnonymous(() => this._renderLabel()));
 		this._register(this._configurationService.onDidChangeConfiguration(e => {
@@ -305,6 +323,27 @@ export class ModelPickerWidget extends Disposable {
 				this._renderLabel();
 			}));
 		}
+	}
+
+	private _ensureBuiltInModelsResolved(): void {
+		if (this._resolvingBuiltInModels || !this._defaultAccountService.currentDefaultAccount) {
+			return;
+		}
+		if (typeof this._languageModelsService.getVendors !== 'function' || typeof this._languageModelsService.selectLanguageModels !== 'function') {
+			return;
+		}
+		if (!this._languageModelsService.getVendors().some(v => v.vendor === COPILOT_VENDOR_ID)) {
+			return;
+		}
+		if (this._languageModelsService.getLanguageModelIds().some(id => this._languageModelsService.lookupLanguageModel(id)?.vendor === COPILOT_VENDOR_ID)) {
+			return;
+		}
+		this._resolvingBuiltInModels = true;
+		void this._languageModelsService.selectLanguageModels({ vendor: COPILOT_VENDOR_ID }).catch(() => {
+			// Best-effort activation/refresh; retries on next open or auth change.
+		}).finally(() => {
+			this._resolvingBuiltInModels = false;
+		});
 	}
 
 	setCompact(compact: IObservable<boolean>): void {
@@ -854,6 +893,9 @@ export class ModelPickerWidget extends Disposable {
 		const availability = this._availability(pickerModels);
 		const restrictedMode = availability.reason === ModelPickerUnavailableReason.Restricted;
 		const unavailable = availability.reason !== undefined;
+		if (!unavailable) {
+			this._ensureBuiltInModelsResolved();
+		}
 		const models = unavailable ? [] : pickerModels;
 		const openModelRouters = unavailable ? undefined : this._getOpenModelRouters();
 		const comparisonModels = unavailable ? [] : this._delegate.getComparisonModels?.();
@@ -1005,13 +1047,20 @@ export class ModelPickerWidget extends Disposable {
 		const minimal = this._minimal?.get() ?? false;
 		const singleButton = presentation.singleButton === true && !comparisonSummary;
 		this._nameButton.classList.toggle('chat-phone-input-chip', singleButton);
+		const lobeIconClasses = !comparisonBusy && !comparisonSummary && shownModel && presentation.showModelIcon && !shownModel.metadata.statusIcon
+			? getModelLobeIconClasses(shownModel)
+			: undefined;
 		const modelIcon = comparisonBusy ? Codicon.loadingCompact : comparisonSummary ? Codicon.compare : shownModel
 			? (presentation.showModelIcon
 				? getCompactModelPickerIcon(shownModel)
 				: shownModel.metadata.statusIcon ? getCompactCodicon(shownModel.metadata.statusIcon) : undefined)
 			: undefined;
-		if (modelIcon && !noModelsAvailable && !singleButton) {
-			nameChildren.push(renderIcon(modelIcon));
+		if (!noModelsAvailable && !singleButton) {
+			if (lobeIconClasses) {
+				nameChildren.push(dom.$('span', { class: lobeIconClasses.join(' '), 'aria-hidden': 'true' }));
+			} else if (modelIcon) {
+				nameChildren.push(renderIcon(modelIcon));
+			}
 		}
 		// A "Models" placeholder (no badge) beats a dead-end label while unavailable — the hover and
 		// dropdown carry the Restricted Mode explanation and the Trust Workspace / Sign In action.

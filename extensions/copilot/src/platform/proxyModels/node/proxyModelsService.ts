@@ -15,6 +15,7 @@ import { autorun, observableFromEvent } from '../../../util/vs/base/common/obser
 import { IAuthenticationService } from '../../authentication/common/authentication';
 import { CopilotToken } from '../../authentication/common/copilotToken';
 import { ICopilotTokenStore } from '../../authentication/common/copilotTokenStore';
+import { isVegaAuthSession } from '../../authentication/common/vega';
 import { ICAPIClientService } from '../../endpoint/common/capiClient';
 import { getEditorVersionHeaders, IEnvService } from '../../env/common/envService';
 import { WireTypes } from '../../inlineEdits/common/dataTypes/inlineEditsModelsTypes';
@@ -136,6 +137,10 @@ export class ProxyModelsService extends Disposable implements IProxyModelsServic
 	}
 
 	private async _fetchLatestModels(copilotToken: CopilotToken, token: CancellationToken): Promise<WireTypes.ModelList.t> {
+		if (copilotToken.sku === 'vega' || isVegaAuthSession({ accessToken: copilotToken.token })) {
+			return { models: [] };
+		}
+
 		const url = `${this._capiClient.proxyBaseURL}/models`;
 
 		const abortController = this._fetchService.makeAbortController();

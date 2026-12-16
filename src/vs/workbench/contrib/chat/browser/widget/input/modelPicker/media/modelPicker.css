@@ -104,6 +104,10 @@
 	margin-left: var(--vscode-spacing-size60);
 }
 
+.chat-input-picker-item .action-label.model-picker-split .model-picker-section .chat-model-lobe-icon + .chat-input-picker-label {
+	margin-left: 6px;
+}
+
 .chat-input-picker-item .action-label.model-picker-split.disabled .model-picker-section {
 	cursor: default;
 }
@@ -632,6 +636,33 @@
 	color: var(--vscode-foreground);
 	background-color: color-mix(in srgb, var(--vscode-button-background) 60%, transparent);
 	box-shadow: inset 0 0 0 var(--vscode-strokeThickness) var(--vscode-contrastActiveBorder, transparent);
+}
+
+.action-widget .chat-model-picker-tabbed .monaco-list-row.action.chat-model-picker-current,
+.action-widget .chat-model-picker-tabbed .monaco-list-row.action.chat-model-picker-current:hover,
+.action-widget .chat-model-picker-tabbed .monaco-list-row.action.chat-model-picker-current.focused {
+	box-shadow: inset 0 0 0 var(--vscode-strokeThickness, 1px) var(--vscode-focusBorder);
+}
+
+.action-widget.chat-model-picker-widget .chat-model-picker-column-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--vscode-spacing-size100, 8px);
+	margin: var(--vscode-spacing-size40, 4px) var(--vscode-spacing-size60, 6px) var(--vscode-spacing-size20, 2px);
+	padding: var(--vscode-spacing-size40, 4px) 28px var(--vscode-spacing-size40, 4px) var(--vscode-spacing-size100, 8px);
+	border-top: var(--vscode-strokeThickness, 1px) solid var(--vscode-menu-separatorBackground, var(--vscode-editorWidget-border));
+	border-bottom: var(--vscode-strokeThickness, 1px) solid var(--vscode-menu-separatorBackground, var(--vscode-editorWidget-border));
+	color: var(--vscode-descriptionForeground);
+	font-size: var(--vscode-fontSize-label2, 11px);
+	font-weight: var(--vscode-fontWeight-medium, 500);
+	line-height: 1.2;
+	user-select: none;
+}
+
+.action-widget.chat-model-picker-widget .chat-model-picker-column-header-price {
+	margin-left: auto;
+	white-space: nowrap;
 }
 
 .action-widget .chat-model-picker-tabbed .monaco-list-row.action.checked .title {

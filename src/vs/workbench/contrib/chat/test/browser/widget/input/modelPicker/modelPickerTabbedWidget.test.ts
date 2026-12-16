@@ -3631,7 +3631,7 @@ suite('TabbedModelPicker', () => {
 		}, {
 			tab: { ariaLabel: 'VEGA', label: 'VEGA', hasIcon: false, hasVegaClass: true },
 			rows: ['Priced', 'First', 'Fixed', 'Second'],
-			outputPrice: 'Output 1M / $56.78',
+			outputPrice: '$56.78',
 			multiplierInRow: false,
 			detailsLabel: '',
 			pricingCaption: '$ per 1M tokens',

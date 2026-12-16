@@ -27,9 +27,29 @@
 	background-size: contain;
 }
 
+.model-picker-split .chat-model-lobe-icon {
+	display: inline-flex;
+	flex: 0 0 auto;
+	align-items: center;
+	justify-content: center;
+	width: 14px;
+	height: 14px;
+	color: currentColor;
+}
+
+.model-picker-split .chat-model-lobe-icon::before {
+	content: '';
+	display: inline-block;
+	width: 14px;
+	height: 14px;
+	background-position: center;
+	background-repeat: no-repeat;
+	background-size: contain;
+}
+
 .chat-model-lobe-icon-claude::before { background-image: url('./lobehub/claude.svg'); }
 .chat-model-lobe-icon-gemini::before { background-image: url('./lobehub/gemini.svg'); }
-.chat-model-lobe-icon-google::before { background-image: url('./lobehub/google.svg'); }
+.chat-model-lobe-icon-google::before { background-image: url('./lobehub/google-lobe.svg'); }
 .chat-model-lobe-icon-deepseek::before { background-image: url('./lobehub/deepseek.svg'); }
 .chat-model-lobe-icon-qwen::before { background-image: url('./lobehub/qwen.svg'); }
 .chat-model-lobe-icon-microsoft::before { background-image: url('./lobehub/microsoft.svg'); }
