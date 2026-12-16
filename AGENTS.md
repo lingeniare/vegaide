@@ -107,6 +107,16 @@ Fallbacks that bypass product.json also carry VEGA values: `product.ts` (out-of-
 - Unit tests: `scripts\test.bat <path-to-test.ts>` (run through `cmd //c` from bash); Electron is downloaded on first run. Tests run against `out/`, so rebuild after edits.
 - On a machine with 125% display scaling, outline/border assertions of exactly `1px` fail with `0.8px` (1 css px snaps to 1 device px = 0.8 css px at devicePixelRatio 1.25). This reproduces on byte-identical upstream test files (e.g. `menu.test.ts`) — environmental, not a regression.
 
+## Dependency updates / Dependabot (learned 2026-12)
+
+- Repo enforces pnpm `minimumReleaseAge` (~7 days): freshly published versions fail resolution/policy checks. Pin the newest *mature* fixed version (check `npm view <pkg> time`), never relax the policy or `minimumReleaseAgeExclude` for third-party packages.
+- Overrides live in each workspace's own `pnpm-workspace.yaml` (`overrides:`) — root, `build/`, `remote/` are three separate pnpm workspaces with separate lockfiles; `pnpm install` at root runs the nested install of the other two via `build/npm/postinstall.ts`.
+- If the policy check rejects entries already inside a committed lockfile (e.g. a merged Dependabot PR pinned a too-new version), `pnpm install` refuses to re-resolve: run `pnpm clean --lockfile && pnpm install --lockfile-only` in that workspace. Note `clean --lockfile` also deletes `node_modules` dirs there.
+- `allowBuilds` in `pnpm-workspace.yaml` pins exact versions (`'@parcel/watcher@2.6.0': true`); when re-resolution shifts a native package's version, pnpm fails with `ERR_PNPM_IGNORED_BUILDS` — add the new version pin alongside the old one (each workspace has its own list; root and remote can need different versions simultaneously).
+- Transitive-dep CVE fixes: use `pnpm update --package-lock-only` inside npm-lockfile dirs (`build/agent-sdk/agents/claude`), or `overrides` for pnpm workspaces. Forcing a transitive major via override (e.g. tar 7→8 for `@vscode/sqlite3`'s install script) is acceptable for install-time-only consumers.
+- The bundled TypeScript (`node_modules/.bin/tsc` v7 native) enforces package.json `exports` encapsulation even for `module: commonjs` deep imports — use a package's documented subpath exports (e.g. `image-size/fromFile`), not `dist/` paths.
+- Align with upstream `microsoft/vscode` on unfixable majors: msal-node stays 5.x because 7.x removed the custom-loopback-client API the microsoft-authentication URI-handler flow needs, and upstream ships 5.x too; russh in `cli/` is the microsoft/vscode-russh git fork — its version lineage is controlled upstream, dependabot alerts against upstream russh version numbers can't be fixed client-side.
+
 ## Windows packaging (learned 2026-11)
 
 Local sequence for a win32-x64 installer (mirrors `product-build-win32-compile.yml` + `codesign.ts`, minus signing):
