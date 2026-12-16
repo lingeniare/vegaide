@@ -209,6 +209,63 @@ suite('AskQuestionsTool - invoke', () => {
 		assert.strictEqual(appendedCarousel.draftCollapsed, undefined);
 	});
 
+	test('shows the question text as the card title, not the machine-readable header', async () => {
+		let appendedCarousel: ChatQuestionCarouselData | undefined;
+		const request = {
+			id: 'request-1',
+			message: { text: '' },
+			modeInfo: undefined,
+			response: undefined,
+			terminalExecutionId: undefined,
+		};
+		const chatService = {
+			getSession: () => ({
+				getRequests: () => [request],
+			}),
+			appendProgress: (_request: unknown, progress: ChatQuestionCarouselData) => {
+				appendedCarousel = progress;
+			},
+			onDidReceiveQuestionCarouselAnswer: Event.None,
+		} as unknown as IChatService;
+		const tool = store.add(new AskQuestionsTool(
+			chatService,
+			NullTelemetryService,
+			new NullLogService(),
+			new TestConfigurationService()
+		));
+		const tokenSource = new CancellationTokenSource();
+
+		const invokePromise = tool.invoke({
+			parameters: {
+				questions: [
+					{ header: 'prompt_kind', question: 'What did you send to Sheets, and what did you see while it answered?' },
+					{ header: 'recipients', question: 'Who should receive this email?', options: [{ label: 'Team' }, { label: 'Manager' }] },
+				],
+			},
+			context: { sessionResource: URI.parse('test://session') },
+			chatRequestId: 'request-1',
+		} as never, undefined as never, { report: () => { } }, tokenSource.token);
+
+		assert.ok(appendedCarousel, 'expected question carousel to be appended');
+		assert.deepStrictEqual(
+			appendedCarousel.questions.map(q => q.title),
+			[
+				'What did you send to Sheets, and what did you see while it answered?',
+				'Who should receive this email?',
+			]
+		);
+		assert.deepStrictEqual(
+			appendedCarousel.questions.map(q => q.message),
+			[
+				'What did you send to Sheets, and what did you see while it answered?',
+				'Who should receive this email?',
+			]
+		);
+
+		tokenSource.cancel();
+		await assert.rejects(invokePromise, error => error instanceof CancellationError);
+	});
+
 	test('uses externally notified answers instead of showing skipped', async () => {
 		let appendedCarousel: ChatQuestionCarouselData | undefined;
 		const onDidReceiveQuestionCarouselAnswer = new Emitter<{ requestId: string; resolveId: string; answers: IChatQuestionAnswers | undefined }>();

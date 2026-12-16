@@ -999,6 +999,7 @@ export class GettingStartedPage extends EditorPane {
 			this.chatEntitlementService,
 			this.defaultAccountService,
 			this.contextMenuService,
+			this.notificationService,
 		);
 		this.categoriesSlideDisposables.add(agentsBanner.disposables);
 		footerChildren.push(agentsBanner.element);

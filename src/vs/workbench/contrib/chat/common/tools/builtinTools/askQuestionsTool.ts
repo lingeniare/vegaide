@@ -36,30 +36,14 @@ export const AUTOPILOT_ASK_USER_RESPONSE =
 export const AskQuestionsToolId = 'vscode_askQuestions';
 
 // Soft limits are used in the schema to guide the model
-// Hard limits are more lenient and used to truncate if the model overshoots
 //
 // Example text at each limit:
-// - header soft (50 chars):        "Which database engine do you want to use for this?"
-// - header hard (75 chars):        "Which database engine and connection pooling strategy do you want to use here?"
+// - header soft (50 chars):        "database_engine"
 // - question soft (200 chars):     "What testing framework would you like to use for this project? Consider factors like your team's familiarity, community support, and integration with your existing CI/CD pipeline when making a choice."
 const SoftLimits = {
 	header: 50,
 	question: 200
 } as const;
-
-const HardLimits = {
-	header: 75,
-} as const;
-
-function truncateToLimit(value: string | undefined, limit: number): string | undefined {
-	if (value === undefined) {
-		return undefined;
-	}
-	if (value.length > limit) {
-		return value.slice(0, limit - 3) + '...';
-	}
-	return value;
-}
 
 export interface IQuestionOption {
 	readonly label: string;
@@ -96,12 +80,12 @@ export function createAskQuestionsToolData(): IToolData {
 		properties: {
 			header: {
 				type: 'string',
-				description: `Short identifier for the question. Must be unique so answers can be mapped back to the question. Maximum ${SoftLimits.header} characters.`,
+				description: `Short machine-readable identifier for the question, used only to map answers back to it. It is not shown to the user, so it may be a snake_case key such as "database_engine". Must be unique within the questions array. Maximum ${SoftLimits.header} characters.`,
 				maxLength: SoftLimits.header
 			},
 			question: {
 				type: 'string',
-				description: `The question text to display to the user. Keep it concise, ideally one sentence. Maximum ${SoftLimits.question} characters.`,
+				description: `The actual question to display to the user as the card heading. It must be a complete, self-contained question that makes sense on its own, ideally one sentence ending with a question mark. Do not write a statement, a preamble, or a reference to context the user cannot see. Maximum ${SoftLimits.question} characters.`,
 				maxLength: SoftLimits.question
 			},
 			multiSelect: {
@@ -163,7 +147,7 @@ export function createAskQuestionsToolData(): IToolData {
 		icon: ThemeIcon.fromId(Codicon.question.id),
 		displayName: localize('tool.askQuestions.displayName', 'Ask Clarifying Questions'),
 		userDescription: localize('tool.askQuestions.userDescription', 'Ask structured clarifying questions using single select, multi-select, or freeform inputs to collect task requirements before proceeding.'),
-		modelDescription: 'Use this tool to ask the user a small number of clarifying questions before proceeding. Provide the questions array with concise headers and prompts. Use options for fixed choices, set multiSelect when multiple selections are allowed. Users can always provide a freeform text answer alongside options unless you set allowFreeformInput to false.',
+		modelDescription: 'Use this tool to ask the user a small number of clarifying questions before proceeding. Each question needs a short machine-readable header (a key used only to map the answer back, never shown to the user) and a question field containing the actual question the user will read as the card heading, written as a complete self-contained question. Use options for fixed choices, set multiSelect when multiple selections are allowed. Users can always provide a freeform text answer alongside options unless you set allowFreeformInput to false.',
 		source: ToolDataSource.Internal,
 		inputSchema
 	};
@@ -287,13 +271,13 @@ export class AskQuestionsTool extends Disposable implements IToolImpl {
 		}
 
 		const questionCount = questions.length;
-		const headers = questions.map(q => q.header).join(', ');
+		const questionTexts = questions.map(q => q.question).join(', ');
 		const message = questionCount === 1
-			? localize('askQuestionsTool.invocation.single', 'Asking a question ({0})', headers)
-			: localize('askQuestionsTool.invocation.multiple', 'Asking {0} questions ({1})', questionCount, headers);
+			? localize('askQuestionsTool.invocation.single', 'Asking a question ({0})', questionTexts)
+			: localize('askQuestionsTool.invocation.multiple', 'Asking {0} questions ({1})', questionCount, questionTexts);
 		const pastMessage = questionCount === 1
-			? localize('askQuestionsTool.invocation.single.past', 'Asked a question ({0})', headers)
-			: localize('askQuestionsTool.invocation.multiple.past', 'Asked {0} questions ({1})', questionCount, headers);
+			? localize('askQuestionsTool.invocation.single.past', 'Asked a question ({0})', questionTexts)
+			: localize('askQuestionsTool.invocation.multiple.past', 'Asked {0} questions ({1})', questionCount, questionTexts);
 
 		return {
 			invocationMessage: new MarkdownString(message),
@@ -403,18 +387,18 @@ export class AskQuestionsTool extends Disposable implements IToolImpl {
 			}
 		}
 
-		// Use a stable UUID as the internal ID to avoid collisions when truncating headers
-		// The original header is preserved in idToHeaderMap for answer correlation
+		// Use a stable UUID as the internal ID to avoid collisions between questions
+		// The original header is preserved in idToHeaderMap for answer correlation.
+		// The header is a machine-readable key and is never shown to the user; the
+		// question text itself becomes the card heading so the user sees what is
+		// being asked. The renderer de-duplicates the body copy of the message.
 		const internalId = `${resolveId}:${index}`;
 		idToHeaderMap.set(internalId, question.header);
-
-		// Truncate header for display only
-		const displayTitle = truncateToLimit(question.header, HardLimits.header) ?? question.header;
 
 		return {
 			id: internalId,
 			type,
-			title: displayTitle,
+			title: question.question,
 			message: question.question,
 			detailedMessage: question.message,
 			options: question.options?.map(opt => ({

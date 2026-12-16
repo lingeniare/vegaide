@@ -19,6 +19,7 @@ import { TestConfigurationService, TestExperimentConfigurationService } from '..
 import { IContextMenuService } from '../../../../../../platform/contextview/browser/contextView.js';
 import { IDefaultAccountService } from '../../../../../../platform/defaultAccount/common/defaultAccount.js';
 import { NullLogService } from '../../../../../../platform/log/common/log.js';
+import { INotificationService } from '../../../../../../platform/notification/common/notification.js';
 import { InMemoryStorageService } from '../../../../../../platform/storage/common/storage.js';
 import { NullTelemetryService } from '../../../../../../platform/telemetry/common/telemetryUtils.js';
 import { TestExperimentTriggerTelemetryService } from '../../../../../../platform/telemetry/test/common/experimentTriggerTestUtils.js';
@@ -81,6 +82,7 @@ suite('AgentsBanner', () => {
 			chatEntitlementService,
 			defaultAccountService,
 			new class extends mock<IContextMenuService>() { }(),
+			new class extends mock<INotificationService>() { }(),
 		);
 		store.add(banner.disposables);
 		const button = banner.element.querySelector('button')!;
@@ -448,6 +450,7 @@ suite('AgentsBanner graphic', () => {
 			chatEntitlementService,
 			accountService,
 			contextMenuService,
+			new class extends mock<INotificationService>() { }(),
 		);
 		store.add(banner.disposables);
 		const setConfiguration = async (key: string, value: string | boolean) => {
@@ -700,6 +703,7 @@ suite('AgentsBanner graphic', () => {
 			}(),
 			defaultAccountService,
 			new class extends mock<IContextMenuService>() { }(),
+			new class extends mock<INotificationService>() { }(),
 		);
 		store.add(banner.disposables);
 
@@ -760,6 +764,7 @@ suite('AgentsBanner sign-in card', () => {
 					menus.push(delegate);
 				}
 			}(),
+			new class extends mock<INotificationService>() { }(),
 		);
 		store.add(banner.disposables);
 		const button = banner.element.querySelector<HTMLButtonElement>('.agents-banner-button')!;

@@ -39,6 +39,38 @@ const JSON_HEADERS = { ...VEGA_ATTRIBUTION_HEADERS, 'Content-Type': 'application
 /** Bounds every API call so a slow or unreachable api.vega.chat fails fast instead of freezing the sign-in UI. */
 const REQUEST_TIMEOUT_MS = 15_000;
 
+/** Retries for transient network failures (connect timeouts, resets) before giving up. */
+const MAX_NETWORK_RETRIES = 3;
+
+/** Base delay between network retries; grows linearly with the attempt number. */
+const NETWORK_RETRY_DELAY_MS = 1_000;
+
+function isRetryableNetworkError(error: unknown): boolean {
+	if (error instanceof VegaApiError) {
+		return error.status >= 500;
+	}
+	// fetch() rejects with TypeError('fetch failed') on connect timeouts/resets;
+	// the underlying cause carries the socket-level code.
+	const cause = (error as { cause?: { code?: string } })?.cause;
+	return typeof cause?.code === 'string' && cause.code.startsWith('UND_ERR_');
+}
+
+async function withNetworkRetry<T>(operation: () => Promise<T>): Promise<T> {
+	let lastError: unknown;
+	for (let attempt = 0; attempt <= MAX_NETWORK_RETRIES; attempt++) {
+		try {
+			return await operation();
+		} catch (error) {
+			lastError = error;
+			if (attempt === MAX_NETWORK_RETRIES || !isRetryableNetworkError(error)) {
+				throw error;
+			}
+			await new Promise(resolve => setTimeout(resolve, NETWORK_RETRY_DELAY_MS * (attempt + 1)));
+		}
+	}
+	throw lastError;
+}
+
 export class VegaApiError extends Error {
 	constructor(
 		message: string,
@@ -51,12 +83,13 @@ export class VegaApiError extends Error {
 }
 
 async function postJson<T>(url: string, body: unknown, bearer?: string): Promise<T> {
-	const response = await fetch(url, {
-		method: 'POST',
-		headers: { ...JSON_HEADERS, ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}) },
-		body: JSON.stringify(body),
-		signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-	});
+	return withNetworkRetry(async () => {
+		const response = await fetch(url, {
+			method: 'POST',
+			headers: { ...JSON_HEADERS, ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}) },
+			body: JSON.stringify(body),
+			signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+		});
 	if (!response.ok) {
 		let code: string | undefined;
 		let message = `${response.status} ${response.statusText}`;
@@ -71,10 +104,11 @@ async function postJson<T>(url: string, body: unknown, bearer?: string): Promise
 			}
 		} catch {
 			// keep the HTTP status message
-		}
+			}
 		throw new VegaApiError(message, response.status, code);
-	}
-	return response.json() as Promise<T>;
+		}
+		return response.json() as Promise<T>;
+	});
 }
 
 export interface IVegaDeviceCodeResponse {
@@ -107,32 +141,34 @@ export type VegaDeviceTokenResult =
  * `interval`, `expires_in` and cancellation.
  */
 export async function pollDeviceToken(deviceCode: string): Promise<VegaDeviceTokenResult> {
-	const response = await fetch(`${VEGA_API_ORIGIN}/api/auth/device/token`, {
-		method: 'POST',
-		headers: JSON_HEADERS,
-		signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-		body: JSON.stringify({
-			grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
-			device_code: deviceCode,
-			client_id: VEGA_CLIENT_ID,
-		}),
+	return withNetworkRetry(async () => {
+		const response = await fetch(`${VEGA_API_ORIGIN}/api/auth/device/token`, {
+			method: 'POST',
+			headers: JSON_HEADERS,
+			signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+			body: JSON.stringify({
+				grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+				device_code: deviceCode,
+				client_id: VEGA_CLIENT_ID,
+			}),
+		});
+		const data = await response.json() as { access_token?: string; error?: string };
+		if (response.ok && typeof data.access_token === 'string' && data.access_token) {
+			return { kind: 'success', accessToken: data.access_token };
+		}
+		switch (data?.error) {
+			case 'authorization_pending':
+				return { kind: 'pending' };
+			case 'slow_down':
+				return { kind: 'slowDown' };
+			case 'access_denied':
+				return { kind: 'denied' };
+			case 'expired_token':
+				return { kind: 'expired' };
+			default:
+				throw new VegaApiError(data?.error ?? `${response.status} ${response.statusText}`, response.status);
+		}
 	});
-	const data = await response.json() as { access_token?: string; error?: string };
-	if (response.ok && typeof data.access_token === 'string' && data.access_token) {
-		return { kind: 'success', accessToken: data.access_token };
-	}
-	switch (data?.error) {
-		case 'authorization_pending':
-			return { kind: 'pending' };
-		case 'slow_down':
-			return { kind: 'slowDown' };
-		case 'access_denied':
-			return { kind: 'denied' };
-		case 'expired_token':
-			return { kind: 'expired' };
-		default:
-			throw new VegaApiError(data?.error ?? `${response.status} ${response.statusText}`, response.status);
-	}
 }
 
 export interface IVegaAppKey {
@@ -161,16 +197,18 @@ export interface IVegaAccountInfo {
 
 /** Resolves a displayable account identity for the signed-in user. */
 export async function getAccountInfo(apiKey: string): Promise<IVegaAccountInfo> {
-	const response = await fetch(`${VEGA_API_ORIGIN}/api/v1/account`, {
-		headers: { ...VEGA_ATTRIBUTION_HEADERS, Accept: 'application/json', Authorization: `Bearer ${apiKey}` },
-		signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+	return withNetworkRetry(async () => {
+		const response = await fetch(`${VEGA_API_ORIGIN}/api/v1/account`, {
+			headers: { ...VEGA_ATTRIBUTION_HEADERS, Accept: 'application/json', Authorization: `Bearer ${apiKey}` },
+			signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+		});
+		if (!response.ok) {
+			throw new VegaApiError(`${response.status} ${response.statusText}`, response.status);
+		}
+		const data = await response.json() as { id?: string; user_id?: string; email?: string; name?: string };
+		return {
+			id: data.user_id ?? data.id ?? VEGA_CLIENT_ID,
+			label: data.email ?? data.name ?? 'VEGA IDE',
+		};
 	});
-	if (!response.ok) {
-		throw new VegaApiError(`${response.status} ${response.statusText}`, response.status);
-	}
-	const data = await response.json() as { id?: string; user_id?: string; email?: string; name?: string };
-	return {
-		id: data.user_id ?? data.id ?? VEGA_CLIENT_ID,
-		label: data.email ?? data.name ?? 'VEGA IDE',
-	};
 }

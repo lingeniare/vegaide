@@ -70,11 +70,11 @@ import '../../../../../browser/widget/input/modelPicker/media/modelPicker.css';
 import { NullTelemetryService } from '../../../../../../../../platform/telemetry/common/telemetryUtils.js';
 import { TestDialogService } from '../../../../../../../../platform/dialogs/test/common/testDialogService.js';
 
-function model(id: string, configurable = true): ILanguageModelChatMetadataAndIdentifier {
+function model(id: string, name?: string, configurable = true): ILanguageModelChatMetadataAndIdentifier {
 	return {
 		identifier: `copilot/${id}`,
 		metadata: upcastPartial<ILanguageModelChatMetadata>({
-			id, name: id, family: id, vendor: 'copilot', version: '1',
+			id, name: name ?? id, family: id, vendor: 'copilot', version: '1',
 			maxContextWindowTokens: 200000,
 			tooltip: 'Model information.',
 			configurationSchema: configurable ? {
@@ -127,7 +127,7 @@ function createAutoModel(): ILanguageModelChatMetadataAndIdentifier {
 }
 
 function createHydraFusionModel(): ILanguageModelChatMetadataAndIdentifier {
-	const hydra = model('hydrafusion', false);
+	const hydra = model('hydrafusion', undefined, false);
 	return { ...hydra, metadata: { ...hydra.metadata, name: 'HydraFusion', modelGroup: { id: 'copilotcli' }, detail: 'Research preview', tooltip: 'HydraFusion routes the first eligible turn and may use multiple models.' } };
 }
 
@@ -159,13 +159,13 @@ function createFusionModel(): ILanguageModelChatMetadataAndIdentifier {
 }
 
 function createHydraFusionMaxModel(): ILanguageModelChatMetadataAndIdentifier {
-	const max = model('hydrafusion-max', false);
+	const max = model('hydrafusion-max', undefined, false);
 	return { ...max, metadata: { ...max.metadata, name: 'HydraFusion Max', modelGroup: { id: 'copilotcli' }, detail: 'Research preview', tooltip: 'HydraFusion Max routes the first eligible turn and may use multiple models.' } };
 }
 
 suite('TabbedModelPicker', () => {
 	const disposables = ensureNoDisposablesAreLeakedInTestSuite();
-	const models = [model('First'), model('Second'), model('Fixed', false)];
+	const models = [model('First'), model('Second'), model('Fixed', undefined, false)];
 	let vegaApiKeyCounter = 0;
 
 	function createPicker(options: {
@@ -520,7 +520,7 @@ suite('TabbedModelPicker', () => {
 		const hides: boolean[] = [];
 		disposables.add(picker.onDidHide(event => hides.push(event.finishedComparison)));
 		const filterInput = element<HTMLInputElement>(popup, 'input.action-list-filter-input');
-		const sortAction = element(popup, '.action-list-filter-actions .action-label');
+		const sortAction = element(popup, '.tabbed-action-list-tabbar-action[data-id="sortByCost"]');
 		assert.deepStrictEqual({
 			actions: [...popup.querySelectorAll<HTMLElement>('.tabbed-action-list-tabbar > .tabbed-action-list-tabbar-action')].map(action => action.dataset.id),
 			addProvider: !!popup.querySelector('[data-id="addProvider"]'),
@@ -535,7 +535,7 @@ suite('TabbedModelPicker', () => {
 				pressed: sortAction.getAttribute('aria-pressed'),
 			},
 		}, {
-			actions: ['comparison'],
+			actions: ['comparison', 'sortByCost'],
 			addProvider: true,
 			comparison: 'false',
 			footer: 'Send Query to Multiple Models',
@@ -544,7 +544,7 @@ suite('TabbedModelPicker', () => {
 				combobox: 'combobox',
 			},
 			sort: {
-				ariaLabel: 'Sorted by name — switch to sort by cost, low to high',
+				ariaLabel: 'Sorted by name — switch to sort by cost, high to low',
 				pressed: 'false',
 			},
 		});
@@ -1706,7 +1706,7 @@ suite('TabbedModelPicker', () => {
 		const router: ILanguageModelChatMetadataAndIdentifier = {
 			identifier: 'copilot/model-router:daily',
 			metadata: {
-				...model('Daily Driver', false).metadata, id: 'model-router:daily', detail: 'Model router', tooltip: 'First to build, Second for quick questions.',
+				...model('Daily Driver', undefined, false).metadata, id: 'model-router:daily', detail: 'Model router', tooltip: 'First to build, Second for quick questions.',
 				detailsResource: resource, modelRouterRoutes: [{ name: 'build', model: 'First', effort: 'high' }, { model: 'Second' }],
 			},
 		};
@@ -1733,7 +1733,7 @@ suite('TabbedModelPicker', () => {
 		const resource = URI.file('/routers/daily.model-router.yaml');
 		const router: ILanguageModelChatMetadataAndIdentifier = {
 			identifier: 'copilot/model-router:daily',
-			metadata: { ...model('Daily Driver', false).metadata, id: 'model-router:daily', detailsResource: resource, modelRouterRoutes: [{ model: 'First' }] },
+			metadata: { ...model('Daily Driver', undefined, false).metadata, id: 'model-router:daily', detailsResource: resource, modelRouterRoutes: [{ model: 'First' }] },
 		};
 		const edited: string[] = [];
 		const { popup, picker, openedEditors } = createPicker({ models: [...models, router], selectedModelId: router.identifier, onEditModelRouter: file => edited.push(file.toString()) });
@@ -2008,7 +2008,7 @@ suite('TabbedModelPicker', () => {
 	}
 
 	test('HydraFusion without an Auto to join is a plain entry of its own, without a description or flyout', () => {
-		const auto = model('auto', false);
+		const auto = model('auto', undefined, false);
 		const hydra = createHydraFusionModel();
 		const result = createPicker({ models: [auto, hydra, ...models], selectedModelId: auto.identifier });
 		const row = Array.from(result.popup.querySelectorAll<HTMLElement>('.chat-model-picker-model'))
@@ -3041,7 +3041,7 @@ suite('TabbedModelPicker', () => {
 
 	for (const { name, routing, requested, expected } of [
 		{ name: 'Auto with tiers', routing: [createAutoModel()], requested: 'auto', expected: { model: 'Auto', groups: ['Optimize for'] } },
-		{ name: 'Auto without a schema', routing: [model('auto', false)], requested: 'auto', expected: { model: 'auto', groups: [] } },
+		{ name: 'Auto without a schema', routing: [model('auto', undefined, false)], requested: 'auto', expected: { model: 'auto', groups: [] } },
 		{ name: 'HydraFusion as Fusion\'s tier', routing: [createFusionModel(), createHydraFusionModel()], requested: 'hydrafusion', expected: { model: copilotFusionName, groups: ['Effort Level'] } },
 		{ name: 'HydraFusion with Default and Max', routing: [createAutoModel(), createHydraFusionModel(), createHydraFusionMaxModel()], requested: 'hydrafusion-max', expected: { model: 'HydraFusion', groups: ['Copilot Fusion effort level'] } },
 		{ name: 'HydraFusion without HydraFusion Max', routing: [createAutoModel(), createHydraFusionModel()], requested: 'hydrafusion', expected: undefined },
@@ -3082,7 +3082,7 @@ suite('TabbedModelPicker', () => {
 		return {
 			identifier: `copilot/${id}`,
 			metadata: {
-				...model(name, false).metadata, id, detail: 'Model router', tooltip: description,
+				...model(name, undefined, false).metadata, id, detail: 'Model router', tooltip: description,
 				detailsResource: URI.file(`/routers/${name.toLowerCase()}.model-router.yaml`), modelRouterRoutes: [{ model: 'First' }, { model: 'Second' }],
 			},
 		};
@@ -3198,15 +3198,15 @@ suite('TabbedModelPicker', () => {
 		const keyboardFocus = visibility(other);
 		widget.classList.remove('keyboard-navigation');
 		assert.deepStrictEqual({ initial, pointerFocus, keyboardFocus, afterKeyboard: visibility(other) }, {
-			initial: { current: 'visible', other: 'hidden' },
-			pointerFocus: 'hidden',
+			initial: { current: 'visible', other: 'visible' },
+			pointerFocus: 'visible',
 			keyboardFocus: 'visible',
-			afterKeyboard: 'hidden',
+			afterKeyboard: 'visible',
 		});
 	});
 
 	test('all rows offer effective values as a configuration button without selecting the model', () => {
-		const unknown = model('Unknown', false);
+		const unknown = model('Unknown', undefined, false);
 		const result = createPicker({
 			models: [...models, {
 				...unknown, metadata: { ...unknown.metadata, maxContextWindowTokens: undefined, maxInputTokens: 0, maxOutputTokens: 0 },
@@ -3612,10 +3612,11 @@ suite('TabbedModelPicker', () => {
 			tab: {
 				ariaLabel: tab.getAttribute('aria-label'),
 				label: tab.textContent,
-				hasIcon: !!tab.querySelector('.codicon-chat-model-provider-vega'),
+				hasIcon: !!tab.querySelector('.codicon'),
 				hasVegaClass: tab.classList.contains('chat-model-picker-vega-tab'),
 			},
 			rows,
+			outputPrice: pricedRow?.querySelector('.chat-model-picker-output-price')?.textContent,
 			multiplierInRow: pricedRow?.textContent?.includes('1x'),
 			detailsLabel: pricedRow?.querySelector('.action-list-item-toolbar .action-label')?.textContent,
 			pricingCaption: card.querySelector('.chat-model-card-pricing-caption')?.textContent,
@@ -3628,8 +3629,9 @@ suite('TabbedModelPicker', () => {
 			maxContextInCard: card.textContent?.includes('Max context'),
 			selections: result.selections,
 		}, {
-			tab: { ariaLabel: 'VEGA IDE', label: 'VEGA IDE', hasIcon: true, hasVegaClass: true },
+			tab: { ariaLabel: 'VEGA', label: 'VEGA', hasIcon: false, hasVegaClass: true },
 			rows: ['Priced', 'First', 'Fixed', 'Second'],
+			outputPrice: 'Output 1M / $56.78',
 			multiplierInRow: false,
 			detailsLabel: '',
 			pricingCaption: '$ per 1M tokens',
@@ -3645,7 +3647,7 @@ suite('TabbedModelPicker', () => {
 		});
 	});
 
-	test('the sort button in the search row toggles between name and cost order', () => {
+	test('the sort button in the header toggles between name and high-to-low cost order', () => {
 		const priced = (name: string, multiplierNumeric?: number) => {
 			const pricedModel = model(name);
 			pricedModel.metadata = {
@@ -3657,7 +3659,7 @@ suite('TabbedModelPicker', () => {
 		};
 		const result = createPicker({ models: [priced('Alpha', 5), priced('Beta', 1), priced('Delta', 0.5), priced('Gamma')] });
 		const rows = () => listRows(result.popup);
-		const sort = () => element(result.popup, '.action-list-filter-actions .action-label');
+		const sort = () => element(result.popup, '.tabbed-action-list-tabbar-action[data-id="sortByCost"]');
 		const before = {
 			rows: rows(),
 			ariaLabel: sort().getAttribute('aria-label'),
@@ -3671,14 +3673,14 @@ suite('TabbedModelPicker', () => {
 		};
 		sort().click();
 		assert.deepStrictEqual({ before, byCost, byName: { rows: rows(), ariaLabel: sort().getAttribute('aria-label'), pressed: sort().getAttribute('aria-pressed') }, selections: result.selections }, {
-			before: { rows: ['Alpha', 'Beta', 'Delta', 'Gamma'], ariaLabel: 'Sorted by name — switch to sort by cost, low to high', pressed: 'false' },
-			byCost: { rows: ['Delta', 'Beta', 'Alpha', 'Gamma'], ariaLabel: 'Sorted by cost, low to high — switch to sort by name', pressed: 'true' },
+			before: { rows: ['Alpha', 'Beta', 'Delta', 'Gamma'], ariaLabel: 'Sorted by name — switch to sort by cost, high to low', pressed: 'false' },
+			byCost: { rows: ['Alpha', 'Beta', 'Delta', 'Gamma'], ariaLabel: 'Sorted by cost, high to low — switch to sort by name', pressed: 'true' },
 			byName: before,
 			selections: [],
 		});
 	});
 
-	test('on VEGA models are sorted by catalog price by default, and the sort button switches to name order', async () => {
+	test('on VEGA models are sorted by catalog price high to low by default, and the sort button switches to name order', async () => {
 		const result = createPicker({
 			vega: true,
 			vegaSession: true,
@@ -3694,15 +3696,42 @@ suite('TabbedModelPicker', () => {
 		await timeout(0);
 		const rows = () => listRows(result.popup);
 		const before = rows();
-		element(result.popup, '.action-list-filter-actions .action-label').click();
+		element(result.popup, '.tabbed-action-list-tabbar-action[data-id="sortByCost"]').click();
 		const byName = rows();
 		const input = element<HTMLInputElement>(result.popup, 'input.action-list-filter-input');
 		input.value = 'model';
 		input.dispatchEvent(new InputEvent('input', { bubbles: true }));
 		assert.deepStrictEqual({ before, byName, search: rows() }, {
-			before: ['model-b', 'model-c', 'model-a', 'unpriced'],
+			before: ['model-a', 'model-c', 'model-b', 'unpriced'],
 			byName: ['model-a', 'model-b', 'model-c', 'unpriced'],
 			search: ['model-a', 'model-b', 'model-c'],
+		});
+	});
+
+	test('strips vendor prefixes from row labels and applies @lobehub/icons classes', () => {
+		const claude = model('anthropic/claude-fable-5.2', 'Anthropic: Claude Fable 5.2');
+		const gpt = model('openai/gpt-5.4', 'OpenAI: GPT-5.4');
+		const other = model('other', 'Other');
+		const result = createPicker({
+			vega: true,
+			models: [other, claude, gpt],
+			selectedModelId: other.identifier,
+		});
+		const rows = listRows(result.popup);
+		const claudeIcon = Array.from(result.popup.querySelectorAll<HTMLElement>('.chat-model-picker-model'))
+			.find(row => row.querySelector('.title')?.textContent === 'Claude Fable 5.2')
+			?.querySelector('.icon');
+		const gptIcon = Array.from(result.popup.querySelectorAll<HTMLElement>('.chat-model-picker-model'))
+			.find(row => row.querySelector('.title')?.textContent === 'GPT-5.4')
+			?.querySelector('.icon');
+		assert.deepStrictEqual({
+			rows,
+			claudeHasLobe: claudeIcon?.classList.contains('chat-model-lobe-icon-claude'),
+			gptHasLobe: gptIcon?.classList.contains('chat-model-lobe-icon-openai'),
+		}, {
+			rows: ['Claude Fable 5.2', 'GPT-5.4', 'Other'],
+			claudeHasLobe: true,
+			gptHasLobe: true,
 		});
 	});
 });

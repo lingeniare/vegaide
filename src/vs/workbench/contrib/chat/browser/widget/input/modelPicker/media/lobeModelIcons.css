@@ -1,0 +1,72 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/* AI brand icons from @lobehub/icons (MIT, see ./lobehub/LICENSE).
+ * Multi-color brand icons render as background-image; monochrome icons render as
+ * currentColor masks so they adapt to light, dark, and high-contrast themes. */
+
+.action-widget .chat-model-picker-tabbed .monaco-list-row.action > .icon.chat-model-lobe-icon {
+	display: flex;
+	flex: 0 0 var(--vscode-spacing-size200);
+	align-items: center;
+	justify-content: center;
+	width: var(--vscode-spacing-size200);
+	height: 100%;
+	color: var(--vscode-foreground);
+}
+
+.action-widget .chat-model-picker-tabbed .monaco-list-row.action > .icon.chat-model-lobe-icon::before {
+	content: '';
+	display: inline-block;
+	width: 15px;
+	height: 15px;
+	background-position: center;
+	background-repeat: no-repeat;
+	background-size: contain;
+}
+
+.chat-model-lobe-icon-claude::before { background-image: url('./lobehub/claude.svg'); }
+.chat-model-lobe-icon-gemini::before { background-image: url('./lobehub/gemini.svg'); }
+.chat-model-lobe-icon-google::before { background-image: url('./lobehub/google.svg'); }
+.chat-model-lobe-icon-deepseek::before { background-image: url('./lobehub/deepseek.svg'); }
+.chat-model-lobe-icon-qwen::before { background-image: url('./lobehub/qwen.svg'); }
+.chat-model-lobe-icon-microsoft::before { background-image: url('./lobehub/microsoft.svg'); }
+.chat-model-lobe-icon-meta::before { background-image: url('./lobehub/meta.svg'); }
+.chat-model-lobe-icon-mistral::before { background-image: url('./lobehub/mistral.svg'); }
+.chat-model-lobe-icon-cohere::before { background-image: url('./lobehub/cohere.svg'); }
+.chat-model-lobe-icon-perplexity::before { background-image: url('./lobehub/perplexity.svg'); }
+.chat-model-lobe-icon-zhipu::before { background-image: url('./lobehub/zhipu.svg'); }
+.chat-model-lobe-icon-minimax::before { background-image: url('./lobehub/minimax.svg'); }
+.chat-model-lobe-icon-bytedance::before { background-image: url('./lobehub/bytedance.svg'); }
+.chat-model-lobe-icon-nvidia::before { background-image: url('./lobehub/nvidia.svg'); }
+.chat-model-lobe-icon-openrouter::before { background-image: url('./lobehub/openrouter.svg'); }
+
+.chat-model-lobe-icon-anthropic::before,
+.chat-model-lobe-icon-openai::before,
+.chat-model-lobe-icon-grok::before,
+.chat-model-lobe-icon-xai::before,
+.chat-model-lobe-icon-kimi::before,
+.chat-model-lobe-icon-moonshot::before,
+.chat-model-lobe-icon-zai::before,
+.chat-model-lobe-icon-stepfun::before,
+.chat-model-lobe-icon-xiaomi::before {
+	background-color: currentColor;
+	-webkit-mask-position: center;
+	mask-position: center;
+	-webkit-mask-repeat: no-repeat;
+	mask-repeat: no-repeat;
+	-webkit-mask-size: contain;
+	mask-size: contain;
+}
+
+.chat-model-lobe-icon-anthropic::before { -webkit-mask-image: url('./lobehub/anthropic.svg'); mask-image: url('./lobehub/anthropic.svg'); }
+.chat-model-lobe-icon-openai::before { -webkit-mask-image: url('./lobehub/openai.svg'); mask-image: url('./lobehub/openai.svg'); }
+.chat-model-lobe-icon-grok::before { -webkit-mask-image: url('./lobehub/grok.svg'); mask-image: url('./lobehub/grok.svg'); }
+.chat-model-lobe-icon-xai::before { -webkit-mask-image: url('./lobehub/xai.svg'); mask-image: url('./lobehub/xai.svg'); }
+.chat-model-lobe-icon-kimi::before { -webkit-mask-image: url('./lobehub/kimi.svg'); mask-image: url('./lobehub/kimi.svg'); }
+.chat-model-lobe-icon-moonshot::before { -webkit-mask-image: url('./lobehub/moonshot.svg'); mask-image: url('./lobehub/moonshot.svg'); }
+.chat-model-lobe-icon-zai::before { -webkit-mask-image: url('./lobehub/zai.svg'); mask-image: url('./lobehub/zai.svg'); }
+.chat-model-lobe-icon-stepfun::before { -webkit-mask-image: url('./lobehub/stepfun.svg'); mask-image: url('./lobehub/stepfun.svg'); }
+.chat-model-lobe-icon-xiaomi::before { -webkit-mask-image: url('./lobehub/xiaomi.svg'); mask-image: url('./lobehub/xiaomi.svg'); }

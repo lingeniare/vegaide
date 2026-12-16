@@ -16,9 +16,23 @@ export class TaskSingler<T> {
 			return inFlight;
 		}
 
-		const promise = promiseFactory().finally(() => this._inFlightPromises.delete(key));
+		let promise: Promise<T>;
+		promise = promiseFactory().finally(() => {
+			if (this._inFlightPromises.get(key) === promise) {
+				this._inFlightPromises.delete(key);
+			}
+		});
 		this._inFlightPromises.set(key, promise);
 
 		return promise;
+	}
+
+	/**
+	 * Forget all in-flight promises. Promises already handed out still settle
+	 * for their existing awaiters, but new callers start fresh work instead of
+	 * joining a lookup that may have been started before a state change.
+	 */
+	clear(): void {
+		this._inFlightPromises.clear();
 	}
 }

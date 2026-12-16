@@ -30,6 +30,12 @@
 	"github.copilot.command.sendChatFeedback": "Send Chat Feedback",
 	"github.copilot.command.buildRemoteWorkspaceIndex": "Build Codebase Semantic Index",
 	"github.copilot.command.deleteExternalIngestWorkspaceIndex": "Delete External Ingest Codebase Index",
+	"github.copilot.command.applyCopilotCLIAgentSessionChanges": "Apply Changes to Workspace",
+	"github.copilot.chat.applyCopilotCLIAgentSessionChanges.apply": "Apply",
+	"github.copilot.chat.mergeCopilotCLIAgentSessionChanges.merge": "Merge Changes",
+	"github.copilot.chat.mergeCopilotCLIAgentSessionChanges.mergeAndSync": "Merge Changes & Sync",
+	"github.copilot.chat.createPullRequestCopilotCLIAgentSession.createPR": "Create PR",
+	"github.copilot.chat.createDraftPullRequestCopilotCLIAgentSession.createDraftPR": "Create Draft PR",
 	"github.copilot.viewsWelcome.individual.expired": "Your Copilot subscription has expired.\n\n[Review Copilot Settings](https://github.com/settings/copilot?editor=vscode)",
 	"github.copilot.viewsWelcome.enterprise": "Contact your GitHub organization administrator to enable Copilot.",
 	"github.copilot.viewsWelcome.offline": {

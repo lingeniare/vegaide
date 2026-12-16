@@ -40,6 +40,7 @@ const vscodeAuthentication = vi.hoisted(() => ({
 vi.mock('vscode', async importOriginal => ({
 	...await importOriginal<typeof import('vscode')>(),
 	authentication: vscodeAuthentication,
+	env: { language: 'en' },
 	window: { showWarningMessage: vi.fn() },
 }));
 
@@ -298,6 +299,56 @@ describe('Copilot session provenance', () => {
 			issuers: ['https://first.ghe.com/login/oauth'],
 			accessToken: initial.accessToken,
 			enterpriseUri: 'https://first.ghe.com/'
+		});
+	});
+
+	test('a sign-in during an in-flight silent lookup is not lost to the singler', async () => {
+		// Start signed out so the sign-in below is a real identity change.
+		api.selected = undefined;
+		api.sessions.length = 0;
+		const service = createService();
+		await service.refreshAuthentication();
+		const signedIn: Array<string | undefined> = [];
+		disposables.add(service.onDidAuthenticationChange(() => signedIn.push(service.anyGitHubSession?.account.id)));
+
+		// A silent lookup starts before sign-in and stays in flight; the
+		// provider still reports no session for it. The mock is conditional
+		// on the user:email scope so unrelated lookups (e.g. the ADO one,
+		// which runs synchronously) cannot consume the stale result.
+		const stale = new DeferredPromise<AuthenticationSession | undefined>();
+		vscodeAuthentication.getSession.mockImplementation(async (providerId, scopes, options) => {
+			if (providerId === AuthProviderId.GitHubEnterprise && scopes === GITHUB_SCOPE_USER_EMAIL) {
+				return stale.p;
+			}
+			return api.getSession(providerId, scopes, options);
+		});
+		const staleLookup = service.getGitHubSession('any', { silent: true });
+
+		// The user signs in while that lookup is pending.
+		const signedInSession = {
+			id: 'session-vega',
+			accessToken: 'vega-token',
+			account: { id: 'account-vega', label: 'VEGA User' },
+			authorizationServer: URI.parse('https://first.ghe.com/login/oauth'),
+			scopes: [],
+		} satisfies AuthenticationSession;
+		api.sessions.push(signedInSession);
+		api.selected = signedInSession;
+		const refreshed = service.refreshAuthentication();
+
+		// The stale lookup settles afterwards with its pre-sign-in result.
+		await stale.complete(undefined);
+		await refreshed;
+		await staleLookup;
+
+		expect({
+			events: signedIn,
+			account: service.anyGitHubSession?.account.id,
+			hasTokenSource: service.hasCopilotTokenSource,
+		}).toEqual({
+			events: [signedInSession.account.id],
+			account: signedInSession.account.id,
+			hasTokenSource: true,
 		});
 	});
 

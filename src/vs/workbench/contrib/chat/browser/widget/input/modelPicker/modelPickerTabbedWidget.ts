@@ -3,6 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import './media/lobeModelIcons.css';
 import * as dom from '../../../../../../../base/browser/dom.js';
 import { Button } from '../../../../../../../base/browser/ui/button/button.js';
 import { status } from '../../../../../../../base/browser/ui/aria/aria.js';
@@ -37,7 +38,7 @@ import { ILogService } from '../../../../../../../platform/log/common/log.js';
 import { defaultButtonStyles, defaultSelectBoxStyles } from '../../../../../../../platform/theme/browser/defaultStyles.js';
 import { IOpenerService } from '../../../../../../../platform/opener/common/opener.js';
 import { IProductService } from '../../../../../../../platform/product/common/productService.js';
-import { withRuBrandNames } from '../../../../../../../platform/product/common/vegaBranding.js';
+import { ruLabel } from '../../../../../../../platform/product/common/vegaBranding.js';
 import { IRequestService } from '../../../../../../../platform/request/common/request.js';
 import { Link } from '../../../../../../../platform/opener/browser/link.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../../../../platform/storage/common/storage.js';
@@ -50,6 +51,7 @@ import { DEFAULT_EDITOR_ASSOCIATION } from '../../../../../../common/editor.js';
 import { COPILOT_VENDOR_ID, ILanguageModelChatMetadata, ILanguageModelChatMetadataAndIdentifier, ILanguageModelsService, IModelControlEntry, isUserProvidedModel } from '../../../../common/languageModels.js';
 import { ChatConfiguration } from '../../../../common/constants.js';
 import { getModelConfigDescription, getModelConfigProperty, getModelConfigSummary, IModelConfigurationAccess, MODEL_CONFIG_GROUP_CONTEXT, MODEL_CONFIG_GROUP_EFFORT, ModelConfigChangeListener } from './modelPickerModelConfig.js';
+import { stripModelVendorPrefix } from './modelPickerDisplayNames.js';
 import { IModelCardOptions, IPricingDisclosure, ModelCard } from './modelPickerCard.js';
 import { ModelRouterDetails } from './modelPickerRouterDetails.js';
 import { getPreferredSpeedVariant, IModelSpeedVariants } from './modelPickerVariants.js';
@@ -58,10 +60,10 @@ import { buildModelToProviderGroupMap, createModelAction, createUnavailableModel
 import { getModelPickerAccessibilityProvider, getModelPickerControlModels, NEW_MODEL_ROUTER_ACTION_ID } from './modelPickerItems.js';
 import { compareModelNames } from './modelPickerLineage.js';
 import { filterModelPickerControlModelsForEntitlement, filterModelPickerModelsForEntitlement, getFusionDiscountPercent, getFusionTierLabel, getHydraFusionTierLabel, getRoutingModelBadge, isAutoModel, isHydraFusionModel, isHydraFusionUpgradeOnly, isModelComparisonSupported, isModelRouter } from './modelPickerPresentation.js';
-import { modelRouterIcon, vegaModelProviderIcon } from './modelProviderIcons.js';
+import { getModelLobeIconClasses, modelRouterIcon } from './modelProviderIcons.js';
 import { buildModelPickerDestinations, buildModelPickerSections, getModelProviderLabel, hasPromotedModels, IModelPickerDestination, IModelPickerProviderPlaceholder, IModelPickerSections, IModelPickerUnavailableEntry, MODEL_PICKER_BUILT_IN_DESTINATION, MODEL_PICKER_ON_DEVICE_DESTINATION, MODEL_PICKER_ROUTERS_DESTINATION } from './modelPickerTabs.js';
 import { ModelPickerWelcome } from './modelPickerWelcome.js';
-import { getVegaPricing, vegaPricingCost, vegaPricingForModel, IVegaModelPricing } from './modelPickerVegaPricing.js';
+import { formatVegaPrice, getVegaPricing, vegaPricingCost, vegaPricingForModel, IVegaModelPricing } from './modelPickerVegaPricing.js';
 import { IAgentModelPreferences, resolveAgentModelPreferences } from '../../../../common/promptSyntax/languageProviders/promptModelResolver.js';
 import { createMessageBanner } from './modelPickerHover.js';
 import { createLocalModelDetailsAction, isLocalModelDirectRow, LOCAL_MODEL_DETAILS_ACTION_ID, LOCAL_MODEL_PICKER_ITEM_PREFIX, type ILocalModelDetails, type IModelPickerLocalModels } from './modelPickerLocalModelItems.js';
@@ -72,7 +74,7 @@ import './modelPickerColors.js'; // Register the Copilot Fusion badge's theme co
 /** The collapsible section holding models that are neither pinned, recommended nor recent. */
 const OTHER_MODELS_SECTION = 'other';
 const PICKER_WIDTH = 320;
-const VEGA_PICKER_WIDTH = 280;
+const VEGA_PICKER_WIDTH = 360;
 const COMPARISON_PICKER_WIDTH = 420;
 const PRICING_EXPANDED_STORAGE_KEY = 'chat.modelPicker.pricingExpanded';
 const OTHER_MODELS_EXPANDED_STORAGE_KEY = 'chat.modelPicker.otherModelsExpanded';
@@ -535,12 +537,13 @@ export class TabbedModelPicker extends Disposable {
 			anchor,
 			tabs: destinations.map((destination): ITabDescriptor => {
 				const isBuiltInVega = this._isVegaProduct && destination.id === MODEL_PICKER_BUILT_IN_DESTINATION;
+				const label = isBuiltInVega ? ruLabel(localize('chat.modelPicker.vegaTabLabel', "VEGA"), 'ВЕГА') : destination.label;
 				return {
 					id: destination.id,
-					label: isBuiltInVega ? withRuBrandNames('VEGA IDE') : destination.label,
-					icon: isBuiltInVega ? vegaModelProviderIcon : destination.icon,
+					label,
+					icon: this._isVegaProduct ? undefined : destination.icon,
 					className: isBuiltInVega ? 'chat-model-picker-vega-tab' : undefined,
-					tooltip: destination.label,
+					tooltip: label,
 				};
 			}),
 			initialTab: this._activeDestination,
@@ -603,7 +606,6 @@ export class TabbedModelPicker extends Disposable {
 					initialFilterValue,
 					initialFocusItemId,
 					filterAsCombobox: true,
-					filterActions: this._buildFilterActions(current),
 					onDidChangeFilter: text => {
 						this._filterValue = text;
 						current.onDidSearch();
@@ -993,6 +995,23 @@ export class TabbedModelPicker extends Disposable {
 				},
 			});
 		}
+		if (context.models.length) {
+			actions.push({
+				id: 'sortByCost',
+				icon: Codicon.sortPrecedence,
+				tooltip: this._sortByCost
+					? localize('chat.modelPicker.sortByCostTooltip', "Sorted by cost, high to low — switch to sort by name")
+					: localize('chat.modelPicker.sortByNameTooltip', "Sorted by name — switch to sort by cost, high to low"),
+				alignEnd: true,
+				useManagedHover: true,
+				checked: this._sortByCost,
+				preserveFocus: true,
+				run: () => {
+					this._storageService.store(SORT_BY_COST_STORAGE_KEY, !this._sortByCost, StorageScope.APPLICATION, StorageTarget.USER);
+					this._showCurrent(this._filterValue || undefined);
+				},
+			});
+		}
 		// Model management is the picker's persistent entry point for adding providers and models.
 		if (context.showManageModels) {
 			actions.push({
@@ -1009,29 +1028,6 @@ export class TabbedModelPicker extends Disposable {
 			});
 		}
 		return actions;
-	}
-
-	/** Actions rendered inside the permanent filter row, at the search field's right edge. */
-	private _buildFilterActions(context: ITabbedModelPickerContext): readonly IAction[] {
-		// With no models there is nothing to sort, only the reason shown in their place.
-		if (!context.models.length) {
-			return [];
-		}
-		return [toAction({
-			id: 'chat.modelPicker.toggleSortByCost',
-			label: this._sortByCost
-				? localize('chat.modelPicker.sortByName', "Sort by Name")
-				: localize('chat.modelPicker.sortByCost', "Sort by Cost: Low to High"),
-			tooltip: this._sortByCost
-				? localize('chat.modelPicker.sortByCostTooltip', "Sorted by cost, low to high — switch to sort by name")
-				: localize('chat.modelPicker.sortByNameTooltip', "Sorted by name — switch to sort by cost, low to high"),
-			class: ThemeIcon.asClassName(Codicon.sortPrecedence),
-			checked: this._sortByCost,
-			run: () => {
-				this._storageService.store(SORT_BY_COST_STORAGE_KEY, !this._sortByCost, StorageScope.APPLICATION, StorageTarget.USER);
-				this._showCurrent(this._filterValue || undefined);
-			},
-		})];
 	}
 
 	/** Whether model rows sort by their cost, remembered across sessions. VEGA defaults to cost order. */
@@ -1255,10 +1251,10 @@ export class TabbedModelPicker extends Disposable {
 			.map(model => this._createModelItem(model, context, undefined, getModelProviderLabel(model, this._languageModelsService, modelToProviderGroup)));
 	}
 
-	/** Search result order: cost ascending when that sort is on, otherwise the row label. */
+	/** Search result order: cost descending when that sort is on, otherwise the row label. */
 	private _compareSearchRows(left: ILanguageModelChatMetadataAndIdentifier, right: ILanguageModelChatMetadataAndIdentifier, context: ITabbedModelPickerContext): number {
 		if (this._sortByCost) {
-			const byCost = (this._modelSortCost(left) ?? Number.MAX_VALUE) - (this._modelSortCost(right) ?? Number.MAX_VALUE);
+			const byCost = (this._modelSortCost(right) ?? -Number.MAX_VALUE) - (this._modelSortCost(left) ?? -Number.MAX_VALUE);
 			if (byCost) {
 				return byCost;
 			}
@@ -1370,10 +1366,11 @@ export class TabbedModelPicker extends Disposable {
 		return tiers.length ? [this._hydraFusionRowModel(tiers, context)] : this._hydraFusionModels(context);
 	}
 
-	/** The name a row shows: HydraFusion for either of its tiers, the model's own name otherwise. */
+	/** The name a row shows: HydraFusion for either of its tiers, the model's own name (without vendor prefix) otherwise. */
 	private _getRowLabel(model: ILanguageModelChatMetadataAndIdentifier, context: ITabbedModelPickerContext): string {
 		const tiers = this._hydraFusionTiers(context);
-		return tiers.includes(model) ? tiers[0].metadata.name : model.metadata.name;
+		const rawName = tiers.includes(model) ? tiers[0].metadata.name : model.metadata.name;
+		return stripModelVendorPrefix(rawName);
 	}
 
 	/**
@@ -1522,6 +1519,12 @@ export class TabbedModelPicker extends Disposable {
 		const fileDescription = isModelRouter(model) ? model.metadata.tooltip : undefined;
 		const fileLine = getModelRouterWarning(model) ?? fileDescription;
 		const descriptionLine = providerLabel ? undefined : fileLine;
+		const lobeIconClasses = !step?.multiple && !action.checked && !model.metadata.statusIcon && !action.icon
+			? getModelLobeIconClasses(model)
+			: undefined;
+		const pricing = this._isVegaProduct ? vegaPricingForModel(this._vegaPricing, model) : undefined;
+		const outputPer1M = pricing?.completionPer1M;
+		const formattedOutputPrice = outputPer1M !== undefined ? formatVegaPrice(outputPer1M, this._vegaCurrency) : undefined;
 		return {
 			item: {
 				...action,
@@ -1536,10 +1539,13 @@ export class TabbedModelPicker extends Disposable {
 			description: modelBadge || routingBadge || fusionRecommendedBadge ? undefined : action.description,
 			filterText: `${model.metadata.name} ${model.metadata.id}`,
 			badge: modelBadge?.text ?? routingBadge ?? fusionRecommendedBadge,
-			trailingIndicator: this._isVegaProduct ? {
-				label: '—',
-				className: 'chat-model-picker-intelligence-indicator',
-				tooltip: localize('chat.modelPicker.intelligencePreview', "Model intelligence score will appear here"),
+			trailingIndicator: formattedOutputPrice !== undefined ? {
+				label: ruLabel(
+					localize('chat.modelPicker.outputPricePer1M', "Output 1M / {0}", formattedOutputPrice),
+					`Выход 1M / ${formattedOutputPrice}`,
+				),
+				className: 'chat-model-picker-output-price',
+				tooltip: localize('chat.modelPicker.outputPricePer1MTooltip', "Output cost per 1M tokens"),
 			} : undefined,
 			additionalBadges: [
 				...(this._getOrganizationDefaultBadges(model, context) ?? []),
@@ -1554,7 +1560,9 @@ export class TabbedModelPicker extends Disposable {
 			opensDialog: hasDetails,
 			group: { title: '', icon: step ? (comparisonChecked ? Codicon.check : Codicon.blank) : action.icon ?? ThemeIcon.fromId(action.checked ? Codicon.check.id : Codicon.blank.id) },
 			// Choosing several models reads as checkboxes; a single role keeps the plain check mark.
-			iconClasses: step?.multiple ? ['chat-model-picker-comparison-checkbox', ...(comparisonChecked ? ['checked', ...ThemeIcon.asClassNameArray(Codicon.check)] : [])] : undefined,
+			iconClasses: step?.multiple
+				? ['chat-model-picker-comparison-checkbox', ...(comparisonChecked ? ['checked', ...ThemeIcon.asClassNameArray(Codicon.check)] : [])]
+				: lobeIconClasses,
 			hideIcon: false,
 			section,
 			disabled: comparisonDisabled,

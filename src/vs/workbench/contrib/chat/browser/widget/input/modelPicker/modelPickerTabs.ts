@@ -260,11 +260,11 @@ export function buildModelPickerSections(options: IModelPickerSectionsOptions): 
 
 	const byName = (left: ILanguageModelChatMetadataAndIdentifier, right: ILanguageModelChatMetadataAndIdentifier) =>
 		compareModelNames(stripModelVendorPrefix(left.metadata.name), stripModelVendorPrefix(right.metadata.name));
-	// Cost ordering from the embedder (e.g. VEGA pricing) overrides the billing-mode ranking and still falls back to names.
+	// Cost ordering from the embedder (e.g. VEGA pricing) overrides the billing-mode ranking: highest cost first (cheapest at the bottom), still falling back to names.
 	if (options.costOf) {
 		const costOf = options.costOf;
 		const byCostOrName = (left: ILanguageModelChatMetadataAndIdentifier, right: ILanguageModelChatMetadataAndIdentifier) =>
-			(costOf(left) ?? Number.MAX_VALUE) - (costOf(right) ?? Number.MAX_VALUE) || byName(left, right);
+			(costOf(right) ?? -Number.MAX_VALUE) - (costOf(left) ?? -Number.MAX_VALUE) || byName(left, right);
 		const byPromoThenCostOrName = (left: ILanguageModelChatMetadataAndIdentifier, right: ILanguageModelChatMetadataAndIdentifier) =>
 			(hasPromo(right) ? 1 : 0) - (hasPromo(left) ? 1 : 0) || byCostOrName(left, right);
 		const byRetiringThenCostOrName = (left: ILanguageModelChatMetadataAndIdentifier, right: ILanguageModelChatMetadataAndIdentifier) =>

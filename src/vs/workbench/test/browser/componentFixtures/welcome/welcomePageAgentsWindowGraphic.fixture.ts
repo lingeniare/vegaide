@@ -15,6 +15,7 @@ import { TestConfigurationService } from '../../../../../platform/configuration/
 import { IContextMenuService } from '../../../../../platform/contextview/browser/contextView.js';
 import { IDefaultAccountService } from '../../../../../platform/defaultAccount/common/defaultAccount.js';
 import { ILogService } from '../../../../../platform/log/common/log.js';
+import { INotificationService } from '../../../../../platform/notification/common/notification.js';
 import { IStorageService } from '../../../../../platform/storage/common/storage.js';
 import { NullTelemetryService } from '../../../../../platform/telemetry/common/telemetryUtils.js';
 import { defaultToggleStyles } from '../../../../../platform/theme/browser/defaultStyles.js';
@@ -186,6 +187,7 @@ async function renderWelcomePageAgentsSection({ container, disposableStore, them
 		chatEntitlementService,
 		defaultAccountService,
 		instantiationService.get(IContextMenuService),
+		instantiationService.get(INotificationService),
 	);
 	disposableStore.add(banner.disposables);
 	// The banner offers sign-in once it has resolved the default account.

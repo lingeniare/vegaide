@@ -1242,6 +1242,14 @@ export class CloudSandboxApiService extends Disposable implements ICloudSandboxA
 	/** A GitHub session carrying at least the configured chat provider scopes. */
 	private async _resolveGitHubSession(options?: IAuthenticationGetSessionsOptions): Promise<AuthenticationSession | undefined> {
 		const providerId = this._authenticationProviderId;
+		if (providerId !== 'github' && providerId !== 'github-enterprise') {
+			// Cloud sandboxes are a GitHub Mission Control feature. With a non-GitHub
+			// chat provider (e.g. VEGA) there is no GitHub session to authorize the
+			// sandbox endpoints, so report "no session" instead of calling them with
+			// an unrelated provider's token. Callers surface this as a silent
+			// authentication-required state rather than a request error.
+			return undefined;
+		}
 		const scopes = this._productService.defaultChatAgent?.providerScopes?.[0] ?? FALLBACK_SCOPES;
 
 		let exact: readonly AuthenticationSession[];

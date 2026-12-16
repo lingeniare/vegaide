@@ -62,9 +62,10 @@ export function getOptionsWithDefaultsFirst(question: IChatQuestion): IOrderedQu
 /**
  * The text that represents a question to a reader or a listener.
  *
- * The built-in `askQuestions` tool puts the question itself in `message` and a
- * short header in `title`, so anything that shows or speaks `title` alone shows
- * the header instead of the question.
+ * The built-in `askQuestions` tool puts the question itself in both `title`
+ * and `message`, so this returns the question text either way. Other sources
+ * (MCP elicitation, the agent host) may put a short title in `title` and the
+ * full question in `message`; preferring `message` keeps those readable too.
  */
 export function getDisplayedQuestionText(question: IChatQuestion): string | IMarkdownString {
 	return question.message ?? question.title;

@@ -96,3 +96,50 @@ export function getCompactModelPickerIcon(model: ILanguageModelChatMetadataAndId
 	const icon = getModelPickerIcon(model);
 	return icon.id === genericModelProviderIcon.id ? genericModelProviderCompactIcon : getCompactCodicon(icon);
 }
+
+const LOBE_MODEL_ICON_RULES: readonly { readonly pattern: RegExp; readonly slug: string }[] = [
+	{ pattern: /\bclaude\b|anthropic/i, slug: 'claude' },
+	{ pattern: /\b(gpt|chatgpt|codex|o[134])\b|openai/i, slug: 'openai' },
+	{ pattern: /\bgemini\b/i, slug: 'gemini' },
+	{ pattern: /\b(gemma|google)\b/i, slug: 'google' },
+	{ pattern: /\bgrok\b/i, slug: 'grok' },
+	{ pattern: /\bxai\b|x-ai|spacexsi/i, slug: 'xai' },
+	{ pattern: /\bkimi\b/i, slug: 'kimi' },
+	{ pattern: /\bmoonshot\b/i, slug: 'moonshot' },
+	{ pattern: /\bdeepseek\b/i, slug: 'deepseek' },
+	{ pattern: /\b(qwen|qwq)\b|alibaba/i, slug: 'qwen' },
+	{ pattern: /\b(microsoft|phi|mai)\b/i, slug: 'microsoft' },
+	{ pattern: /\b(llama|meta)\b/i, slug: 'meta' },
+	{ pattern: /\b(mistral|mixtral|codestral|devstral|pixtral)\b/i, slug: 'mistral' },
+	{ pattern: /\b(cohere|command)\b/i, slug: 'cohere' },
+	{ pattern: /\b(perplexity|sonar)\b/i, slug: 'perplexity' },
+	{ pattern: /\b(glm|z-ai|z\.ai)\b/i, slug: 'zai' },
+	{ pattern: /\bzhipu\b/i, slug: 'zhipu' },
+	{ pattern: /\bminimax\b/i, slug: 'minimax' },
+	{ pattern: /\b(xiaomi|mimo)\b/i, slug: 'xiaomi' },
+	{ pattern: /\b(doubao|bytedance|seed)\b/i, slug: 'bytedance' },
+	{ pattern: /\b(nvidia|nemotron)\b/i, slug: 'nvidia' },
+	{ pattern: /\b(stepfun|step-)\b/i, slug: 'stepfun' },
+	{ pattern: /\b(openrouter|free\s+models\s+router)\b/i, slug: 'openrouter' },
+];
+
+/**
+ * CSS classes for a `@lobehub/icons` brand mark matching `model`,
+ * or `undefined` when no brand is recognised.
+ */
+export function getModelLobeIconClasses(model: ILanguageModelChatMetadataAndIdentifier): string[] | undefined {
+	if (isAutoLanguageModel(model) || isHydraFusionModel(model)) {
+		return undefined;
+	}
+	const identity = `${model.metadata.id} ${model.metadata.family} ${model.metadata.name} ${model.metadata.vendor}`;
+	for (const rule of LOBE_MODEL_ICON_RULES) {
+		if (rule.pattern.test(identity)) {
+			return ['chat-model-lobe-icon', `chat-model-lobe-icon-${rule.slug}`];
+		}
+	}
+	if (isModelRouter(model)) {
+		return ['chat-model-lobe-icon', 'chat-model-lobe-icon-openrouter'];
+	}
+	return undefined;
+}
+

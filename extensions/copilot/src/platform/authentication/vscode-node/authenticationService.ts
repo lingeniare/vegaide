@@ -25,6 +25,7 @@ const vegaProviderMessage = () => isRussian
 
 export class AuthenticationService extends BaseAuthenticationService {
 	private _taskSingler = new TaskSingler<AuthenticationSession | undefined>();
+	private _sessionGeneration = 0;
 
 	constructor(
 		@IConfigurationService configurationService: IConfigurationService,
@@ -53,6 +54,17 @@ export class AuthenticationService extends BaseAuthenticationService {
 		void this._handleAuthChangeEvent();
 	}
 
+	protected override async _handleAuthChangeEvent(): Promise<void> {
+		// A session lookup that started before this change may still be in
+		// flight and about to return a stale result. Drop it from the singler
+		// and bump the generation so the refresh below observes the
+		// post-change session instead of joining that lookup, and so the
+		// stale lookup cannot overwrite the fresher caches when it settles.
+		this._sessionGeneration++;
+		this._taskSingler.clear();
+		await super._handleAuthChangeEvent();
+	}
+
 	override async getGitHubSession(kind: 'permissive' | 'any', options: AuthenticationGetSessionOptions & { createIfNone: StrictAuthenticationPresentationOptions }): Promise<AuthenticationSession>;
 	override async getGitHubSession(kind: 'permissive' | 'any', options: AuthenticationGetSessionOptions & { forceNewSession: StrictAuthenticationPresentationOptions }): Promise<AuthenticationSession>;
 	override async getGitHubSession(kind: 'permissive' | 'any', options: Omit<AuthenticationGetSessionOptions, 'createIfNone' | 'forceNewSession'>): Promise<AuthenticationSession | undefined>;
@@ -65,9 +77,16 @@ export class AuthenticationService extends BaseAuthenticationService {
 			throw new Error(vegaProviderMessage());
 		}
 		const func = async () => {
+			const generation = this._sessionGeneration;
 			const session = kind === 'permissive' ? await getAlignedSession(this._configurationService, options) : await getAnyAuthSession(this._configurationService, options);
 			if (providerId !== authProviderId(this._configurationService)) {
 				throw new Error(l10n.t('The GitHub account changed while getting a session.'));
+			}
+			if (generation !== this._sessionGeneration) {
+				// Superseded by a newer auth-change handling while this lookup
+				// was in flight; return the result without overwriting the
+				// fresher caches.
+				return session;
 			}
 			if (kind === 'permissive') {
 				this._permissiveGitHubSession = session;
@@ -103,10 +122,13 @@ export class AuthenticationService extends BaseAuthenticationService {
 	protected async getAnyAdoSession(options?: AuthenticationGetSessionOptions): Promise<AuthenticationSession | undefined> {
 		const adoAuthProviderId = 'microsoft';
 		const adoScopes = ['499b84ac-1321-427f-aa17-267ca6975798/.default', 'offline_access'];
+		const generation = this._sessionGeneration;
 		const func = async () => await authentication.getSession(adoAuthProviderId, adoScopes, options);
 		// If we are doing an interactive flow, don't use the singler so that we don't get hung up on the user's choice
 		const session = options?.createIfNone || options?.forceNewSession ? await func() : await this._taskSingler.getOrCreate('ado', func);
-		this._anyAdoSession = session;
+		if (generation === this._sessionGeneration) {
+			this._anyAdoSession = session;
+		}
 		return session;
 	}
 

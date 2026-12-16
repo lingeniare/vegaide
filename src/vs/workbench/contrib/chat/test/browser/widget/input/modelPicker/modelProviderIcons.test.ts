@@ -6,7 +6,7 @@
 import assert from 'assert';
 import { Codicon } from '../../../../../../../../base/common/codicons.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../../../../base/test/common/utils.js';
-import { getCompactModelPickerIcon, getModelPickerIcon, getModelProviderIcon, getModelProviderLogo } from '../../../../../browser/widget/input/modelPicker/modelProviderIcons.js';
+import { getCompactModelPickerIcon, getModelLobeIconClasses, getModelPickerIcon, getModelProviderIcon, getModelProviderLogo } from '../../../../../browser/widget/input/modelPicker/modelProviderIcons.js';
 import { ILanguageModelChatMetadata, ILanguageModelChatMetadataAndIdentifier } from '../../../../../common/languageModels.js';
 
 function createModel(id: string, name: string, vendor = 'copilot', metadata?: Partial<ILanguageModelChatMetadata>): ILanguageModelChatMetadataAndIdentifier {
@@ -140,6 +140,32 @@ suite('ModelProviderIcons', () => {
 			'chat-model-router',
 			'chat-model-router',
 			Codicon.warningCompact.id,
+		]);
+	});
+
+	test('resolves @lobehub/icons classes for AI model families', () => {
+		assert.deepStrictEqual([
+			getModelLobeIconClasses(createModel('anthropic/claude-fable-5.2', 'Anthropic: Claude Fable 5.2')),
+			getModelLobeIconClasses(createModel('openai/gpt-5.4', 'OpenAI: GPT-5.4')),
+			getModelLobeIconClasses(createModel('google/gemini-3.1-pro', 'Google: Gemini 3.1 Pro')),
+			getModelLobeIconClasses(createModel('deepseek/deepseek-v4', 'DeepSeek V4')),
+			getModelLobeIconClasses(createModel('qwen/qwen3-coder', 'Qwen3 Coder')),
+			getModelLobeIconClasses(createModel('z-ai/glm-4.6', 'GLM 4.6')),
+			getModelLobeIconClasses(createModel('xiaomi/mimo-v2.6-pro', 'Xiaomi: MiMo-V2.6-Pro')),
+			getModelLobeIconClasses(createModel('openrouter/free', 'Free Models Router')),
+			getModelLobeIconClasses(createModel('auto', 'Auto')),
+			getModelLobeIconClasses(createModel('custom-unknown', 'Custom Unknown', 'third-party')),
+		], [
+			['chat-model-lobe-icon', 'chat-model-lobe-icon-claude'],
+			['chat-model-lobe-icon', 'chat-model-lobe-icon-openai'],
+			['chat-model-lobe-icon', 'chat-model-lobe-icon-gemini'],
+			['chat-model-lobe-icon', 'chat-model-lobe-icon-deepseek'],
+			['chat-model-lobe-icon', 'chat-model-lobe-icon-qwen'],
+			['chat-model-lobe-icon', 'chat-model-lobe-icon-zai'],
+			['chat-model-lobe-icon', 'chat-model-lobe-icon-xiaomi'],
+			['chat-model-lobe-icon', 'chat-model-lobe-icon-openrouter'],
+			undefined,
+			undefined,
 		]);
 	});
 });

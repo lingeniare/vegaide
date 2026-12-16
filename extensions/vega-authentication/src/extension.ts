@@ -101,11 +101,17 @@ class VegaAuthenticationProvider implements vscode.AuthenticationProvider, vscod
 		}
 
 		this._logger.info('Starting VEGA IDE device flow sign-in...');
-		const device = await vscode.window.withProgress({
-			location: vscode.ProgressLocation.Notification,
-			title: ruT('Connecting to VEGA IDE…', 'Подключаемся к ВЕГА IDE…'),
-			cancellable: false,
-		}, () => requestDeviceCode());
+		let device;
+		try {
+			device = await vscode.window.withProgress({
+				location: vscode.ProgressLocation.Notification,
+				title: ruT('Connecting to VEGA IDE…', 'Подключаемся к ВЕГА IDE…'),
+				cancellable: false,
+			}, () => requestDeviceCode());
+		} catch (error) {
+			this._logger.error(`Failed to request the VEGA IDE device code: ${error instanceof Error ? error.message : String(error)}`);
+			throw error;
+		}
 
 		const button = ruT('Copy & Continue to VEGA IDE', 'Скопировать и перейти в ВЕГА IDE');
 		const selection = await vscode.window.showInformationMessage(

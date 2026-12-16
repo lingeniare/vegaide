@@ -106,6 +106,7 @@
 	},
 	"vs/platform/actionWidget/browser/tabbedActionListWidget": {
 		"tabbedActionList.backWithKeybinding": "{0} ({1})",
+		"tabbedActionList.filterClose": "Свернуть поиск",
 		"tabbedActionList.filterToggle": "Поиск"
 	},
 	"vs/platform/agentHost/browser/agentHostProtocolClient": {
@@ -11447,15 +11448,16 @@
 		"chat.modelPicker.optimizeFor": "Оптимизировать для",
 		"chat.modelPicker.otherModels": "Другие модели",
 		"chat.modelPicker.otherModelsCount": "Ещё моделей: {0}",
+		"chat.modelPicker.outputPricePer1M": "Выход 1M / {0}",
+		"chat.modelPicker.outputPricePer1MTooltip": "Стоимость вывода за 1M токенов",
 		"chat.modelPicker.pinned": "Закреплённые",
 		"chat.modelPicker.routers": "Маршрутизаторы",
 		"chat.modelPicker.routersMessage": "Маршрутизатор выбирает модель для чата из написанных вами маршрутов.",
 		"chat.modelPicker.search": "Поиск моделей",
-		"chat.modelPicker.sortByCost": "Сортировка по стоимости: от низкой к высокой",
-		"chat.modelPicker.sortByCostTooltip": "Сортировка по стоимости, от низкой к высокой — переключиться на сортировку по имени",
-		"chat.modelPicker.sortByName": "Сортировка по имени",
-		"chat.modelPicker.sortByNameTooltip": "Сортировка по имени — переключиться на сортировку по стоимости, от низкой к высокой",
+		"chat.modelPicker.sortByCostTooltip": "Сортировка по стоимости (сначала дорогие) — переключиться на сортировку по имени",
+		"chat.modelPicker.sortByNameTooltip": "Сортировка по имени — переключиться на сортировку по стоимости (сначала дорогие)",
 		"chat.modelPicker.upgradeForMoreModels": "Перейдите на более высокий тариф для доступа к большему числу моделей",
+		"chat.modelPicker.vegaTabLabel": "ВЕГА",
 		"comparisonTooltip": "{0}\n\n{1}",
 		"modelPicker.comparison.back": "Назад",
 		"modelPicker.comparison.done": "Готово",

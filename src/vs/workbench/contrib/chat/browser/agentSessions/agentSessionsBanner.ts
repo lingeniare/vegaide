@@ -17,6 +17,7 @@ import { ICommandService, CommandsRegistry } from '../../../../../platform/comma
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { IContextMenuService } from '../../../../../platform/contextview/browser/contextView.js';
 import { IDefaultAccountService } from '../../../../../platform/defaultAccount/common/defaultAccount.js';
+import { INotificationService, IPromptChoice, Severity } from '../../../../../platform/notification/common/notification.js';
 import { logExperimentTrigger, logUnconfiguredSettingExperimentTrigger } from '../../../../../platform/telemetry/common/experimentTrigger.js';
 import { ITelemetryService } from '../../../../../platform/telemetry/common/telemetry.js';
 import { IChatEntitlementService } from '../../../../services/chat/common/chatEntitlementService.js';
@@ -130,6 +131,7 @@ export function createAgentsBanner(
 	chatEntitlementService: IChatEntitlementService,
 	defaultAccountService: IDefaultAccountService,
 	contextMenuService: IContextMenuService,
+	notificationService: INotificationService,
 ): IAgentsBannerResult {
 	const disposables = new DisposableStore();
 	const label = localize('agentsBanner.tryAgentsAppLabel', "Try out the new Agents window");
@@ -245,10 +247,24 @@ export function createAgentsBanner(
 		return undefined;
 	}, contextMenuService, telemetryService, disposables);
 
+	let signInInProgress = false;
 	disposables.add(addDisposableListener(button, 'click', () => {
 		if (offerSignIn.get()) {
+			if (signInInProgress) {
+				return;
+			}
+			signInInProgress = true;
 			telemetryService.publicLog2<AgentsBannerClickedEvent, AgentsBannerClickedClassification>('agentsBanner.clicked', { source: 'welcomePage', action: 'signIn' });
-			defaultAccountService.signIn().catch(onUnexpectedError);
+			defaultAccountService.signIn()
+				.catch(error => {
+					// A failed sign-in must not look like a dead button: tell the user and offer a retry.
+					if (error instanceof Error && error.message !== 'User cancelled') {
+						const retryChoice: IPromptChoice = { label: localize('agentsBanner.retry', "Retry"), run: () => { signInInProgress = false; button.click(); } };
+						notificationService.prompt(Severity.Error, localize('agentsBanner.signInFailed', "Failed to sign in to VEGA IDE. Please try again."), [retryChoice]);
+					}
+					onUnexpectedError(error);
+				})
+				.finally(() => { signInInProgress = false; });
 			return;
 		}
 

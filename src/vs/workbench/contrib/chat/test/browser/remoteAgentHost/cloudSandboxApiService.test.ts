@@ -174,6 +174,8 @@ function createService(store: Pick<{ add<T extends { dispose(): void }>(t: T): T
 	readonly discoveryDate?: () => string;
 	readonly authenticationSessions?: (scopes?: readonly string[], options?: IAuthenticationGetSessionsOptions) => Promise<readonly AuthenticationSession[]>;
 	readonly defaultAccountService?: IDefaultAccountService;
+	/** Chat provider id from product.json; omitted leaves the GitHub fallback. */
+	readonly chatProviderId?: string;
 }): ITestSetup {
 	const requestedUrls: string[] = [];
 	const provisioningOutcomes: ProvisioningOutcome[] = [];
@@ -293,7 +295,9 @@ function createService(store: Pick<{ add<T extends { dispose(): void }>(t: T): T
 		override readonly onDidRegisterAuthenticationProvider = providerRegistered.event;
 		override readonly onDidUnregisterAuthenticationProvider = providerUnregistered.event;
 	}());
-	instantiationService.stub(IProductService, { defaultChatAgent: undefined } as unknown as IProductService);
+	instantiationService.stub(IProductService, {
+		defaultChatAgent: options.chatProviderId === undefined ? undefined : { provider: { default: { id: options.chatProviderId } } },
+	} as unknown as IProductService);
 	instantiationService.stub(ILogService, options.logService ?? new NullLogService());
 	instantiationService.stub(IDefaultAccountService, options.defaultAccountService ?? {
 		currentDefaultAccount: null, getDefaultAccount: async () => null,
@@ -2588,6 +2592,19 @@ suite('CloudSandboxApiService connection credentials', () => {
 	test('reports cloud catalog HTTP failures instead of treating them as an empty catalog', async () => {
 		const { service } = createService(store, { tasks: [], repositories: new Map(), onRequest: () => jsonResponse({}, 403) });
 		await assert.rejects(service.listModels(CancellationToken.None), /model catalog failed: HTTP 403/);
+	});
+
+	test('treats a non-GitHub chat provider as signed out without calling Mission Control', async () => {
+		const requests: string[] = [];
+		const { service } = createService(store, {
+			tasks: [], repositories: new Map(), chatProviderId: 'vega',
+			onRequest: url => {
+				requests.push(url.pathname);
+				return jsonResponse({ data: [] });
+			},
+		});
+		await assert.rejects(service.listModels(CancellationToken.None), CloudSandboxAuthenticationRequiredError);
+		assert.deepStrictEqual(requests, []);
 	});
 
 	for (const action of ['connect', 'reconnect'] as const) {
