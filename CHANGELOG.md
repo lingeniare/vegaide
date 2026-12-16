@@ -3,6 +3,115 @@
 Все значимые изменения VEGA IDE. Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версионирование — [SemVer](https://semver.org/lang/ru/).
 
+## [1.152.0] — 2026-12-16
+
+Обновление кодовой базы до **Microsoft VS Code 1.152.0-dev** (`upstream/main` после
+стабильного выпуска 1.151). Релиз включает изменения стабильных VS Code **1.150** и
+**1.151**, первые post-1.151 исправления upstream, а также серию собственных улучшений
+VEGA IDE: точную стоимость генераций, автодополнение через VEGA, серверные web-инструменты,
+remote BYOK, переработанный выбор модели и обновлённую русскую локализацию.
+
+### Обновление базы VS Code 1.150–1.151
+
+Ключевое из release notes Microsoft
+[1.150](https://code.visualstudio.com/updates/v1_150) и
+[1.151](https://code.visualstudio.com/updates/v1_151):
+
+- **Agents и Sessions.** Экспериментальные multi-root sessions и reusable workspaces;
+  фильтрация, commit/discard изменений и создание worktree по репозиториям; продолжение
+  активных агентских сессий после перезапуска VS Code; QR/веб/mobile handoff для сессий;
+  пометка сессий, которым нужен ответ пользователя; контекст debug-сессии в чате;
+  sandbox profiles и поддержка SHA-256 Git-репозиториев.
+- **Remote agents.** BYOK-модели и model routers клиента становятся доступны удалённым
+  agent host'ам (SSH, WSL, dev tunnel) через direct endpoints; удалённые хосты получают
+  только публично достижимые HTTPS endpoints и не хранят ключи на диске.
+- **GitHub Environments и Automations.** GitHub Environments переведены в GA;
+  добавлены предпросмотр Automations, управление автоматизациями на удалённом host и
+  запуск scheduled automations без подключённого клиента.
+- **Новые сценарии агентов.** Computer use и port forwarding в cloud sessions,
+  Apple container для Dev Containers на Apple silicon (эксперимент), custom agent
+  handoffs в Agent Host (эксперимент), programmatic tool calling (preview) и GA
+  image generation в Copilot.
+- **Markdown и редактор.** Быстрая вставка таблиц, code blocks и Mermaid-диаграмм из
+  Markdown gutter; экспериментальное прямое редактирование Mermaid flowchart; множество
+  исправлений редактора, терминала, SCM, Explorer, webview, доступности и работы на Linux.
+- **Post-1.151 upstream.** Дополнительно включены ранние исправления ветки 1.152:
+  улучшения reconnect/reconnect budget Agent Host, session command approval,
+  производительность Keep All, защита Explorer от oversized directories, исправления
+  git/SCM/debug UI и другие изменения upstream-main по коммит включительно.
+
+### VEGA IDE
+
+- **Точная стоимость генераций VEGA.** Agent Host считывает `usage.cost` непосредственно
+  из ответа `api.vega.chat` на chat completion и суммирует реальную стоимость OpenRouter
+  по generation id для каждого хода. Показ «Total cost» в статистике ответа больше не
+  зависит от экспериментального multiplier-поля SDK; endpoint `/generation` используется
+  только как ограниченный fallback из-за eventual consistency.
+- **Utility-модель больше не выбирает флагмана.** Для суммаризации, заголовков размышлений
+  и других фоновых запросов используется список маленьких tool-capable моделей (`gpt-6-luna`,
+  `gpt-5.4-nano`, `claude-haiku-5.5`, `gemini-3.5-flash-lite` и т.п.). Если подходящей
+  маленькой модели нет, выбор завершается ошибкой fail closed вместо молчаливого
+  переключения на первую — потенциально в десятки раз более дорогую — модель каталога.
+- **Автодополнение кода через VEGA.** Добавлен `vegaCompletionsAdapter`, преобразующий
+  запросы inline completions в вызовы VEGA. При наличии `openrouter/free` в каталоге
+  регистрируется скрытая completions-модель; настройка
+  `github.copilot.completions.vega.enabled` включена по умолчанию.
+- **Серверный веб-поиск и fetch.** Запросы к VEGA помечаются
+  `X-VEGA-Server-Tools: openrouter:web_search,openrouter:web_fetch`, чтобы gateway мог
+  делегировать web search/fetch серверным инструментам OpenRouter вместо локальной
+  реализации в клиенте.
+- **Язык ответа.** Агентские prompt'ы теперь требуют отвечать на языке пользовательского
+  сообщения; локаль интерфейса используется только как fallback, поэтому русский UI не
+  заставляет модель отвечать по-русски на английский запрос.
+- **Remote BYOK.** Добавлен client-side BYOK LM bridge в Agent Host protocol для SSH/WSL
+  и remote agent host'ов; регистрация моделей и повторное использование bridge учитывают
+  удалённый host. Устаревшее предупреждение о недоступности remote BYOK удалено.
+- **Выбор модели.** Обновлены tabs/card UI, trailing indicator и кнопка закрытия фильтра;
+  добавлены читаемые display names и набор vendor-иконок LobeHub (OpenAI, Anthropic,
+  Google, DeepSeek, Qwen, Kimi, MiniMax, Xiaomi, Zhipu и др.); уточнены состояния загрузки,
+  router details и отображение цен.
+- **Copilot/Claude/Codex session metadata.** В session state и response stats передаются
+  usage/cost данные для отображения стоимости в чате; Claude proxy и Codex agent получили
+  сопутствующие исправления подсчёта и обработки usage.
+- **Вход и API VEGA.** Улучшены device-flow sign-in, повторные запросы и обработка ошибок
+  `api.vega.chat`; сетевые вызовы получили timeout'ы, чтобы TCP-connect/blackhole не
+  выглядел как завершившийся или зависший вход.
+- **Русская локализация.** Существенно расширены `ru.main.i18n.overlay.json`, upstream
+  Russian strings и `extensions/copilot/l10n/bundle.l10n.ru.json` для fork-specific
+  интерфейсов chat, sessions, agentHost, onboarding и model picker.
+- **Шрифты.** Editor font metrics пересчитываются после загрузки webfont'ов, поэтому
+  Google Sans Code не оставляет неправильную ширину символов и ломающиеся outline/border
+  измерения после первого рендера.
+- **Open VSX и расширения.** Исправлены сценарии установки/проверки расширений и
+  checksum handling встроенных компонентов; удалён внутренний `vscode-pr-pinger` fixture.
+- **Ссылки и лицензия.** Пользовательские ссылки, EULA и trusted domains переведены с
+  `vega.codes` на `getmyaio.io`; добавлено проектное описание update channel и release-site.
+- **Remote SSH.** Исправлена бинарная нормализация VSIX языкового пакета (`*.vsix`
+  помечены binary в `.gitattributes`), из-за которой checksum ломал публикацию сервера.
+  Клиент скачивает rolling `ssh-latest`; сборка также сохраняет per-commit fallback
+  `ssh-<commit>`. Несовпадение commit клиента и сервера теперь логируется как warning,
+  а не блокирует подключение.
+- **Onboarding.** Начальный экран упрощён и переведён на актуальный VEGA sign-in flow;
+  устаревшие вариации и неиспользуемые стили удалены.
+
+### Безопасность и зависимости
+
+- Обновлены зависимости по critical/high Dependabot alerts: `tar` 8.0.2, `semver` 7.8.6,
+  `undici` 7.30.5, `ws` 8.23.1, `zod` 4.6.7, `braces` 3.0.3, `postcss` 8.5.34,
+  `decode-uri-component` 0.5.1, `cross-spawn` 7.1.2, `body-parser` 2.4.0,
+  `proxy-addr` 2.0.8, `@modelcontextprotocol/sdk` 1.32.2, Claude Agent SDK 0.3.348.
+- Emmet переведён на promise-based `image-size` 2.x; CLI обновлён до Rust `zip` 9.x
+  с адаптацией `zipper.rs`.
+- Осознанно оставлены upstream-aligned исключения без безопасного фикса в этой кодовой
+  базе: `@azure/msal-node` 5.x (custom loopback API удалён в 7.x), zod 3 внутри upstream
+  Copilot extension, git-форк `russh`, build-time `extract-zip` для trusted archives.
+- Базовый Copilot SDK обновлён до `2.0.13-preview.4`, Copilot runtime — до `1.0.126-4`;
+  package manager — pnpm 12.26.0.
+
+### Проверено
+
+- `pnpm run compile` — 0 ошибок (клиент + расширение Copilot).
+
 ## [1.149.1] — 2026-12-08
 
 Патч-релиз поверх **VEGA IDE 1.149.0**: исправления интеграции с VEGA/OpenRouter,
@@ -216,6 +325,7 @@
 - `pnpm run compile` — 0 ошибок (клиент + расширение Copilot).
 - `pnpm run valid-layers-check`, ESLint по изменённым файлам — ок.
 
+[1.152.0]: https://github.com/lingeniare/vegaide/releases/tag/v1.152.0
 [1.149.1]: https://github.com/lingeniare/vegaide/releases/tag/v1.149.1
 [1.149.0]: https://github.com/lingeniare/vegaide/releases/tag/v1.149.0
 [1.147.0]: https://github.com/lingeniare/vegaide/releases/tag/v1.147.0
