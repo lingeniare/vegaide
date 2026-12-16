@@ -79,6 +79,7 @@ const COMPARISON_PICKER_WIDTH = 420;
 const PRICING_EXPANDED_STORAGE_KEY = 'chat.modelPicker.pricingExpanded';
 const OTHER_MODELS_EXPANDED_STORAGE_KEY = 'chat.modelPicker.otherModelsExpanded';
 const SORT_BY_COST_STORAGE_KEY = 'chat.modelPicker.sortByCost';
+const VEGA_SORT_BY_COST_STORAGE_KEY = 'chat.modelPicker.vega.sortByCost';
 const MODEL_DETAILS_ACTION_ID = 'chat.modelPicker.details';
 
 function isComparisonConfigurationValue(value: unknown): value is string | number | boolean | null {
@@ -1019,7 +1020,7 @@ export class TabbedModelPicker extends Disposable {
 				checked: this._sortByCost,
 				preserveFocus: true,
 				run: () => {
-					this._storageService.store(SORT_BY_COST_STORAGE_KEY, !this._sortByCost, StorageScope.APPLICATION, StorageTarget.USER);
+					this._storageService.store(this._sortByCostStorageKey, !this._sortByCost, StorageScope.APPLICATION, StorageTarget.USER);
 					this._showCurrent(this._filterValue || undefined);
 				},
 			});
@@ -1042,9 +1043,13 @@ export class TabbedModelPicker extends Disposable {
 		return actions;
 	}
 
+	private get _sortByCostStorageKey(): string {
+		return this._isVegaProduct ? VEGA_SORT_BY_COST_STORAGE_KEY : SORT_BY_COST_STORAGE_KEY;
+	}
+
 	/** Whether model rows sort by their cost, remembered across sessions. VEGA defaults to cost order. */
 	private get _sortByCost(): boolean {
-		return this._storageService.getBoolean(SORT_BY_COST_STORAGE_KEY, StorageScope.APPLICATION, this._isVegaProduct);
+		return this._storageService.getBoolean(this._sortByCostStorageKey, StorageScope.APPLICATION, this._isVegaProduct);
 	}
 
 	/** The model's sortable cost: VEGA IDE's catalog pricing, or the provider's request multiplier. */
