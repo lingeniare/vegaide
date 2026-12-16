@@ -35,7 +35,7 @@ Three surfaces carry the same content — use whichever is handy:
 - The **job log**, whose final step prints a unified diff:
 
 ```bash
-gh api repos/microsoft/vscode/actions/jobs/<JOB_ID>/logs > "$TMPDIR/ci-job-log.txt"
+gh api repos/lingeniare/vegaide/actions/jobs/<JOB_ID>/logs > "$TMPDIR/ci-job-log.txt"
 grep -n '##\[error\]' "$TMPDIR/ci-job-log.txt"
 ```
 

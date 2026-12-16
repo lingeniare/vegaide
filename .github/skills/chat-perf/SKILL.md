@@ -124,7 +124,7 @@ pnpm run perf:chat --test-setting chat.experimental.incrementalRendering.enabled
 
 # Compare two builds with different settings:
 pnpm run perf:chat \
-  --baseline-build "../vscode2/.build/electron/Code - OSS.app/Contents/MacOS/Code - OSS" \
+  --baseline-build "../vscode2/.build/electron/VEGA IDE.app/Contents/MacOS/VEGA IDE" \
   --baseline-setting chat.experimental.incrementalRendering.enabled=true \
   --test-setting chat.experimental.incrementalRendering.enabled=false \
   --runs 3
@@ -239,16 +239,16 @@ The perf + leak checks run in CI via the **`.github/workflows/chat-perf.yml`** w
 
 ```bash
 # List recent runs (most recent first) — note the run IDs and dates
-gh run list --workflow chat-perf.yml -R microsoft/vscode --limit 30 \
+gh run list --workflow chat-perf.yml -R lingeniare/vegaide --limit 30 \
   --json databaseId,status,conclusion,createdAt,headBranch \
   --jq '.[] | [.databaseId, (.conclusion//.status), .createdAt, .headBranch] | @tsv'
 
 # See a run's per-job results
-gh run view <run-id> -R microsoft/vscode --json jobs \
+gh run view <run-id> -R lingeniare/vegaide --json jobs \
   --jq '.jobs[] | [.name, (.conclusion//.status)] | @tsv'
 
 # Trigger a run manually against any ref/version:
-gh workflow run chat-perf.yml -R microsoft/vscode --ref main \
+gh workflow run chat-perf.yml -R lingeniare/vegaide --ref main \
   -f test_build=<branch|sha|version> -f baseline_build=<version>
 ```
 
@@ -263,11 +263,11 @@ gh workflow run chat-perf.yml -R microsoft/vscode --ref main \
 
 ```bash
 # List a run's artifacts + whether they've expired
-gh api repos/microsoft/vscode/actions/runs/<run-id>/artifacts \
+gh api repos/lingeniare/vegaide/actions/runs/<run-id>/artifacts \
   --jq '.artifacts[] | [.name, .expired] | @tsv'
 
 # Download the human-readable summary (best first stop; survives 30 days)
-gh run download <run-id> -R microsoft/vscode -n chat-perf-summary
+gh run download <run-id> -R lingeniare/vegaide -n chat-perf-summary
 ```
 
 ### Pinpointing where a metric regressed / went flaky

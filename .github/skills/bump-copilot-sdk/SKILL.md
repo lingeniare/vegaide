@@ -24,9 +24,9 @@ When a bump goes wrong, fix the root cause (the code, the pipeline, or the doc t
 
 VS Code bundles `@microsoft/copilot-sdk`, which ships a Copilot runtime (its version is the SDK's `copilotCliVersion`). The Agent Host runs that runtime out of process. A bump is done when a draft PR exists and its GitHub CI and an SDK Validation build (Azure pipeline definition `720`) have both passed on its final commit. If the user asks to skip pipeline 720, the bump is done when GitHub CI passes; say in the PR and the final report that 720 didn't run.
 
-You need `gh` access to `github/copilot-agent-runtime` (private) for the release check, and Azure DevOps access for pipeline 720 (see the `azure-pipelines` skill).
+You need `gh` access to `github/copilot-agent-runtime` (private) for the release check.
 
-Invoking this skill authorizes pushing a branch to `microsoft/vscode`, opening or updating a **draft** PR, and queueing pipeline 720. Don't mark the PR ready for review or merge it unless asked.
+Invoking this skill authorizes pushing a branch to `lingeniare/vegaide` and opening or updating a **draft** PR. Don't mark the PR ready for review or merge it unless asked.
 
 ## 1. Choose the version and check the release
 
@@ -127,13 +127,8 @@ Snapshots and fixtures are generated; never hand-edit them. Don't loosen asserti
 
 ## 5. Draft PR and CI
 
-1. Commit, push a branch to `microsoft/vscode`, and open a draft PR using the repository's PR template.
-2. Unless the user asked to skip it, queue pipeline 720 and watch it with a background shell, rather than polling with `sleep`:
-   ```bash
-   node .github/skills/azure-pipelines/azure-pipeline.ts queue --definition 720 --branch <branch>
-   node .github/skills/azure-pipelines/azure-pipeline.ts status --definition 720 --build-id <id> --watch 120
-   ```
-3. Watch the GitHub workflow runs with `gh run watch <run-id> --exit-status`, also in the background.
+1. Commit, push a branch to `lingeniare/vegaide`, and open a draft PR using the repository's PR template.
+2. Watch the GitHub workflow runs with `gh run watch <run-id> --exit-status` in the background.
 
 GitHub CI runs the Agent Host tests from sources. Pipeline 720 builds the shipped product for every desktop platform, so it catches SDK platform packages that are missing from the VS Code feed or packaged wrong; the header of `build/azure-pipelines/sdk-validation-build.yml` lists what else it covers. It takes about 45 minutes, plus any wait for build machines.
 

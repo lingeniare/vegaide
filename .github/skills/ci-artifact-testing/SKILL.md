@@ -7,7 +7,7 @@ description: Use when validating an upstream pull request or dependency fix agai
 
 Prefer an existing compatible CI build when checking whether an upstream change fixes a downstream regression. A successful upstream workflow is not proof that the VS Code scenario passes: run the downstream test with the candidate artifact.
 
-This workflow applies to runtime executables, native libraries, SDK packages, and packaged applications. Use the relevant [integration-test](../integration-tests/SKILL.md), [unit-test](../unit-tests/SKILL.md), or [smoke-test](../smoke-tests/SKILL.md) workflow for execution. For Azure-hosted artifacts, use [azure-pipelines](../azure-pipelines/SKILL.md) for discovery and retrieval; the provenance and comparison rules below still apply.
+This workflow applies to runtime executables, native libraries, SDK packages, and packaged applications. Use the relevant [integration-test](../integration-tests/SKILL.md), [unit-test](../unit-tests/SKILL.md), or [smoke-test](../smoke-tests/SKILL.md) workflow for execution.
 
 ## 1. Identify the candidate before building
 

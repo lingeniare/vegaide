@@ -34,7 +34,7 @@ pnpm run smoketest
 pnpm run smoketest -g "<suite name>" --tracing
 
 # Run against a packaged build (CI style)
-pnpm run smoketest-no-compile --tracing --build "/path/to/VSCode-darwin-arm64/Code - OSS.app"
+pnpm run smoketest-no-compile --tracing --build "/path/to/VEGAIDE-darwin-arm64/VEGA IDE.app"
 ```
 
 The `-g` pattern matches against test/suite titles. For example, `-g "Agents Window"` matches all three Agents Window suites (`Agents Window`, `Agents Window (local AgentHost)`, and `Agents Window (local AgentHost, SDK sandbox)`); use whatever substring identifies the suite(s) you care about.
@@ -144,7 +144,7 @@ az pipelines runs artifact download \
   --path ./logs
 ```
 
-For the VS Code build that is `--org https://dev.azure.com/monacotools --project Monaco`; see the `azure-pipelines` skill for finding the `<BUILD_ID>`.
+For Azure DevOps builds (upstream), pass `--org https://dev.azure.com/monacotools --project Monaco` with the target `<BUILD_ID>`.
 
 ### Inside the artifact
 
