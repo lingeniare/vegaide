@@ -4,10 +4,7 @@
   <img alt="VEGA IDE" src="vegaide.png" width="160">
 </p>
 
-**VEGA IDE** — редактор кода со встроенными AI-агентами. Форк открытого кода
-[Microsoft VS Code](https://github.com/microsoft/vscode) (Code - OSS, ветка `release/1.147`),
-в котором вся AI-функциональность переведена на **[VEGA](https://vega.codes)** — единый доступ
-к языковым моделям через `api.vega.chat` (OpenRouter-совместимый прокси).
+**VEGA IDE** — открытый редактор кода со встроенными ИИ-агентами, Харнесс-инструментами (web-search, web-fetch, find skills, docs context7 и другими) с доступом ко всем лучшим для кодинга ИИ-моделям через **[VEGA](https://api.vega.chat)** без подписки, с оплатой за токены. Ограничений на использование кастомным моеделй нет, можете подключать любой ИИ-провайдер. Отстуствует трекинг и аналитика.
 
 ## Отличия от VS Code
 
@@ -17,6 +14,7 @@
 | Модели и оплата | Каталог Copilot | Каталог `api.vega.chat`, ключ `sk-apivega-…`, тарифы и цены VEGA в модель-пикере |
 | Вызовы моделей | `api.githubcopilot.com` | `api.vega.chat/api/v1` с OpenRouter-заголовками атрибуции (`HTTP-Referer`, `X-OpenRouter-Title`, `X-OpenRouter-Categories`) |
 | Язык по умолчанию | English | **Русский** — пакет встроен в сборку, ничего ставить не нужно |
+| Веб-поиск и чтение ссылок | Полеый доступ к интернету через Parallel Search |
 | Маркетплейс расширений | Visual Studio Marketplace | [Open VSX](https://open-vsx.org) |
 | Темы и шрифт | Default Dark/Light | **VEGA Dark / VEGA Light** (по умолчанию), шрифт **Google Sans** |
 | Брендинг | Visual Studio Code | VEGA IDE: имя, иконка, `vegaide://` протокол |
