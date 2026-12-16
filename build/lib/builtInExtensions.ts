@@ -49,8 +49,30 @@ const webBuiltInExtensions = productjson.webBuiltInExtensions as IExtensionDefin
 const controlFilePath = path.join(os.homedir(), '.vegaide-dev', 'extensions', 'control.json');
 const ENABLE_LOGGING = !process.env['VSCODE_BUILD_BUILTIN_EXTENSIONS_SILENCE_PLEASE'];
 const OPEN_REMOTE_SSH = 'jeanp413.open-remote-ssh';
-const OPEN_REMOTE_SSH_ENTRY = path.join('lib', 'extension.js');
-const OPEN_REMOTE_SSH_SETUP = path.join('lib', 'scripts', 'server-setup.sh');
+const OPEN_REMOTE_SSH_VALIDATION_DEFAULT = 'skip';
+
+export function patchOpenRemoteSshManifest(source: string): string {
+	const manifest = JSON.parse(source);
+	const validation = manifest.contributes?.configuration?.properties?.['remote.SSH.serverValidation'];
+	if (!validation?.enum?.includes(OPEN_REMOTE_SSH_VALIDATION_DEFAULT)) {
+		throw new Error('The bundled Open Remote SSH validation setting could not be patched. Check the pinned extension version.');
+	}
+	if (validation.default === OPEN_REMOTE_SSH_VALIDATION_DEFAULT) {
+		return source;
+	}
+
+	// VS Code returns the contributed default before considering get()'s fallback.
+	// A rolling ssh-latest server can legitimately have a different commit.
+	validation.default = OPEN_REMOTE_SSH_VALIDATION_DEFAULT;
+	validation.description = 'Controls the server commit check. The default (skip) allows the server from ssh-latest to have a different commit. The strict mode requires matching commits. The force mode rewrites the remote commit to match the client.';
+	const descriptions: Record<string, string> = {
+		force: 'Modify the remote server commit to match the client.',
+		skip: 'Allow different client and server commits.',
+		strict: 'Require matching client and server commits.'
+	};
+	validation.enumDescriptions = validation.enum.map((mode: string) => descriptions[mode]);
+	return JSON.stringify(manifest, null, '\t') + '\n';
+}
 
 function patchOpenRemoteSshSetup(source: string): string {
 	const original = '--accept-server-license-terms &> $SERVER_LOGFILE &';
@@ -70,7 +92,7 @@ function patchOpenRemoteSsh(source: string): string {
 	// extension's strict commit validation would reject the downloaded server.
 	// Default to 'skip' unless the user configured a validation mode explicitly.
 	const validationOriginal = 'get("serverValidation","strict")';
-	const validationReplacement = 'get("serverValidation","skip")';
+	const validationReplacement = `get("serverValidation","${OPEN_REMOTE_SSH_VALIDATION_DEFAULT}")`;
 	if (!source.includes(validationReplacement)) {
 		if (source.indexOf(validationOriginal) === -1 || source.indexOf(validationOriginal, source.indexOf(validationOriginal) + validationOriginal.length) !== -1) {
 			throw new Error('The bundled Open Remote SSH server validation default could not be patched. Check the pinned extension version.');
@@ -111,15 +133,19 @@ function patchOpenRemoteSsh(source: string): string {
 	return source.replace(original, () => replacement);
 }
 
+const openRemoteSshPatches = new Map([
+	['package.json', patchOpenRemoteSshManifest],
+	[path.join('lib', 'extension.js'), patchOpenRemoteSsh],
+	[path.join('lib', 'scripts', 'server-setup.sh'), patchOpenRemoteSshSetup]
+]);
+
 function nameExtensionStream(input: Stream, extension: IExtensionDefinition): Stream {
 	if (extension.name === OPEN_REMOTE_SSH) {
 		input = input.pipe(buffer())
 			.pipe(mapStreamSync((file: File) => {
-				if (file.relative === OPEN_REMOTE_SSH_ENTRY && file.isBuffer()) {
-					file.contents = Buffer.from(patchOpenRemoteSsh(file.contents.toString('utf8')));
-				}
-				if (file.relative === OPEN_REMOTE_SSH_SETUP && file.isBuffer()) {
-					file.contents = Buffer.from(patchOpenRemoteSshSetup(file.contents.toString('utf8')));
+				const patch = openRemoteSshPatches.get(file.relative);
+				if (patch && file.isBuffer()) {
+					file.contents = Buffer.from(patch(file.contents.toString('utf8')));
 				}
 				return file;
 			}));
@@ -211,17 +237,13 @@ function syncMarketplaceExtension(extension: IExtensionDefinition): Stream {
 	const source = ansiColors.blue(galleryServiceUrl ? '[marketplace]' : '[github]');
 	if (isUpToDate(extension)) {
 		if (extension.name === OPEN_REMOTE_SSH) {
-			const entryPath = path.join(getExtensionPath(extension), OPEN_REMOTE_SSH_ENTRY);
-			const original = fs.readFileSync(entryPath, 'utf8');
-			const patched = patchOpenRemoteSsh(original);
-			if (patched !== original) {
-				fs.writeFileSync(entryPath, patched);
-			}
-			const setupPath = path.join(getExtensionPath(extension), OPEN_REMOTE_SSH_SETUP);
-			const setup = fs.readFileSync(setupPath, 'utf8');
-			const patchedSetup = patchOpenRemoteSshSetup(setup);
-			if (patchedSetup !== setup) {
-				fs.writeFileSync(setupPath, patchedSetup);
+			for (const [relativePath, patch] of openRemoteSshPatches) {
+				const filePath = path.join(getExtensionPath(extension), relativePath);
+				const original = fs.readFileSync(filePath, 'utf8');
+				const patched = patch(original);
+				if (patched !== original) {
+					fs.writeFileSync(filePath, patched);
+				}
 			}
 		}
 		log(source, `${extension.name}@${extension.version}`, ansiColors.green('✔︎'));
