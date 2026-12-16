@@ -6,11 +6,11 @@ For detailed project overview, architecture, coding guidelines, and validation s
 
 ## Remote SSH server releases
 
-- `.github/workflows/vega-ssh-server.yml` builds and publishes the Linux x64 remote extension host for every push to `damaged-dolphin` and every `v[0-9]*` tag. A branch push builds the pushed tip. Earlier commits in a multi-commit push need a separate manual run if they are used as clients.
-- Open Remote SSH reads `product.json` `serverDownloadUrlTemplate` and downloads `vegaide-reh-linux-x64.tar.gz` from the GitHub release tagged `ssh-<full client commit>`. The remote server and packaged client must use the same commit. Dev runs use the checkout's `git rev-parse HEAD`. Unpushed commits and other branches need a matching published server before connecting.
-- Wait for both **Build Linux x64 server** and **publish** in GitHub Actions before testing SSH. Verify the release asset and its public download URL if installation returns HTTP 404. The workflow currently publishes Linux x64 only.
-- To build a commit manually, run **VEGA IDE SSH server** through GitHub Actions with the desired branch or tag selected and `publish` enabled. Confirm the workflow's `headSha` matches the client commit. Publishing requires GitHub Actions permission to write repository contents.
-- Do not substitute another commit's server archive or disable strict server validation to work around a missing build. Preserve commit-keyed URLs and the server build's commit check.
+- `.github/workflows/vega-ssh-server.yml` builds the Linux x64 remote extension host for every push to `damaged-dolphin` and every `v[0-9]*` tag, and publishes it to the rolling `ssh-latest` GitHub release. Per-commit `ssh-<sha>` releases are intentionally NOT published — they cluttered the Releases page and no client ever referenced them.
+- Open Remote SSH reads `product.json` `serverDownloadUrlTemplate`, which points at the stable `ssh-latest` tag: clients always download the newest published server regardless of their own commit. Do not reintroduce commit-keyed `ssh-<sha>` download URLs.
+- Wait for both **Build Linux x64 server** and **publish** in GitHub Actions before testing SSH. Verify the `ssh-latest` release asset and its public download URL if installation returns HTTP 404. The workflow currently publishes Linux x64 only.
+- To build manually, run **VEGA IDE SSH server** through GitHub Actions with the desired branch or tag selected and `publish` enabled. Publishing requires GitHub Actions permission to write repository contents.
+- The server build verifies that its `product.json` commit matches `GITHUB_SHA` — do not disable that check.
 
 ## UI branding
 
