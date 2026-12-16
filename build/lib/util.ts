@@ -438,30 +438,26 @@ export function untar(): Transform {
 		}
 
 		const self = this;
-		const parser = new tar.Parser();
 
-		parser.on('entry', (entry: tar.ReadEntry) => {
-			if (entry.type === 'File') {
-				const chunks: Buffer[] = [];
-				entry.on('data', (chunk: Buffer) => chunks.push(chunk));
-				entry.on('end', () => {
-					const file = new VinylFile({
-						path: entry.path,
-						contents: Buffer.concat(chunks),
-						stat: new VinylStat({
-							mode: entry.mode,
-							mtime: entry.mtime,
-							size: entry.size
-						})
-					});
-					self.emit('data', file);
+		try {
+			for (const entry of tar.entriesSync(f.contents)) {
+				if (entry.type !== 'File') {
+					continue;
+				}
+
+				const file = new VinylFile({
+					path: entry.path,
+					contents: Buffer.from(entry.bytes()),
+					stat: new VinylStat({
+						mode: entry.mode,
+						mtime: entry.mtime,
+						size: entry.size
+					})
 				});
-			} else {
-				entry.resume();
+				self.emit('data', file);
 			}
-		});
-
-		parser.on('error', (err: Error) => self.emit('error', err));
-		parser.end(f.contents);
+		} catch (err) {
+			self.emit('error', err);
+		}
 	}) as Transform;
 }
