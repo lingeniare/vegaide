@@ -75,7 +75,7 @@ where
 				// are skipped; non-directory entries with an empty relative path
 				// fall through to `safe_extract_join`, which rejects them.
 				if relative.as_os_str().is_empty()
-					&& (file.is_dir() || file.name().ends_with('/'))
+					&& (file.is_dir() || file.name().is_ok_and(|n| n.ends_with('/')))
 				{
 					continue;
 				}
@@ -84,7 +84,7 @@ where
 			None => continue,
 		};
 
-		if file.is_dir() || file.name().ends_with('/') {
+		if file.is_dir() || file.name().is_ok_and(|n| n.ends_with('/')) {
 			fs::create_dir_all(&outpath)
 				.map_err(|e| wrap(e, format!("could not create dir for {}", outpath.display())))?;
 			ensure_canonical_within_root(&canonical_root, &outpath)?;
@@ -152,7 +152,10 @@ where
 }
 
 #[cfg(unix)]
-fn apply_permissions(file: &ZipFile, outpath: &Path) -> Result<(), WrappedError> {
+fn apply_permissions<R: io::Read + ?Sized>(
+	file: &ZipFile<'_, R>,
+	outpath: &Path,
+) -> Result<(), WrappedError> {
 	use std::os::unix::fs::PermissionsExt;
 
 	if let Some(mode) = file.unix_mode() {
