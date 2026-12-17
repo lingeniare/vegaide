@@ -52,7 +52,7 @@ import { IJSONSchema } from '../../../../../base/common/jsonSchema.js';
 import { formatTokenCount } from '../../../../../base/common/numbers.js';
 import { IDefaultAccountService } from '../../../../../platform/defaultAccount/common/defaultAccount.js';
 import { CHAT_SETUP_ACTION_ID } from '../actions/chatActions.js';
-import { getAddModelsUnavailableReason, getRemoteCopilotAgentHostAuthority } from '../../common/chatSessionsService.js';
+import { getRemoteCopilotAgentHostAuthority } from '../../common/chatSessionsService.js';
 import { getByokModelUnavailableReasonLabel, IAgentHostModelSourceStatusService, type ByokModelUnavailableReason } from '../agentSessions/agentHost/agentHostModelSourceStatusService.js';
 
 const $ = DOM.$;
@@ -1600,14 +1600,6 @@ export class ChatModelsWidget extends Disposable {
 	}
 
 	private updateAddModelsButton(): void {
-		const unavailableReason = getAddModelsUnavailableReason(this.viewModel.sessionType, this.environmentService.remoteAuthority, authority => this.modelSourceStatusService.canServe(authority));
-		if (unavailableReason) {
-			this.dropdownActions = [];
-			this.addButton.enabled = false;
-			this.addButton.setTitle(unavailableReason);
-			return;
-		}
-
 		const configurableVendors = this.languageModelsService.getVendors().filter(vendor => vendor.managementCommand || vendor.configuration);
 
 		const entitlement = this.chatEntitlementService.entitlement;

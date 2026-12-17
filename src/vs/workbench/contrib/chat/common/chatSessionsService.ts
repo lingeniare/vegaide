@@ -11,7 +11,6 @@ import { IDisposable } from '../../../../base/common/lifecycle.js';
 import { IObservable, IReader } from '../../../../base/common/observable.js';
 import { ThemeIcon } from '../../../../base/common/themables.js';
 import { URI } from '../../../../base/common/uri.js';
-import { localize } from '../../../../nls.js';
 import { IPosition } from '../../../../editor/common/core/position.js';
 import { CLOUD_SANDBOX_TASK_SCHEME, isCopilotAgentHostSessionType, isRemoteAgentHostSessionType, parseAgentHostHarness, parseRemoteAgentHostSessionTypeAuthority } from '../../../../platform/agentHost/common/agentHostSessionType.js';
 import type { IAgentModelConfigurationReport } from '../../../../platform/agentHost/common/agentModelConfiguration.js';
@@ -477,22 +476,6 @@ export function getRemoteCopilotAgentHostAuthority(sessionType: string | undefin
 		return provider && parseRemoteAgentHostSessionTypeAuthority(sessionType, provider);
 	}
 	return remoteAuthority ? AMBIENT_AGENT_HOST_AUTHORITY : undefined;
-}
-
-/**
- * Returns why models cannot be added for the given chat session type (harness), or `undefined` when they can.
- * Added models are extension-provided BYOK models, which a remotely running Copilot agent host reaches only when it
- * calls their endpoints directly. `canServe` says whether the agent host with a connection authority would do so.
- */
-export function getAddModelsUnavailableReason(sessionType: string | undefined, remoteAuthority: string | undefined, canServe: (authority: string) => boolean): string | undefined {
-	// A cloud sandbox task connects through a relay, which is never given keys.
-	if (sessionType !== CLOUD_SANDBOX_TASK_SCHEME) {
-		const authority = getRemoteCopilotAgentHostAuthority(sessionType, remoteAuthority);
-		if (authority === undefined || canServe(authority)) {
-			return undefined;
-		}
-	}
-	return localize('chat.addModels.remoteCopilotUnsupported', "BYOK models aren't supported in remote Copilot sessions");
 }
 
 /** Returns the registered agent implementation handling the session. */

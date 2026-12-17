@@ -74,16 +74,56 @@ export function patchOpenRemoteSshManifest(source: string): string {
 	return JSON.stringify(manifest, null, '\t') + '\n';
 }
 
-function patchOpenRemoteSshSetup(source: string): string {
-	const original = '--accept-server-license-terms &> $SERVER_LOGFILE &';
-	const replacement = '--accept-server-license-terms 9>&- &> $SERVER_LOGFILE &';
-	if (source.includes(replacement)) {
-		return source;
-	}
+// Each client commit gets its own server directory, and the upstream script never removes the directories of other commits.
+// Runs under the script's install lock, and keeps any install whose server is still running.
+const removeUnusedServerInstallsFunction = [
+	'# Remove server installs of other commits that are not running.',
+	'remove_unused_server_installs() {',
+	'  local dir commit pid',
+	'  for dir in "$SERVER_DATA_DIR"/bin/*; do',
+	'    [[ -d $dir && ! -L $dir ]] || continue',
+	'    commit="$(basename "$dir")"',
+	'    [[ $commit =~ ^[0-9a-fA-F]{40}$ ]] || continue',
+	'    [[ $commit != "$DISTRO_COMMIT" ]] || continue',
+	'    pid="$(cat "$SERVER_DATA_DIR/.$commit.pid" 2>/dev/null)"',
+	'    if [[ -n $pid ]] && kill -0 "$pid" 2>/dev/null; then',
+	'      continue',
+	'    fi',
+	'    if (ps -A -o args 2>/dev/null || ps -o args 2>/dev/null) | grep -F -- "$dir/" | grep -v grep >/dev/null; then',
+	'      continue',
+	'    fi',
+	'    echo "Removing unused server install $commit"',
+	'    rm -rf -- "$dir"',
+	'    rm -f -- "$SERVER_DATA_DIR/.$commit.log" "$SERVER_DATA_DIR/.$commit.pid" "$SERVER_DATA_DIR/.$commit.token"',
+	'  done',
+	'}',
+	'remove_unused_server_installs',
+	'',
+	''
+].join('\n');
+const removeUnusedServerInstallsAnchor = '# Try to find if server is already running';
+
+function replaceOnceInSetupScript(source: string, original: string, replacement: string): string {
 	if (!source.includes(original) || source.indexOf(original) !== source.lastIndexOf(original)) {
 		throw new Error('The bundled Open Remote SSH setup script could not be patched. Check the pinned extension version.');
 	}
-	return source.replace(original, replacement);
+	return source.replace(original, () => replacement);
+}
+
+/**
+ * Patches the bundled Open Remote SSH install script so the server survives the SSH session
+ * and so unused server installs of other commits are removed.
+ */
+export function patchOpenRemoteSshSetup(source: string): string {
+	const launchOriginal = '--accept-server-license-terms &> $SERVER_LOGFILE &';
+	const launchReplacement = '--accept-server-license-terms 9>&- &> $SERVER_LOGFILE &';
+	if (!source.includes(launchReplacement)) {
+		source = replaceOnceInSetupScript(source, launchOriginal, launchReplacement);
+	}
+	if (!source.includes(removeUnusedServerInstallsFunction)) {
+		source = replaceOnceInSetupScript(source, removeUnusedServerInstallsAnchor, removeUnusedServerInstallsFunction + removeUnusedServerInstallsAnchor);
+	}
+	return source;
 }
 
 function patchOpenRemoteSsh(source: string): string {

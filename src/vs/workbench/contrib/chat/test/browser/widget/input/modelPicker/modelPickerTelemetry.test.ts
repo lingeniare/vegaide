@@ -37,7 +37,6 @@ import { ChatEntitlement, IChatEntitlementService } from '../../../../../../../s
 import { IWorkbenchEnvironmentService } from '../../../../../../../services/environment/common/environmentService.js';
 import { TestChatEntitlementService, TestWorkspaceTrustManagementService } from '../../../../../../../test/common/workbenchTestServices.js';
 import { AgentHostModelRouterStatusService, IAgentHostModelRouterStatusService } from '../../../../../browser/agentSessions/agentHost/agentHostModelRouterStatusService.js';
-import { AgentHostModelSourceStatusService, IAgentHostModelSourceStatusService } from '../../../../../browser/agentSessions/agentHost/agentHostModelSourceStatusService.js';
 import { IModelConfigurationAccess, withoutFusionEffortLevel } from '../../../../../browser/widget/input/modelPicker/modelPickerModelConfig.js';
 import { ModelPickerTelemetrySession } from '../../../../../browser/widget/input/modelPicker/modelPickerTelemetry.js';
 import { ModelPickerWidget } from '../../../../../browser/widget/input/modelPicker/modelPickerWidget.js';
@@ -333,8 +332,6 @@ suite('ModelPickerTelemetry', () => {
 		instantiationService.stub(IStorageService, store.add(new InMemoryStorageService()));
 		const configurationService = new TestConfigurationService();
 		instantiationService.stub(IConfigurationService, configurationService);
-		const modelSourceStatus = store.add(new AgentHostModelSourceStatusService());
-		instantiationService.stub(IAgentHostModelSourceStatusService, modelSourceStatus);
 		const modelRouterStatus = store.add(new AgentHostModelRouterStatusService());
 		instantiationService.stub(IAgentHostModelRouterStatusService, modelRouterStatus);
 		const environment: { remoteAuthority?: string } = {};
@@ -373,10 +370,8 @@ suite('ModelPickerTelemetry', () => {
 			setRemoteAuthority: (remoteAuthority: string | undefined) => { environment.remoteAuthority = remoteAuthority; },
 			/** The agent hosts, by connection authority, that this window registers the user's model routers with. */
 			setRegistersModelRouters: (...authorities: string[]) => modelRouterStatus.setRegistered(new Set(authorities), new Map()),
-			get addModelsDisabledReason() { return addModelsDisabledReason; },
-			/** The agent hosts, by connection authority, that would call BYOK models directly. */
-			setServable: (...authorities: string[]) => modelSourceStatus.setServedModels(new Set(), new Set(), new Set(authorities)),
 			reopen: () => picker.show(container),
+			get addModelsDisabledReason() { return addModelsDisabledReason; },
 			get listLabels() { return listLabels; },
 			setTrusted: (trusted: boolean) => workspaceTrustManagementService.setWorkspaceTrust(trusted),
 			/** The welcome shown in place of the active tab's list, as its title, message, and action. */
@@ -946,21 +941,16 @@ suite('ModelPickerTelemetry', () => {
 			});
 		});
 
-		test('closes when models can now be added, so reopening enables Add Models', () => {
+		test('offers Add Models on a remote agent host session even when its host does not call BYOK models directly', () => {
 			const result = createPicker(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, 'remote-host-copilotcli');
-			const whenOpened = { visible: result.visible, disabledReason: result.addModelsDisabledReason };
-			// Another host starting to call BYOK models directly changes nothing for this session.
-			result.setServable('other-host');
-			const afterOtherHost = result.visible;
-			// The session's host advertises its agents after the picker opened.
-			result.setServable('host');
-			const afterHost = result.visible;
-			result.reopen();
-			assert.deepStrictEqual({ whenOpened, afterOtherHost, afterHost, reopened: { visible: result.visible, disabledReason: result.addModelsDisabledReason } }, {
-				whenOpened: { visible: true, disabledReason: 'BYOK models aren\'t supported in remote Copilot sessions' },
-				afterOtherHost: true,
-				afterHost: false,
-				reopened: { visible: true, disabledReason: undefined },
+			assert.deepStrictEqual({
+				visible: result.visible,
+				hasAddProviderAction: result.tabBarActionIds.includes('addProvider'),
+				disabledReason: result.addModelsDisabledReason,
+			}, {
+				visible: true,
+				hasAddProviderAction: true,
+				disabledReason: undefined,
 			});
 		});
 
