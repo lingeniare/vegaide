@@ -7,6 +7,7 @@ import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { ExtensionIdentifier, IExtensionDescription } from '../../../../../platform/extensions/common/extensions.js';
 import { NullLogService } from '../../../../../platform/log/common/log.js';
+import product from '../../../../../platform/product/common/product.js';
 import { IProductService } from '../../../../../platform/product/common/productService.js';
 import { TestProductService } from '../../../../test/common/workbenchTestServices.js';
 import { IWorkbenchEnvironmentService } from '../../../environment/common/environmentService.js';
@@ -33,6 +34,22 @@ suite('ExtensionsProposedApi', () => {
 
 	test('extensions not listed in product.json cannot use proposals', () => {
 		assert.deepStrictEqual(getEnabledApiProposals('pub.ext', {}, ['externalUriOpener']), []);
+	});
+
+	test('GitHub Pull Requests can use its declared APIs in a packaged build', () => {
+		const id = 'GitHub.vscode-pull-request-github';
+		const allowlist = product.extensionEnabledApiProposals?.[id.toLowerCase()];
+		assert.ok(allowlist);
+		for (const proposal of ['diffCommand', 'contribShareMenu', 'chatSessionsProvider']) {
+			assert.ok(allowlist.includes(proposal));
+		}
+		const extension: IExtensionDescription = { ...nullExtensionDescription, identifier: new ExtensionIdentifier(id), enabledApiProposals: ['agentSessionsWorkspace', ...allowlist] };
+		const log = new class extends NullLogService {
+			override error(message: string | Error): void { assert.fail(String(message)); }
+			override warn(message: string): void { assert.fail(message); }
+		};
+		new ExtensionsProposedApi(log, builtEnvironment, { ...TestProductService, extensionEnabledApiProposals: product.extensionEnabledApiProposals }).updateEnabledApiProposals([extension]);
+		assert.deepStrictEqual(extension.enabledApiProposals, allowlist);
 	});
 
 	test('hard-coded exceptions use every declared proposal, even when product.json lists fewer', () => {

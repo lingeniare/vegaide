@@ -283,7 +283,8 @@ export class ExtensionManagementService extends AbstractExtensionManagementServi
 			let promise = this.extractingGalleryExtensions.get(extensionKey.toString());
 			if (!promise) {
 				this.extractingGalleryExtensions.set(extensionKey.toString(), promise = this.downloadAndExtractGalleryExtension(extensionKey, extension, operation, options, token));
-				promise.finally(() => this.extractingGalleryExtensions.delete(extensionKey.toString()));
+				const removePendingExtraction = () => this.extractingGalleryExtensions.delete(extensionKey.toString());
+				void promise.then(removePendingExtraction, removePendingExtraction);
 			}
 			return promise;
 		}, this.extensionsScanner);

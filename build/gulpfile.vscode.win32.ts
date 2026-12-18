@@ -165,8 +165,13 @@ function verifyOpenVSX(arch: string) {
 			const options = { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', VSCODE_DEV: undefined, VSCODE_PORTABLE: profile }, timeout: 120_000, windowsHide: true };
 			const extension = 'redhat.vscode-yaml';
 			await execFile(exe, [...args, '--install-extension', extension], options);
+			const codex = 'openai.chatgpt';
+			await execFile(exe, [...args, '--install-extension', `${codex}@prerelease`], options);
 			const { stdout } = await execFile(exe, [...args, '--list-extensions'], options);
-			assert.ok(stdout.toLowerCase().split(/\r?\n/).some(line => line.trim() === extension), `Open VSX CLI check did not install ${extension}`);
+			const installed = new Set(stdout.toLowerCase().split(/\r?\n/).map(line => line.trim()));
+			for (const id of [extension, codex]) {
+				assert.ok(installed.has(id), `Open VSX CLI check did not install ${id}`);
+			}
 		} catch (error) {
 			const { stdout, stderr } = error as { stdout?: string; stderr?: string };
 			throw new Error(`Open VSX installation check failed for the packaged VEGA IDE.\n${stdout ?? ''}\n${stderr ?? ''}`, { cause: error });

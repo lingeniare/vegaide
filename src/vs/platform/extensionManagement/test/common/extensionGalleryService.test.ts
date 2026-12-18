@@ -366,6 +366,59 @@ suite('Extension Gallery Service', () => {
 		assert.deepStrictEqual(requestService.requestOptions.slice(1).map(options => options.disableCache), [true, true]);
 	});
 
+	for (const scenario of ['CDN', 'package route', 'forbidden'] as const) {
+		test(`Open VSX platform-specific assets after an HTTP 400: ${scenario}`, async () => {
+			const version = '26.51215.22330';
+			const registryPath = `openai/chatgpt/win32-x64/${version}`;
+			const filename = `openai.chatgpt-${version}@win32-x64.vsix`;
+			const api = `https://open-vsx.org/api/${registryPath}/file`;
+			const cdn = `https://openvsx.eclipsecontent.org/${registryPath}`;
+			const packageRoute = `https://open-vsx.org/vscode/gallery/publishers/openai/vsextensions/chatgpt/${version}/vspackage?targetPlatform=win32-x64`;
+			const raw = rawLatestExtension([{
+				...rawVersion(version),
+				targetPlatform: TargetPlatform.WIN32_X64,
+				files: [
+					{ assetType: 'Microsoft.VisualStudio.Code.Manifest', source: `${api}/package.json` },
+					{ assetType: 'Microsoft.VisualStudio.Services.VSIXPackage', source: `${api}/${filename}` }
+				]
+			}]);
+			const manifest = { name: 'chatgpt', publisher: 'openai', version, engines: { vscode: '*' } };
+			const requestService = new RecordingRequestService(options => {
+				if (options.type === 'POST') {
+					return requestContext(200, galleryQueryResponse([{ ...raw, extensionName: 'chatgpt', publisher: { ...raw.publisher, publisherName: 'openai' } }]));
+				}
+				if (options.url === `${cdn}/package.json`) {
+					return requestContext(200, manifest);
+				}
+				if (options.url === `${api}/${filename}`) {
+					return binaryRequestContext(scenario === 'forbidden' ? 403 : 400, 'registry file route failed');
+				}
+				if (options.url === `${cdn}/${filename}`) {
+					return binaryRequestContext(scenario === 'CDN' ? 200 : 404, 'vsix');
+				}
+				return binaryRequestContext(options.url === packageRoute ? 200 : 400, 'vsix');
+			});
+			const galleryService = createExtensionGalleryService(requestService);
+			const [extension] = (await galleryService.query({ text: 'chatgpt' }, CancellationToken.None)).firstPage;
+			assert.deepStrictEqual(await galleryService.getManifest(extension, CancellationToken.None), manifest);
+
+			const location = joinPath(environmentService.serviceMachineIdResource, '..', filename);
+			if (scenario === 'forbidden') {
+				await assert.rejects(galleryService.download(extension, location, InstallOperation.Install), /403/);
+				assert.strictEqual(await fileService.exists(location), false);
+			} else {
+				await galleryService.download(extension, location, InstallOperation.Install);
+				assert.strictEqual((await fileService.readFile(location)).value.toString(), 'vsix');
+			}
+			const packageRequests = requestService.requests.filter(request => request.url?.includes(filename) || request.url === packageRoute).map(request => request.url);
+			assert.deepStrictEqual(packageRequests, [
+				`${api}/${filename}`,
+				...(scenario === 'forbidden' ? [] : [`${cdn}/${filename}`]),
+				...(scenario === 'package route' ? [packageRoute] : []),
+			]);
+		});
+	}
+
 	test('asset fallback errors are not written as successful downloads', async () => {
 		const requestService = new RecordingRequestService(options => {
 			if (options.url?.includes('/latest')) {

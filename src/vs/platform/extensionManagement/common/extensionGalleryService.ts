@@ -44,6 +44,29 @@ class GalleryAssetHttpError extends Error {
 	}
 }
 
+function isUnavailableGalleryAsset(status: number | undefined): boolean {
+	return status === 400 || status === 404 || status === 410;
+}
+
+/** Additional routes for the same public Open VSX file, retaining its version and target platform. */
+function getOpenVSXAssetAlternatives(source: string, extension: string, version: string, assetType: string): string[] {
+	if (assetType !== AssetType.VSIX && assetType !== AssetType.Manifest) {
+		return [];
+	}
+	const match = /^https:\/\/open-vsx\.org\/api\/(?<publisher>[a-z0-9-]+)\/(?<name>[a-z0-9-]+)\/(?:(?<platform>[a-z0-9-]+)\/)?(?<version>[a-z0-9.+-]+)\/file\/(?<file>(?:[a-z0-9.@+_-]|%40)+)$/i.exec(source)?.groups;
+	if (!match || `${match.publisher}.${match.name}`.toLowerCase() !== extension.toLowerCase() || match.version !== version) {
+		return [];
+	}
+	const { publisher, name, platform = 'universal', file } = match;
+	if ((assetType === AssetType.Manifest && file !== 'package.json') || (assetType === AssetType.VSIX && !file.endsWith('.vsix'))) {
+		return [];
+	}
+	const cdn = `https://openvsx.eclipsecontent.org/${publisher}/${name}/${platform}/${version}/${file}`;
+	return assetType === AssetType.VSIX
+		? [cdn, `https://open-vsx.org/vscode/gallery/publishers/${publisher}/vsextensions/${name}/${version}/vspackage?targetPlatform=${platform}`]
+		: [cdn];
+}
+
 export type ReadGalleryManifestFromVSIX = (galleryService: IExtensionGalleryService, extension: IGalleryExtension, token: CancellationToken) => Promise<IExtensionManifest>;
 
 interface IRawGalleryExtensionFile {
@@ -1908,7 +1931,7 @@ export abstract class AbstractExtensionGalleryService implements IExtensionGalle
 			}
 		} catch (error) {
 			// Open VSX can reject a version's standalone package.json while its VSIX is still available.
-			if (!this.readGalleryManifestFromVSIX || !(error instanceof GalleryAssetHttpError) || (error.status !== 400 && error.status !== 404 && error.status !== 410)) {
+			if (!this.readGalleryManifestFromVSIX || !(error instanceof GalleryAssetHttpError) || !isUnavailableGalleryAsset(error.status)) {
 				throw error;
 			}
 			this.logService.trace('ExtensionGalleryService#getManifest: reading the VSIX manifest', extension.identifier.id, extension.version, error);
@@ -2083,13 +2106,25 @@ export abstract class AbstractExtensionGalleryService implements IExtensionGalle
 				endToEndId: this.getHeaderValue(context?.res.headers, END_END_ID_HEADER_NAME),
 			});
 
-			const fallbackOptions = { ...options, headers: await this.getRequestHeaders(fallbackUrl, options.headers), url: fallbackUrl, timeout: this.getRequestTimeout(), callSite: `${callSite}.fallback` };
-			const fallbackContext = await this.requestService.request(fallbackOptions, token);
-			if (fallbackContext.res.statusCode === 200) {
-				return fallbackContext;
+			const alternatives = context?.res.statusCode !== 401 && context?.res.statusCode !== 403
+				&& this.productService.extensionsGallery?.serviceUrl === 'https://open-vsx.org/vscode/gallery'
+				? getOpenVSXAssetAlternatives(fallbackUrl, extension, extensionVersion, assetType)
+				: [];
+			for (const [index, url] of [fallbackUrl, ...alternatives].entries()) {
+				const fallbackOptions = { ...options, headers: await this.getRequestHeaders(url, options.headers), url, timeout: this.getRequestTimeout(), callSite: `${callSite}.fallback` };
+				const response = await this.requestService.request(fallbackOptions, token);
+				const status = response.res.statusCode;
+				if (status === 200) {
+					return response;
+				}
+				const responseText = await asText(response);
+				if (index === alternatives.length || !isUnavailableGalleryAsset(status)) {
+					const route = alternatives.length ? ` (${url})` : '';
+					throw new GalleryAssetHttpError(status, `Expected 200, got back ${status} from the fallback asset URL instead${route}.\n\n${responseText}`);
+				}
+				this.logService.trace('ExtensionGalleryService#getAsset: Open VSX asset unavailable', extension, extensionVersion, url, status);
 			}
-			const fallbackMessage = await asText(fallbackContext);
-			throw new GalleryAssetHttpError(fallbackContext.res.statusCode, `Expected 200, got back ${fallbackContext.res.statusCode} from the fallback asset URL instead.\n\n${fallbackMessage}`);
+			throw err;
 		}
 	}
 

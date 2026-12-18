@@ -186,6 +186,41 @@
 		"mcpConnectorsUrl": "",
 		"managedSettingsUrl": ""
 	},
+	"extensionEnabledApiProposals": {
+		"github.vscode-pull-request-github": [
+			"activeComment",
+			"authIssuers",
+			"chatContextProvider",
+			"chatParticipantAdditions",
+			"chatParticipantPrivate",
+			"chatSessionsProvider",
+			"codiconDecoration",
+			"codeActionRanges",
+			"commentingRangeHint",
+			"commentReactor",
+			"commentReveal",
+			"commentsDraftState",
+			"commentThreadApplicability",
+			"contribAccessibilityHelpContent",
+			"contribCommentEditorActionsMenu",
+			"contribCommentPeekContext",
+			"contribCommentThreadAdditionalMenu",
+			"contribCommentsViewThreadMenus",
+			"contribEditorContentMenu",
+			"contribShareMenu",
+			"diffCommand",
+			"externalUriOpener",
+			"languageModelToolResultAudience",
+			"markdownAlertSyntax",
+			"quickDiffProvider",
+			"remoteCodingAgents",
+			"shareProvider",
+			"tabInputMultiDiff",
+			"tokenInformation",
+			"treeItemMarkdownLabel",
+			"treeViewMarkdownMessage"
+		]
+	},
 	"trustedExtensionAuthAccess": {
 		"github": [
 			"GitHub.copilot-chat"

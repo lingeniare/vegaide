@@ -69,6 +69,10 @@ export class ExtensionsProposedApi {
 		// warn about invalid proposal and remove them from the list
 		if (isNonEmptyArray(extension.enabledApiProposals)) {
 			extension.enabledApiProposals = extension.enabledApiProposals.filter(name => {
+				// Older GitHub Pull Requests builds still declare this proposal after workspace.isAgentManaged became stable.
+				if (key === 'github.vscode-pull-request-github' && name === 'agentSessionsWorkspace') {
+					return false;
+				}
 				const result = Boolean(allApiProposals[<ApiProposalName>name]);
 				if (!result) {
 					this._logService.error(`Extension '${key}' wants API proposal '${name}' but that proposal DOES NOT EXIST. Likely, the proposal has been finalized (check 'vscode.d.ts') or was abandoned.`);
