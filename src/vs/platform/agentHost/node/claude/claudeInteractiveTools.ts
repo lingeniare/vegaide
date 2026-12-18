@@ -103,11 +103,13 @@ export function buildAskUserSessionInputQuestions(askInput: ParsedAskUserQuestio
 			...(opt.description !== undefined ? { description: opt.description } : {}),
 		}));
 		const id = askUserQuestionId(q.header, idx);
+		// `header` is a machine identifier for answer routing, not display
+		// text. Leave `title` unset so the client derives the heading from
+		// the question text itself.
 		return q.multiSelect
 			? {
 				id,
 				kind: ChatInputQuestionKind.MultiSelect,
-				title: q.header,
 				message: q.question,
 				options: opts,
 				allowFreeformInput: q.allowFreeformInput ?? false,
@@ -115,7 +117,6 @@ export function buildAskUserSessionInputQuestions(askInput: ParsedAskUserQuestio
 			: {
 				id,
 				kind: ChatInputQuestionKind.SingleSelect,
-				title: q.header,
 				message: q.question,
 				options: opts,
 				allowFreeformInput: q.allowFreeformInput ?? false,

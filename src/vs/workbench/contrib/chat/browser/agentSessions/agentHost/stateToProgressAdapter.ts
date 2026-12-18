@@ -304,6 +304,11 @@ export function createInputRequestCarousel(inputReq: ChatInputRequest, connectio
 		const questionText = getInputQuestionText(question);
 		const title = rewriteQuestionMarkdownLinks(questionText.title, connectionAuthority);
 		const detailedMessage = new MarkdownString(rewriteQuestionMarkdownLinks(questionText.message, connectionAuthority), { isTrusted: false });
+		// The full question text belongs in `message`: the summary, aria labels,
+		// voice narration and conversation import all read it via
+		// getDisplayedQuestionText (message ?? title), while the card heading
+		// uses the short `title` and the body renders `detailedMessage`.
+		const message = rewriteQuestionMarkdownLinks(question.message, connectionAuthority);
 
 		switch (question.kind) {
 			case ChatInputQuestionKind.SingleSelect:
@@ -311,6 +316,7 @@ export function createInputRequestCarousel(inputReq: ChatInputRequest, connectio
 					id: question.id,
 					type: 'singleSelect',
 					title,
+					message,
 					detailedMessage,
 					required: question.required,
 					allowFreeformInput: question.allowFreeformInput ?? true,
@@ -327,6 +333,7 @@ export function createInputRequestCarousel(inputReq: ChatInputRequest, connectio
 					id: question.id,
 					type: 'multiSelect',
 					title,
+					message,
 					detailedMessage,
 					required: question.required,
 					allowFreeformInput: question.allowFreeformInput ?? true,
@@ -337,6 +344,7 @@ export function createInputRequestCarousel(inputReq: ChatInputRequest, connectio
 					id: question.id,
 					type: 'singleSelect',
 					title,
+					message,
 					detailedMessage,
 					required: question.required,
 					allowFreeformInput: false,
@@ -351,6 +359,7 @@ export function createInputRequestCarousel(inputReq: ChatInputRequest, connectio
 					id: question.id,
 					type: 'text',
 					title,
+					message,
 					detailedMessage,
 					required: question.required,
 					defaultValue: question.defaultValue,
@@ -360,6 +369,7 @@ export function createInputRequestCarousel(inputReq: ChatInputRequest, connectio
 					id: question.id,
 					type: 'text',
 					title,
+					message,
 					detailedMessage,
 					required: question.required,
 				};

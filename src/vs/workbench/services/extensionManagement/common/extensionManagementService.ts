@@ -460,12 +460,9 @@ export class ExtensionManagementService extends CommontExtensionManagementServic
 			await this.checkForTrustedPublishers(extensions.map((e, index) => ({ extension: e.extension, manifest: manifests[index], checkForPackAndDependencies: !e.options?.donotIncludePackAndDependencies })));
 		}
 
-		await Promise.all(extensions.map(async ({ extension, options }) => {
+		await Promise.all(extensions.map(async ({ extension, options }, index) => {
 			try {
-				const manifest = await this.extensionGalleryService.getManifest(extension, CancellationToken.None);
-				if (!manifest) {
-					throw new Error(localize('Manifest is not found', "Installing Extension {0} failed: Manifest is not found.", extension.displayName || extension.name));
-				}
+				const manifest = manifests[index];
 
 				if (options?.context?.[EXTENSION_INSTALL_SOURCE_CONTEXT] !== ExtensionInstallSource.SETTINGS_SYNC) {
 					await this.checkForWorkspaceTrust(manifest, false);

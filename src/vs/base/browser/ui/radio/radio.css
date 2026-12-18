@@ -85,6 +85,7 @@
 	position: relative;
 	z-index: 1;
 	flex: 1 1 0;
+	min-width: 0;
 	justify-content: center;
 	height: var(--vscode-spacing-size240);
 	padding: var(--vscode-spacing-sizeNone) var(--vscode-spacing-size60);
@@ -95,6 +96,14 @@
 	font-size: var(--vscode-fontSize-label2);
 	font-weight: var(--vscode-fontWeight-regular);
 	white-space: nowrap;
+	overflow: hidden;
+}
+
+/* A label too wide for its segment wraps onto a second centered line instead of spilling out. */
+.monaco-custom-radio.segmented > .monaco-button > [data-label] {
+	max-width: 100%;
+	overflow-wrap: anywhere;
+	text-align: center;
 }
 
 /* Reserve the selected label's width without making unselected labels bold. */
@@ -172,6 +181,14 @@
 .monaco-custom-radio.segmented.multi-row {
 	flex-wrap: wrap;
 	row-gap: 0;
+}
+
+/* Wrapped labels grow their segment instead of being clipped by the fixed height. */
+.monaco-custom-radio.segmented.multi-row > .monaco-button {
+	height: auto;
+	min-height: var(--vscode-spacing-size240);
+	padding-top: var(--vscode-spacing-size20);
+	padding-bottom: var(--vscode-spacing-size20);
 }
 
 .monaco-custom-radio.segmented > .monaco-radio-row-break {

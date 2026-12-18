@@ -3607,6 +3607,8 @@ suite('stateToProgressAdapter', () => {
 				questions: carousel.questions.map(question => ({
 					id: question.id,
 					type: question.type,
+					title: question.title,
+					message: typeof question.message === 'string' ? question.message : question.message?.value,
 					allowFreeformInput: question.allowFreeformInput,
 					options: question.options,
 					defaultValue: question.defaultValue,
@@ -3616,9 +3618,9 @@ suite('stateToProgressAdapter', () => {
 				message: 'Choose deployment preferences',
 				answerPresentation: 'conversation',
 				questions: [
-					{ id: 'environment', type: 'singleSelect', allowFreeformInput: true, options: [{ id: 'dev', label: 'Development', value: 'dev' }, { id: 'prod', label: 'Production', value: 'prod' }], defaultValue: undefined },
-					{ id: 'features', type: 'multiSelect', allowFreeformInput: true, options: [{ id: 'logs', label: 'Logs', value: 'logs' }], defaultValue: undefined },
-					{ id: 'name', type: 'text', allowFreeformInput: undefined, options: undefined, defaultValue: 'deployment' },
+					{ id: 'environment', type: 'singleSelect', title: 'Environment', message: 'Where should we deploy?', allowFreeformInput: true, options: [{ id: 'dev', label: 'Development', value: 'dev' }, { id: 'prod', label: 'Production', value: 'prod' }], defaultValue: undefined },
+					{ id: 'features', type: 'multiSelect', title: 'Which features?', message: 'Which features?', allowFreeformInput: true, options: [{ id: 'logs', label: 'Logs', value: 'logs' }], defaultValue: undefined },
+					{ id: 'name', type: 'text', title: 'Deployment name', message: 'Deployment name', allowFreeformInput: undefined, options: undefined, defaultValue: 'deployment' },
 				],
 			});
 		});

@@ -4,18 +4,22 @@
  *--------------------------------------------------------------------------------------------*/
 
 import assert from 'assert';
+import { existsSync } from 'fs';
 import { VSBuffer } from '../../../../base/common/buffer.js';
+import { CancellationToken } from '../../../../base/common/cancellation.js';
 import { platform } from '../../../../base/common/platform.js';
 import { arch } from '../../../../base/common/process.js';
 import { joinPath } from '../../../../base/common/resources.js';
 import { URI } from '../../../../base/common/uri.js';
 import { generateUuid } from '../../../../base/common/uuid.js';
 import { mock } from '../../../../base/test/common/mock.js';
+import { zip } from '../../../../base/node/zip.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
 import { INativeEnvironmentService } from '../../../environment/common/environment.js';
 import { ExtensionSignatureVerificationCode, getTargetPlatform, IExtensionGalleryService, IGalleryExtension, IGalleryExtensionAssets, InstallOperation } from '../../common/extensionManagement.js';
 import { getGalleryExtensionId } from '../../common/extensionManagementUtil.js';
 import { ExtensionsDownloader } from '../../node/extensionDownloader.js';
+import { readGalleryManifestFromVSIX } from '../../node/extensionManagementUtil.js';
 import { IExtensionSignatureVerificationResult, IExtensionSignatureVerificationService } from '../../node/extensionSignatureVerificationService.js';
 import { IFileService } from '../../../files/common/files.js';
 import { FileService } from '../../../files/common/fileService.js';
@@ -88,6 +92,25 @@ suite('ExtensionDownloader Tests', () => {
 		const actual = await testObject.download(aGalleryExtension('a', { isSigned: true }), InstallOperation.Install, false);
 
 		assert.strictEqual(actual.verificationStatus, undefined);
+	});
+
+	test('reads the gallery manifest from the selected VSIX and removes the temporary download', async () => {
+		const extension = aGalleryExtension('test');
+		const manifest = { name: extension.name, publisher: extension.publisher, version: extension.version, engines: { vscode: '*' } };
+		let downloadedArchive: URI | undefined;
+		const gallery = new class extends mock<IExtensionGalleryService>() {
+			override async download(selected: IGalleryExtension, location: URI, operation: InstallOperation, token?: CancellationToken) {
+				assert.strictEqual(selected, extension);
+				assert.strictEqual(operation, InstallOperation.None);
+				assert.strictEqual(token, CancellationToken.None);
+				downloadedArchive = location;
+				await zip(location.fsPath, [{ path: 'extension/package.json', contents: JSON.stringify(manifest) }]);
+			}
+		};
+
+		assert.deepStrictEqual(await readGalleryManifestFromVSIX(gallery, extension, CancellationToken.None), manifest);
+		assert.ok(downloadedArchive);
+		assert.strictEqual(existsSync(downloadedArchive.fsPath), false);
 	});
 
 	test('download completes successfully if verification is disabled because the module is not loaded', async () => {

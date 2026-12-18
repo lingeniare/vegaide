@@ -88,7 +88,6 @@ suite('claudeInteractiveTools', () => {
 			assert.deepStrictEqual(result, [{
 				id: 'pick',
 				kind: ChatInputQuestionKind.SingleSelect,
-				title: 'pick',
 				message: 'Pick one',
 				options: [
 					{ id: 'A', label: 'A', description: 'first' },

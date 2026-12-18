@@ -38,6 +38,14 @@ const ACTIVITY_HEADER_NAME = 'Activityid';
 const SERVER_HEADER_NAME = 'Server';
 const END_END_ID_HEADER_NAME = 'X-Vss-E2eid';
 
+class GalleryAssetHttpError extends Error {
+	constructor(readonly status: number | undefined, message: string) {
+		super(message);
+	}
+}
+
+export type ReadGalleryManifestFromVSIX = (galleryService: IExtensionGalleryService, extension: IGalleryExtension, token: CancellationToken) => Promise<IExtensionManifest>;
+
 interface IRawGalleryExtensionFile {
 	readonly assetType: string;
 	readonly source: string;
@@ -738,6 +746,7 @@ export abstract class AbstractExtensionGalleryService implements IExtensionGalle
 		@IConfigurationService private readonly configurationService: IConfigurationService,
 		@IAllowedExtensionsService private readonly allowedExtensionsService: IAllowedExtensionsService,
 		@IExtensionGalleryManifestService private readonly extensionGalleryManifestService: IExtensionGalleryManifestService,
+		private readonly readGalleryManifestFromVSIX?: ReadGalleryManifestFromVSIX,
 	) {
 		this.extensionsControlUrl = productService.extensionsGallery?.controlUrl;
 		this.unpkgResourceApi = productService.extensionsGallery?.extensionUrlTemplate;
@@ -1839,7 +1848,7 @@ export abstract class AbstractExtensionGalleryService implements IExtensionGalle
 		throw new ExtensionGalleryError(`Downloaded file size mismatch. Expected ${expectedSize} bytes, got ${stat.size} bytes.`, ExtensionGalleryErrorCode.Failed);
 	}
 
-	async download(extension: IGalleryExtension, location: URI, operation: InstallOperation): Promise<void> {
+	async download(extension: IGalleryExtension, location: URI, operation: InstallOperation, token = CancellationToken.None): Promise<void> {
 		this.logService.trace('ExtensionGalleryService#download', extension.identifier.id);
 		const data = getGalleryExtensionTelemetryData(extension);
 		const startTime = new Date().getTime();
@@ -1854,7 +1863,7 @@ export abstract class AbstractExtensionGalleryService implements IExtensionGalle
 
 		const activityId = extension.queryContext?.[SEARCH_ACTIVITY_HEADER_NAME];
 		const headers: IHeaders | undefined = activityId && typeof activityId === 'string' ? { [SEARCH_ACTIVITY_HEADER_NAME]: activityId } : undefined;
-		const context = await this.getAsset(extension.identifier.id, downloadAsset, AssetType.VSIX, extension.version, 'extensionGalleryService.download', headers ? { headers } : undefined);
+		const context = await this.getAsset(extension.identifier.id, downloadAsset, AssetType.VSIX, extension.version, 'extensionGalleryService.download', headers ? { headers } : undefined, token);
 
 		await this.writeAssetToFile(location, context);
 
@@ -1891,12 +1900,28 @@ export abstract class AbstractExtensionGalleryService implements IExtensionGalle
 	}
 
 	async getManifest(extension: IGalleryExtension, token: CancellationToken): Promise<IExtensionManifest | null> {
-		if (extension.assets.manifest) {
-			const context = await this.getAsset(extension.identifier.id, extension.assets.manifest, AssetType.Manifest, extension.version, 'extensionGalleryService.manifest', {}, token);
-			const text = await asTextOrError(context);
-			return text ? JSON.parse(text) : null;
+		try {
+			if (extension.assets.manifest) {
+				const context = await this.getAsset(extension.identifier.id, extension.assets.manifest, AssetType.Manifest, extension.version, 'extensionGalleryService.manifest', {}, token);
+				const text = await asTextOrError(context);
+				return text ? JSON.parse(text) : null;
+			}
+		} catch (error) {
+			// Open VSX can reject a version's standalone package.json while its VSIX is still available.
+			if (!this.readGalleryManifestFromVSIX || !(error instanceof GalleryAssetHttpError) || (error.status !== 400 && error.status !== 404 && error.status !== 410)) {
+				throw error;
+			}
+			this.logService.trace('ExtensionGalleryService#getManifest: reading the VSIX manifest', extension.identifier.id, extension.version, error);
 		}
-		return null;
+		if (!this.readGalleryManifestFromVSIX) {
+			return null;
+		}
+
+		const manifest = await this.readGalleryManifestFromVSIX(this, extension, token);
+		if (!areSameExtensions(extension.identifier, { id: getGalleryExtensionId(manifest.publisher, manifest.name) }) || manifest.version !== extension.version) {
+			throw new ExtensionGalleryError(`VSIX manifest does not match ${extension.identifier.id}@${extension.version}`, ExtensionGalleryErrorCode.Failed);
+		}
+		return manifest;
 	}
 
 	async getCoreTranslation(extension: IGalleryExtension, languageId: string): Promise<ITranslation | null> {
@@ -2064,7 +2089,7 @@ export abstract class AbstractExtensionGalleryService implements IExtensionGalle
 				return fallbackContext;
 			}
 			const fallbackMessage = await asText(fallbackContext);
-			throw new Error(`Expected 200, got back ${fallbackContext.res.statusCode} from the fallback asset URL instead.\n\n${fallbackMessage}`);
+			throw new GalleryAssetHttpError(fallbackContext.res.statusCode, `Expected 200, got back ${fallbackContext.res.statusCode} from the fallback asset URL instead.\n\n${fallbackMessage}`);
 		}
 	}
 
@@ -2157,6 +2182,7 @@ export abstract class AbstractExtensionGalleryService implements IExtensionGalle
 export class ExtensionGalleryService extends AbstractExtensionGalleryService {
 
 	constructor(
+		readGalleryManifestFromVSIX: ReadGalleryManifestFromVSIX | undefined,
 		@IStorageService storageService: IStorageService,
 		@IRequestService requestService: IRequestService,
 		@ILogService logService: ILogService,
@@ -2168,13 +2194,14 @@ export class ExtensionGalleryService extends AbstractExtensionGalleryService {
 		@IAllowedExtensionsService allowedExtensionsService: IAllowedExtensionsService,
 		@IExtensionGalleryManifestService extensionGalleryManifestService: IExtensionGalleryManifestService,
 	) {
-		super(storageService, requestService, logService, environmentService, telemetryService, fileService, productService, configurationService, allowedExtensionsService, extensionGalleryManifestService);
+		super(storageService, requestService, logService, environmentService, telemetryService, fileService, productService, configurationService, allowedExtensionsService, extensionGalleryManifestService, readGalleryManifestFromVSIX);
 	}
 }
 
 export class ExtensionGalleryServiceWithNoStorageService extends AbstractExtensionGalleryService {
 
 	constructor(
+		readGalleryManifestFromVSIX: ReadGalleryManifestFromVSIX | undefined,
 		@IRequestService requestService: IRequestService,
 		@ILogService logService: ILogService,
 		@IEnvironmentService environmentService: IEnvironmentService,
@@ -2185,6 +2212,6 @@ export class ExtensionGalleryServiceWithNoStorageService extends AbstractExtensi
 		@IAllowedExtensionsService allowedExtensionsService: IAllowedExtensionsService,
 		@IExtensionGalleryManifestService extensionGalleryManifestService: IExtensionGalleryManifestService,
 	) {
-		super(undefined, requestService, logService, environmentService, telemetryService, fileService, productService, configurationService, allowedExtensionsService, extensionGalleryManifestService);
+		super(undefined, requestService, logService, environmentService, telemetryService, fileService, productService, configurationService, allowedExtensionsService, extensionGalleryManifestService, readGalleryManifestFromVSIX);
 	}
 }

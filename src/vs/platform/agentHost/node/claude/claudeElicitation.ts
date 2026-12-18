@@ -197,7 +197,10 @@ export function cancelledElicitationResult(): ElicitationResult {
  * is later read back by). Unknown/missing types fall back to a plain text field.
  */
 function elicitationFieldToQuestion(id: string, field: IElicitationField, required: boolean): ChatInputQuestion {
-	const base = { id, title: field.title ?? id, message: field.description ?? field.title ?? id, required };
+	// Never fall back to the schema key: it is a machine identifier, not
+	// human-readable text. Without a title the client derives the heading
+	// from the first line of `message`.
+	const base = { id, title: field.title, message: field.description ?? field.title ?? '', required };
 
 	switch (field.type) {
 		case 'boolean':

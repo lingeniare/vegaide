@@ -611,10 +611,14 @@ function toCopilotSdkMode(mode: string | undefined): CopilotSdkMode | undefined 
  * question id so we can route the answer back by field name.
  */
 function elicitationFieldToQuestion(fieldName: string, field: ElicitationSchemaField, required: boolean, isAskUser = false): ChatInputQuestion {
+	// Never fall back to the schema key: it is a machine identifier, not
+	// human-readable text. Without a title the client derives the heading
+	// from the first line of `message`; without a description the request's
+	// own message carries the question.
 	const base = {
 		id: fieldName,
-		title: field.title ?? fieldName,
-		message: field.description ?? field.title ?? fieldName,
+		title: field.title,
+		message: field.description ?? field.title ?? '',
 		required,
 	};
 

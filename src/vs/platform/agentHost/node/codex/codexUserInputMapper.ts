@@ -18,11 +18,13 @@ export function buildUserInputRequest(requestId: string, questions: readonly Too
 	return withChatInputRequestPurpose({
 		id: requestId,
 		questions: questions.map((q): ChatInputQuestion => {
+			// `header` is a machine identifier for answer routing, not display
+			// text. Leave `title` unset so the client derives the heading from
+			// the question text itself.
 			if (q.options && q.options.length > 0) {
 				return {
 					kind: ChatInputQuestionKind.SingleSelect,
 					id: q.id,
-					title: q.header,
 					message: q.question,
 					required: true,
 					options: q.options.map(o => ({ id: o.label, label: o.label, description: o.description || undefined })),
@@ -32,7 +34,6 @@ export function buildUserInputRequest(requestId: string, questions: readonly Too
 			return {
 				kind: ChatInputQuestionKind.Text,
 				id: q.id,
-				title: q.header,
 				message: q.question,
 				required: true,
 			};

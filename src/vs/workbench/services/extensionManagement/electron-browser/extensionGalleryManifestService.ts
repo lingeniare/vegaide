@@ -10,7 +10,9 @@ import { IHeaders } from '../../../../base/parts/request/common/request.js';
 import { localize } from '../../../../nls.js';
 import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
 import { IEnvironmentService } from '../../../../platform/environment/common/environment.js';
-import { IExtensionGalleryManifestService, IExtensionGalleryManifest, ExtensionGalleryServiceUrlConfigKey, ExtensionGalleryAuthProviderConfigKey, ExtensionGalleryManifestStatus } from '../../../../platform/extensionManagement/common/extensionGalleryManifest.js';
+import { IExtensionGalleryManifestService, IExtensionGalleryManifest, ExtensionGalleryServiceUrlConfigKey, ExtensionGalleryAuthProviderConfigKey, ExtensionGalleryManifestStatus, extensionManifestChannelName } from '../../../../platform/extensionManagement/common/extensionGalleryManifest.js';
+import type { IGalleryExtension } from '../../../../platform/extensionManagement/common/extensionManagement.js';
+import type { IExtensionManifest } from '../../../../platform/extensions/common/extensions.js';
 import { ExtensionGalleryManifestService } from '../../../../platform/extensionManagement/common/extensionGalleryManifestService.js';
 import { resolveMarketplaceHeaders } from '../../../../platform/externalServices/common/marketplace.js';
 import { IFileService } from '../../../../platform/files/common/files.js';
@@ -82,7 +84,7 @@ export class WorkbenchExtensionGalleryManifestService extends ExtensionGalleryMa
 		@ITelemetryService private readonly telemetryService: ITelemetryService,
 		@IStorageService storageService: IStorageService,
 		@IRemoteAgentService remoteAgentService: IRemoteAgentService,
-		@ISharedProcessService sharedProcessService: ISharedProcessService,
+		@ISharedProcessService private readonly sharedProcessService: ISharedProcessService,
 		@IConfigurationService private readonly configurationService: IConfigurationService,
 		@IRequestService private readonly requestService: IRequestService,
 		@IExtensionGalleryAccountService private readonly galleryAccountService: IExtensionGalleryAccountService,
@@ -126,6 +128,10 @@ export class WorkbenchExtensionGalleryManifestService extends ExtensionGalleryMa
 		}).catch(error => {
 			this.logService.error('[Marketplace] Error during initial gallery manifest bootstrap', error);
 		});
+	}
+
+	getExtensionManifest(extension: IGalleryExtension, token: CancellationToken): Promise<IExtensionManifest | null> {
+		return this.sharedProcessService.getChannel(extensionManifestChannelName).call('read', extension, token);
 	}
 
 	private extensionGalleryManifestPromise: Promise<void> | undefined;

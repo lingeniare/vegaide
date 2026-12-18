@@ -5,6 +5,8 @@
 import assert from 'assert';
 import * as cp from 'child_process';
 import * as fs from 'fs';
+import { tmpdir } from 'node:os';
+import { promisify } from 'node:util';
 import { gulp } from './lib/gulp/facade.ts';
 import * as path from 'path';
 import rcedit from 'rcedit';
@@ -24,6 +26,7 @@ const buildPath = (arch: string) => path.join(path.dirname(repoPath), `VSCode-wi
 const setupDir = (arch: string, target: string) => path.join(repoPath, '.build', `win32-${arch}`, `${target}-setup`);
 const innoSetupPath = path.join(path.dirname(path.dirname(require.resolve('innosetup'))), 'bin', 'ISCC.exe');
 const signWin32Path = path.join(repoPath, 'build', 'azure-pipelines', 'common', 'sign-win32.ts');
+const execFile = promisify(cp.execFile);
 
 function packageInnoSetup(iss: string, options: { definitions?: Record<string, unknown> }, cb: (err?: Error | null) => void) {
 	const definitions = options.definitions || {};
@@ -138,7 +141,39 @@ function buildWin32Setup(arch: string, target: string): task.CallbackTask {
 
 function defineWin32SetupTasks(arch: string, target: string) {
 	const cleanTask = util.rimraf(setupDir(arch, target));
-	task.task(task.define(`vscode-win32-${arch}-${target}-setup`, task.series(cleanTask, buildWin32Setup(arch, target))));
+	task.task(task.define(`vscode-win32-${arch}-${target}-setup`, task.series(cleanTask, verifyOpenVSX(arch), buildWin32Setup(arch, target))));
+}
+
+function verifyOpenVSX(arch: string) {
+	return async function verifyPackagedOpenVSX() {
+		const sourcePath = buildPath(arch);
+		const appPath = path.join(sourcePath, util.getVersionedResourcesFolder('win32', commit!), 'resources', 'app');
+		const packagedProduct = JSON.parse(await fs.promises.readFile(path.join(appPath, 'product.json'), 'utf8'));
+		assert.deepStrictEqual(packagedProduct.extensionsGallery, product.extensionsGallery, 'Packaged extension gallery configuration differs from product.json. Rebuild VEGA IDE before creating the installer.');
+		assert.strictEqual(packagedProduct.extensionsGallery.serviceUrl, 'https://open-vsx.org/vscode/gallery', 'VEGA IDE installers must use Open VSX.');
+		assert.strictEqual(packagedProduct.commit, commit, 'The packaged app was built from a different commit. Rebuild VEGA IDE before creating the installer.');
+
+		if (process.platform !== 'win32' || (arch === 'arm64' && process.arch !== 'arm64')) {
+			console.log(`Open VSX configuration verified. The ${arch} CLI installation check requires Windows with support for that architecture.`);
+			return;
+		}
+
+		const profile = await fs.promises.mkdtemp(path.join(tmpdir(), 'vegaide-openvsx-'));
+		try {
+			const exe = path.join(sourcePath, `${product.nameShort}.exe`);
+			const args = [path.join(appPath, 'out', 'cli.js'), '--user-data-dir', path.join(profile, 'data'), '--extensions-dir', path.join(profile, 'extensions')];
+			const options = { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', VSCODE_DEV: undefined, VSCODE_PORTABLE: profile }, timeout: 120_000, windowsHide: true };
+			const extension = 'redhat.vscode-yaml';
+			await execFile(exe, [...args, '--install-extension', extension], options);
+			const { stdout } = await execFile(exe, [...args, '--list-extensions'], options);
+			assert.ok(stdout.toLowerCase().split(/\r?\n/).some(line => line.trim() === extension), `Open VSX CLI check did not install ${extension}`);
+		} catch (error) {
+			const { stdout, stderr } = error as { stdout?: string; stderr?: string };
+			throw new Error(`Open VSX installation check failed for the packaged VEGA IDE.\n${stdout ?? ''}\n${stderr ?? ''}`, { cause: error });
+		} finally {
+			await fs.promises.rm(profile, { recursive: true, force: true, maxRetries: 3 });
+		}
+	};
 }
 
 defineWin32SetupTasks('x64', 'system');

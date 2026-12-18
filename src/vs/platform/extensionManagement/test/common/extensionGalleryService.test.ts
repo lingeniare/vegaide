@@ -31,7 +31,7 @@ import { ExtensionBlockingOrigin, ExtensionBlockingScope, IDeprecationInfo, Inst
 import { NullTelemetryService } from '../../../telemetry/common/telemetryUtils.js';
 import { AllowedExtensionsService } from '../../common/allowedExtensionsService.js';
 import { ExtensionGalleryManifestStatus, ExtensionGalleryResourceType, IExtensionGalleryManifest, IExtensionGalleryManifestService } from '../../common/extensionGalleryManifest.js';
-import { ExtensionGalleryServiceWithNoStorageService, IRawGalleryExtensionBlocking, IRawGalleryExtensionVersion, filterLatestExtensionVersionsForTargetPlatform, getBlockingInfo, getGalleryLinkTemplate, sortExtensionVersions } from '../../common/extensionGalleryService.js';
+import { ExtensionGalleryServiceWithNoStorageService, IRawGalleryExtensionBlocking, IRawGalleryExtensionVersion, ReadGalleryManifestFromVSIX, filterLatestExtensionVersionsForTargetPlatform, getBlockingInfo, getGalleryLinkTemplate, sortExtensionVersions } from '../../common/extensionGalleryService.js';
 
 class EnvironmentServiceMock extends mock<IEnvironmentService>() {
 	override readonly serviceMachineIdResource: URI;
@@ -188,9 +188,9 @@ suite('Extension Gallery Service', () => {
 		productService = { _serviceBrand: undefined, ...product, enableTelemetry: true };
 	});
 
-	function createExtensionGalleryService(requestService: IRequestService, logService = new NullLogService(), manifestService = new TestExtensionGalleryManifestService()): ExtensionGalleryServiceWithNoStorageService {
+	function createExtensionGalleryService(requestService: IRequestService, logService = new NullLogService(), manifestService = new TestExtensionGalleryManifestService(), readManifestFromVSIX?: ReadGalleryManifestFromVSIX): ExtensionGalleryServiceWithNoStorageService {
 		const allowedExtensionsService = disposables.add(new AllowedExtensionsService(productService, configurationService));
-		return new ExtensionGalleryServiceWithNoStorageService(requestService, logService, environmentService, NullTelemetryService, fileService, productService, configurationService, allowedExtensionsService, manifestService);
+		return new ExtensionGalleryServiceWithNoStorageService(readManifestFromVSIX, requestService, logService, environmentService, NullTelemetryService, fileService, productService, configurationService, allowedExtensionsService, manifestService);
 	}
 
 	for (const { name, deprecation, expected } of [
@@ -299,6 +299,41 @@ suite('Extension Gallery Service', () => {
 		]);
 		assert.deepStrictEqual(requestService.requestOptions.slice(1).map(options => options.disableCache), [true, true]);
 	});
+
+	for (const status of [400, 404, 403]) {
+		test(`manifest HTTP ${status} only uses the VSIX when the manifest asset is unavailable`, async () => {
+			const manifestSource = 'https://open-vsx.test/api/publisher/extension/win32-x64/1.0.0/file/package.json';
+			const version: IRawGalleryExtensionVersion = {
+				...rawVersion('1.0.0'),
+				targetPlatform: TargetPlatform.WIN32_X64,
+				files: [{ assetType: 'Microsoft.VisualStudio.Code.Manifest', source: manifestSource }]
+			};
+			const manifest = { name: 'extension', publisher: 'publisher', version: '1.0.0', engines: { vscode: '*' } };
+			let fallbackCount = 0;
+			let archiveManifest = manifest;
+			const requestService = new RecordingRequestService(options => {
+				return options.type === 'POST'
+					? requestContext(200, galleryQueryResponse([rawLatestExtension([version])]))
+					: requestContext(status, { message: 'synthetic manifest failure' });
+			});
+			const galleryService = createExtensionGalleryService(requestService, undefined, undefined, async (_, selected) => {
+				fallbackCount++;
+				assert.strictEqual(selected.version, version.version);
+				assert.strictEqual(selected.properties.targetPlatform, TargetPlatform.WIN32_X64);
+				return archiveManifest;
+			});
+			const [extension] = (await galleryService.query({ text: 'extension' }, CancellationToken.None)).firstPage;
+			if (status === 403) {
+				await assert.rejects(galleryService.getManifest(extension, CancellationToken.None), /403/);
+				assert.strictEqual(fallbackCount, 0);
+			} else {
+				assert.deepStrictEqual(await galleryService.getManifest(extension, CancellationToken.None), manifest);
+				assert.strictEqual(fallbackCount, 1);
+				archiveManifest = { ...manifest, version: '2.0.0' };
+				await assert.rejects(galleryService.getManifest(extension, CancellationToken.None), /VSIX manifest does not match/);
+			}
+		});
+	}
 
 	test('VSIX direct file fallback stays unchanged and bypasses HTTP cache', async () => {
 		const vsixSource = 'https://open-vsx.test/api/publisher/extension/win32-x64/1.0.0/file/publisher.extension-1.0.0.vsix';

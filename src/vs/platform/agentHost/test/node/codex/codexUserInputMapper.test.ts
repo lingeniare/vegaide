@@ -29,11 +29,11 @@ suite('codexUserInputMapper', () => {
 			questions: [
 				{
 					kind: ChatInputQuestionKind.SingleSelect,
-					id: 'q1', title: 'Fruit', message: 'Favorite fruit?', required: true,
+					id: 'q1', message: 'Favorite fruit?', required: true,
 					options: [{ id: 'Apple', label: 'Apple', description: 'a pome' }, { id: 'Banana', label: 'Banana', description: undefined }],
 					allowFreeformInput: true,
 				},
-				{ kind: ChatInputQuestionKind.Text, id: 'q2', title: 'Name', message: 'Your name?', required: true },
+				{ kind: ChatInputQuestionKind.Text, id: 'q2', message: 'Your name?', required: true },
 			],
 		});
 	});

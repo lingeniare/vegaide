@@ -4,7 +4,12 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { Event } from '../../../base/common/event.js';
+import type { CancellationToken } from '../../../base/common/cancellation.js';
+import type { IExtensionManifest } from '../../extensions/common/extensions.js';
 import { createDecorator } from '../../instantiation/common/instantiation.js';
+import type { IGalleryExtension } from './extensionManagement.js';
+
+export const extensionManifestChannelName = 'extensionGalleryExtensionManifest';
 
 export const enum ExtensionGalleryResourceType {
 	ExtensionQueryService = 'ExtensionQueryService',
@@ -81,6 +86,7 @@ export interface IExtensionGalleryManifestService {
 	readonly onDidChangeExtensionGalleryManifest: Event<IExtensionGalleryManifest | null>;
 	getExtensionGalleryManifest(): Promise<IExtensionGalleryManifest | null>;
 	getAccessToken(targetUrl: string): Promise<string | undefined>;
+	getExtensionManifest?(extension: IGalleryExtension, token: CancellationToken): Promise<IExtensionManifest | null>;
 }
 
 export function getExtensionGalleryManifestResourceUri(manifest: IExtensionGalleryManifest, type: string): string | undefined {
