@@ -1,23 +1,41 @@
 # Подключение приложения к api.vega.chat
 
-Полный контур «приложение → VEGA»: вход пользователя через сайт → именной
-ключ `sk-apivega-...` → свой список моделей из env → щит ПДн (152-ФЗ).
-Эталон — `officevega`. Документа достаточно, чтобы подключить любое
-приложение: десктоп, IDE-плагин, CLI, бот, медиа-редактор.
+Для подключения с готовым ключом укажи Base URL
+`https://api.vega.chat/api/v1` и передавай `Authorization: Bearer <ключ VEGA>`.
+Пользователь может создать ключ на [странице ключей](https://api.vega.chat/keys).
+Для входа через сайт используй device flow с именным ключом приложения или
+PKCE, если клиент уже поддерживает такой вход. Список моделей загружай
+из `GET /api/v1/models`, клиентские расценки — из
+[`GET /api/v1/pricing`](#57-цены-моделей-в-рублях-и-долларах). Если нужен
+щит ПДн, способ его включения зависит от варианта подключения (раздел 1).
 
-> **Статус:** `vegacode`, `vegaharness`, `vegaide`, `vegamedia` уже
-> зарегистрированы в коде — весь чеклист раздела 4 применён (device flow
-> принимает их `client_id`, роуты ключей и защита от удаления на месте,
-> env-заполнители и `PII_SHIELD_KEY_NAMES` вписаны в `.env`). Осталось:
-> заменить `<vendor>/<model>` в `<APP>_ALLOWED_MODELS` на живые id
-> (раздел 2.3) и перезапустить процесс.
+> **Статус:** `vegacode`, `vegacli`, `vegaharness`, `vegaide`, `vegamedia`, `pion`,
+> `molocode` уже зарегистрированы в коде — весь чеклист раздела 4
+> применён в коде (device flow принимает их `client_id`, доступны роуты
+> выдачи и отзыва ключей). Шесть чат-приложений
+> (`vegacode`/`vegacli`/`vegaharness`/`vegaide`/`pion`/`molocode`) делят одну
+> общую переменную `APP_CHAT_ALLOWED_MODELS` (`sharedEnv` в реестре);
+> своя `<APP>_ALLOWED_MODELS`, если задана, побеждает общую. Если не заданы
+> ни своя, ни общая — пустой env = весь каталог text+image-моделей у
+> приложений с флагом `emptyListAllowsTextAndImage` (vegacode/vegacli/
+> vegaharness/pion/molocode), fail-closed у `vegaide`.
+> Щит ПДн подключён у `officevega` и
+> `vegaharness` (`PII_SHIELD_KEY_NAMES=officevega,vegaharness`). Для
+> нового приложения — тот же чеклист раздела 4.
+>
+> Ребренд: `pivega`/`PI-VEGA` → `ion`/`ION` → `pion`/`PION`,
+> `opencodevega`/`OpenCode-VEGA` → `molocode`/`MoloCode`. Старые `client_id`,
+> роуты `keys/<old>` и имена
+> ключей остаются deprecated-алиасами (как `vegaoffice` → `officevega`):
+> старые сборки продолжают работать, а `normalizeKeyName` связывает старые имена с группой приложения.
 >
 > План: выбираешь путь (A/B/C, раздел 1) → заводишь приложение на сервере
 > (раздел 4) → прописываешь список моделей в env (раздел 2) → даёшь клиенту
 > ТЗ (разделы 5–9) → проверяешь по use-case (раздел 11).
 >
 > Критерии приёмки: новый `client_id` логинится через `/device` (или `/auth`),
-> ключ `sk-apivega-...` работает и не удаляется из дашборда, `GET /models`
+> у члена бизнес-группы `/device` даёт выбрать личный или бизнес-кошелёк,
+> ключ `sk-apivega-...` работает и отзывается из дашборда, `GET /models`
 > отдаёт только env-список приложения, ФИО в ответе реальные
 > (а не `#PERSON_1#`), выход отзывает ключ.
 
@@ -37,37 +55,45 @@
      └───────► выход: POST /api/v1/keys/officevega/revoke (Bearer sk-apivega-...) → ключ disabled
 ```
 
-Та же схема уже работает для `vegacode`, `vegaharness`, `vegaide`,
-`vegamedia` — у каждого свой `client_id`, роут `keys/<app>` и env-список.
+Та же схема уже работает для `vegacode`, `vegacli`, `vegaharness`, `vegaide`,
+`vegamedia`, `pion`, `molocode` — у каждого свой `client_id`, роут
+`keys/<app>` и env-список.
 
 Ключевые файлы (все пути — от корня `api.vega.chat`):
 
 | Слой | Файл | Что там |
 |---|---|---|
-| Device flow whitelist | `src/lib/auth.ts` | `deviceAuthorization({ verificationUri: "/device", validateClient })` — принимает `officevega`, `vegaoffice`, `vegacode`, `vegaharness`, `vegaide`, `vegamedia` |
-| Страница подтверждения device | `src/app/device/page.tsx` | `CLIENT_NAMES = { officevega, vegaoffice, vegacode: "VEGA IDE", vegaharness: "Vega Harness", vegaide: "Vega IDE", vegamedia: "Vega Media" }` |
+| Device flow whitelist | `src/lib/auth.ts` | `deviceAuthorization({ verificationUri: "/device", validateClient })` — принимает `officevega`, `vegaoffice`, `vegacode`, `vegacli`, `vegaharness`, `vegaide`, `vegamedia`, `pion`, `molocode` (+ legacy `ion`, `pivega`, `opencodevega`) |
+| Страница подтверждения device | `src/app/device/page.tsx` | `CLIENT_NAMES = { officevega, vegaoffice, vegacode: "Vega Code", vegacli: "Vega CLI", vegaharness: "Vega Harness", vegaide: "Vega IDE", vegamedia: "Vega Media", pion: "PION", molocode: "MoloCode", ion: "PION", pivega: "PION", opencodevega: "MoloCode" }` |
 | PKCE-страница `/auth` | `src/app/auth/page.tsx`, `src/lib/pkce-auth-codes.ts`, `src/app/api/v1/auth/keys/route.ts` | OpenRouter-совместимый OAuth: `callback_url` + `code_challenge` (S256) → одноразовый `code` (10 мин) → `POST /api/v1/auth/keys` → `{ key }` |
-| Выдача / отзыв ключей | `src/lib/officevega-keys.ts` | `OFFICEVEGA_KEY_NAME` + `VEGACODE_KEY_NAME`/`VEGAHARNESS_KEY_NAME`/`VEGAIDE_KEY_NAME`/`VEGAMEDIA_KEY_NAME`, `LEGACY_APP_KEY_NAMES`, `normalizeKeyName`, `mintNamedApiKey` (один активный ключ), `revokeNamedApiKeys`, `revokeApiKeyById` |
-| Роуты ключей | `src/app/api/v1/keys/<app>/route.ts`, `.../revoke/route.ts` для `officevega` (+ алиас `vegaoffice/`), `vegacode`, `vegaharness`, `vegaide`, `vegamedia` | POST выдача по session-token, POST отзыв по `sk-apivega-...` (self) или session-token (все ключи имени) |
-| Дашборд (защита от удаления) | `src/app/dashboard/keys/actions.ts`, `src/app/dashboard/keys/key-list.tsx` | `APP_MANAGED_KEY_NAMES` (все 5 приложений + legacy-алиасы) — такие ключи нельзя удалить вручную |
-| Whitelist моделей | `src/lib/model-whitelist.ts` | `APP_WHITELIST_ENV`: имя ключа → env-переменная со списком моделей (6 записей). Применяется к `GET /api/v1/models`, `/models/user`, `/models/count`, `/pricing` |
-| Щит ПДн | `src/lib/pii/shield.ts` (`shieldApplies`), `src/lib/pii/config.ts` (`PII_SHIELD_KEY_NAMES`, дефолт `officevega`; в `.env` — все 5 app-ключей) | Щит включается **по имени ключа + opt-in заголовку `X-Vega-Anonymize: true`** на каждом запросе (guard-URL и `PII_SHIELD_SCOPE=all` — без заголовка). Покрытие: `chat/completions`, `responses`, `messages`, `completions`, `embeddings`, `images`, `decisions` (только `state.*`). `POST /files` под щитом — только `image/*` |
+| Выдача / отзыв ключей | `src/lib/officevega-keys.ts` | `OFFICEVEGA_KEY_NAME` + `VEGACODE_KEY_NAME`/`VEGACLI_KEY_NAME`/`VEGAHARNESS_KEY_NAME`/`VEGAIDE_KEY_NAME`/`VEGAMEDIA_KEY_NAME`/`PION_KEY_NAME` (`PION`)/`MOLOCODE_KEY_NAME` (`MoloCode`), `LEGACY_APP_KEY_NAMES`/`PION_LEGACY_KEY_NAMES`/`MOLOCODE_LEGACY_KEY_NAMES` (группы `APP_KEY_GROUPS`), `normalizeKeyName`, `mintNamedApiKey`, `revokeNamedApiKeys`, `revokeApiKeyById` |
+| Роуты ключей | `src/app/api/v1/keys/<app>/route.ts`, `.../revoke/route.ts` для `officevega` (+ алиас `vegaoffice/`), `vegacode`, `vegacli`, `vegaharness`, `vegaide`, `vegamedia`, `pion` (+ алиасы `ion`/ и `pivega/`), `molocode` (+ алиас `opencodevega/`) | POST выдача по session-token, POST отзыв по `sk-apivega-...` (self) или session-token (для четырёх групп устройств — ключи этой сессии) |
+| Дашборд | `src/app/dashboard/keys/actions.ts`, `src/app/dashboard/keys/key-list.tsx` | Удаление отзывает ключ. Переименование меняет `display_name`, сохраняя служебное `name` для whitelist и щита ПДн. |
+| Whitelist моделей | `src/lib/model-whitelist.ts` | `APP_WHITELIST_ENV`: имя ключа → `{env, emptyListAllowsTextAndImage?, sharedEnv?}` (15 записей); шесть чат-приложений делят `APP_CHAT_ALLOWED_MODELS` через `sharedEnv`. Применяется к `GET /api/v1/models`, `/models/user`, `/models/count`, `/pricing` |
+| Щит ПДн | `src/lib/pii/shield.ts` (`shieldApplies`), `src/lib/pii/config.ts` (`PII_SHIELD_KEY_NAMES`, дефолт `officevega`; в `.env` — `officevega,vegaharness`) | Щит включается **по имени ключа + opt-in заголовку `X-Vega-Anonymize: true`** на каждом запросе (guard-URL и `PII_SHIELD_SCOPE=all` — без заголовка). Покрытие: `chat/completions`, `responses`, `messages`, `completions`, `embeddings`, `images`, `decisions` (только `state.*`). `POST /files` под щитом — только `image/*` |
 | Алиасы моделей | `src/lib/model-aliases.ts` | Ремап захардкоженных id моделей клиента, если апстрим retired id |
 | Детект web search (биллинг) | `src/lib/billing-cost.ts` (`requestIncludesWebSearch`) | `:online`, plugin `*web*`, `web_search_options`, tool `*web_search*` — все формы учитываются в списании |
-| Тесты | `scripts/test-device-flow.ts`, `scripts/test-model-whitelist.ts` | E2E device flow (включая приём `device/code` для всех 4 новых `client_id`) + юнит-проверка whitelist (vegacode, fail-closed vegaharness) |
+| Тесты | `scripts/test-device-flow.ts`, `scripts/test-model-whitelist.ts` | E2E device flow (включая приём `device/code` для всех first-party `client_id`, включая `vegacli` и legacy-алиасы) + юнит-проверка whitelist (explicit-список vegacode/vegacli, fail-closed officevega/vegaide, all-text-image scope vegacli/vegaharness/pion/molocode) |
 | ТЗ для клиента | `docs/pii-shield.md` + разделы 7–8 этой доки | Заголовки `X-Vega-Anonymize` + `X-Vega-Session`, таблица ошибок `pii_*`, индикатор щита в UI |
 
 Инварианты (не ломать):
 
 1. Ключ показывается **один раз** при выдаче, хранится только хеш (`hashValue`).
-2. Ключи **не удаляются**, только `enabled=false` (биллинг по `usage_logs.api_key_id`).
-3. Перевыпуск гасит предыдущий ключ того же имени (один активный ключ на приложение).
+2. Отзыв устанавливает `enabled=false`. При перевыпуске ключа для приложения
+   без независимых ключей устройств сервер переносит привязанную историю
+   на новый ключ перед удалением предыдущих.
+3. PION, VEGA IDE, OFFICE VEGA и VEGA HARNESS получают новый независимый
+   ключ при каждой авторизации. Отзыв по session-token затрагивает ключи
+   той же сессии, приложения и кошелька. Ключи, выпущенные до привязки к
+   сессии, отзываются по самому ключу или из дашборда. Остальные
+   приложения при перевыпуске заменяют ключ того же имени в кошельке.
 4. Щит fail-closed: недоступен pii-service → ошибка клиенту, наружу ничего не уходит.
 5. Словарь меток живёт в pii-service (Redis, TTL 2 ч), изолирован по сессии `k:<hash ключа>:h:<hash X-Vega-Session>`.
 6. Whitelist — это фильтр **каталога**, а не брандмауэр: `/models` и `/pricing`
    отдают только разрешённое, но запрос с моделью вне списка пока не
    блокируется. Дисциплина — на клиенте (или добавь проверку в роут
-   `chat/completions` по `getAppModelWhitelist`, если нужен hard-block).
+   `chat/completions` по `isModelVisibleForAppKey`/`getAppModelScope`,
+   если нужен hard-block).
 7. `POST /api/v1/keys` и `POST /api/v1/auth/keys` принимают только API-ключ /
    PKCE-код — session-token из device flow туда не подходит; именные ключи
    выдаются только в роутах `keys/<app>` через `auth.api.getSession`.
@@ -81,13 +107,14 @@
 | Изменения на сервере | **Ноль.** Любой обычный ключ из дашборда | Чеклист раздела 4 (~30 мин на приложение) | **Ноль.** Страница `/auth` уже работает |
 | Щит ПДн | Всегда (выбором URL `/api/guard/...`) | Opt-in на запросе: `X-Vega-Anonymize: true` (имя ключа в `PII_SHIELD_KEY_NAMES`, раздел 8) | Только через guard-URL или `PII_SHIELD_SCOPE=all` — ключ получает имя `oauth:<label>`, в `PII_SHIELD_KEY_NAMES` его нет |
 | Свой список моделей | Нет (общий каталог) | Да (`<APP>_ALLOWED_MODELS`, раздел 2) | Нет (`oauth:*` имена не в `APP_WHITELIST_ENV`) |
-| Авторизация | Своя (ключ вшиваешь сам) | `/device`, RFC 8628 — код на сайте | `/auth?callback_url=...&code_challenge=...` — редирект обратно в приложение |
+| Авторизация | Пользователь вводит свой ключ из личного кабинета | `/device`, RFC 8628 — код на сайте | `/auth?callback_url=...&code_challenge=...` — редирект обратно в приложение |
 | Когда выбирать | Бот, интеграция, MVP, тест щита | Десктоп/мобильное приложение с логином и своим каталогом | Готовые OpenRouter-клиенты (Cline-подобные), CLI с localhost-redirect |
 | BaseURL клиента | `https://api.vega.chat/guard/v1` | `https://api.vega.chat/api/v1` | `https://api.vega.chat/api/v1` |
 
-Если сомневаешься — начни с **A**, переход на **B** потом ничего не ломает.
-**C** нужен, когда приложение уже умеет OpenRouter-PKCE (редирект в браузер +
-обмен кода), а именной ключ и whitelist не требуются.
+Для ручного подключения используй ключ из личного кабинета с базовым URL
+`https://api.vega.chat/api/v1`. Вариант **A** включает щит ПДн через guard-URL.
+Вариант **C** подходит клиентам с OpenRouter-PKCE (редирект в браузер и обмен
+кода), которым достаточно общего каталога.
 
 ### Путь A (5 минут, без правок сервера)
 
@@ -124,13 +151,24 @@ client = OpenAI(base_url="https://api.vega.chat/guard/v1", api_key="<обычн�
 **имя ключа → env-переменная** со списком моделей. Когда запрос аутентифицирован
 ключом с таким именем, выдача моделей сужается до списка.
 
-- Формат env: id через запятую, пробелы обрезаются. `vendor/*` — весь
-  префикс вендора. Сравнение идёт и по `id`, и по `canonical_slug`
-  (датированные варианты `openai/gpt-5-2025-08-07` проходят по `openai/gpt-5`).
+- Формат env — id через запятую, пробелы обрезаются. `vendor/*` совпадает
+  с префиксом вендора. `/models` сопоставляет `id` и `canonical_slug`,
+  если он есть в каталоге. `/pricing` сопоставляет только `id` из локальной
+  таблицы моделей, поэтому для совпадения в обеих выдачах указывай точный id.
 - Fail-closed: приложение зарегистрировано, а env пуст/не задан →
-  **пустой список**, не весь каталог. WARN в лог.
+  **пустой список**, не весь каталог. WARN в лог. Исключение —
+  `vegacode`/`vegacli`/`vegaharness`/`pion`/`molocode`
+  (`emptyListAllowsTextAndImage`): пустой env открывает весь каталог
+  text+image-моделей (`output_modalities` ∋ `text` или `image`).
 - `LEGACY_WHITELIST_ENV`: старое имя переменной читается, если новое не задано
-  (у officevega — `VEGAOFFICE_ALLOWED_MODELS` как фолбэк).
+  (у officevega — `VEGAOFFICE_ALLOWED_MODELS` как фолбэк, у pion —
+  `ION_ALLOWED_MODELS`).
+- Общая переменная (`sharedEnv`): шесть чат-приложений
+  (`vegacode`/`vegacli`/`vegaharness`/`vegaide`/`pion`/`molocode` + алиасы)
+  делят `APP_CHAT_ALLOWED_MODELS`. Порядок чтения: своя переменная →
+  legacy-алиас → общая → пустое поведение выше. Общая читается только когда
+  своя **не задана**: явно пустая своя переменная блокирует наследование
+  (осознанный отказ от общей). `officevega` и `vegamedia` общую не читают.
 - Применяется к: `GET /api/v1/models`, `GET /api/v1/models/user`,
   `GET /api/v1/models/count`, `GET /api/v1/pricing`.
 - НЕ применяется к: `/images/models`, `/videos/models`, `/embeddings/models`
@@ -142,15 +180,24 @@ client = OpenAI(base_url="https://api.vega.chat/guard/v1", api_key="<обычн�
 | Приложение | client_id / имя ключа | Env-список моделей | Назначение | Щит |
 |---|---|---|---|---|
 | officevega | `officevega` (алиасы `vegaoffice`, `getoffice`, `genoffice`) | `OFFICEVEGA_ALLOWED_MODELS` (фолбэк `VEGAOFFICE_ALLOWED_MODELS`) | Офисный агент: чат + правки документов + картинки | да |
-| vegacode | `vegacode` | `VEGACODE_ALLOWED_MODELS` | Кодовый агент: codegen, правки, tool-цикл | да |
-| vegaharness | `vegaharness` | `VEGAHARNESS_ALLOWED_MODELS` | Агентный рантайм (оркестрация, MCP-tools) | да |
-| vegaide | `vegaide` | `VEGAIDE_ALLOWED_MODELS` | IDE-ассистент: чат + автодополнение + inline-edit | да |
-| vegamedia | `vegamedia` | `VEGAMEDIA_ALLOWED_MODELS` | Медиа-редактор: генерация/редакт картинок, видео, аудио | да |
+| vegacode | `vegacode` | `APP_CHAT_ALLOWED_MODELS` (общая; своя `VEGACODE_ALLOWED_MODELS`, если задана, побеждает) — ни своя, ни общая не заданы = весь text+image каталог | Кодовый агент: codegen, правки, tool-цикл | нет |
+| vegacli | `vegacli` | `APP_CHAT_ALLOWED_MODELS` (общая; своя `VEGACLI_ALLOWED_MODELS`, если задана, побеждает) — ни своя, ни общая не заданы = весь text+image каталог | CLI-клиент VEGA: терминальный чат/агентные запросы | нет |
+| vegaharness | `vegaharness` | `APP_CHAT_ALLOWED_MODELS` (общая; своя `VEGAHARNESS_ALLOWED_MODELS`, если задана, побеждает) — ни своя, ни общая не заданы = весь text+image каталог | Агентный рантайм (оркестрация, MCP-tools) | да |
+| vegaide | `vegaide` | `VEGAIDE_ALLOWED_MODELS` → `APP_CHAT_ALLOWED_MODELS`, если своя не задана. Если выбранный список пуст, каталог пуст | IDE-ассистент: чат + автодополнение + inline-edit | нет |
+| vegamedia | `vegamedia` | `VEGAMEDIA_ALLOWED_MODELS` — список image-моделей | Медиа-редактор: генерация/редакт картинок, видео, аудио | нет (можно включить) |
+| pion | `pion` (ключ `PION`; legacy-алиасы `ion`/`ION`, `pivega`/`PI-VEGA`) | `APP_CHAT_ALLOWED_MODELS` (общая; своя `PION_ALLOWED_MODELS`, фолбэк `ION_ALLOWED_MODELS`, если заданы, побеждают) — ни своя, ни общая не заданы = весь text+image каталог | PION-ассистент (CLI AI-agent) | нет |
+| molocode | `molocode` (ключ `MoloCode`; legacy-алиасы `opencodevega`/`OpenCode-VEGA`) | `APP_CHAT_ALLOWED_MODELS` (общая; своя `MOLOCODE_ALLOWED_MODELS`, если задана, побеждает) — ни своя, ни общая не заданы = весь text+image каталог | MoloCode-клиент | нет |
 
 Имена ключей и `client_id` совпадают с именами приложений — так же, как
-`officevega`. Щит включается добавлением имён в `PII_SHIELD_KEY_NAMES`.
+`officevega`. У `pion`/`molocode` ключ минтится с отображаемым именем
+`PION`/`MoloCode` (lookup идёт в lowercase); старые имена
+`ION`/`PI-VEGA`/`OpenCode-VEGA` и slug-варианты `normalizeKeyName` складывает
+в ту же группу. Щит включается
+добавлением имён в `PII_SHIELD_KEY_NAMES` — сейчас там `officevega` и
+`vegaharness`; `vegamedia` можно добавить при необходимости,
+`vegacode`, `vegacli`, `vegaide`, `pion`, `molocode` — без щита.
 
-### 2.3. Блок env (заполнители уже в `.env` — заменить на живые id)
+### 2.3. Настройка списков в env бэкенда
 
 Актуальные id смотри в `GET https://api.vega.chat/api/v1/models` или на
 странице каталога. Пример реального списка officevega (боевой .env):
@@ -159,25 +206,29 @@ client = OpenAI(base_url="https://api.vega.chat/guard/v1", api_key="<обычн�
 OFFICEVEGA_ALLOWED_MODELS="deepseek/deepseek-v4.1-flash,z-ai/glm-5.3-flash,...,openai/gpt-image-2.5-sunburst"
 ```
 
-Блок для четырёх новых приложений — **уже вписан в `.env` с заполнителями
-`<...>`**. Заполнитель `<vendor>/<model>` не матчит ни одну модель →
-каталог у приложения пустой (fail-closed): до деплоя замени на живые id:
+Для общего списка шести чат-приложений задай `APP_CHAT_ALLOWED_MODELS`.
+Для отдельного списка VEGA IDE задай `VEGAIDE_ALLOWED_MODELS`. При запросе
+с именным ключом `vegaide` сервер читает эти переменные и возвращает модели
+в `GET /api/v1/models`. Явное `VEGAIDE_ALLOWED_MODELS=""` отключает
+наследование и даёт пустой список. Если обе переменные отсутствуют, список
+у VEGA IDE также пуст. Подставь в пример ниже реальные id моделей.
 
 ```bash
-# --- vegacode: кодовые LLM (агентные правки, длинный контекст) ---
-VEGACODE_ALLOWED_MODELS="<vendor>/<coding-model-1>,<vendor>/<coding-model-2>,<vendor>/<cheap-fast-model>"
+# --- шесть чат-приложений: ОДИН общий список ---
+# (своя <APP>_ALLOWED_MODELS, если задана, побеждает общую;
+#  legacy-фолбэк для PION — ION_ALLOWED_MODELS)
+APP_CHAT_ALLOWED_MODELS="<vendor>/<chat-model-1>,<vendor>/<chat-model-2>,..."
 
-# --- vegaharness: модели для агентного рантайма (tools, reasoning) ---
-VEGAHARNESS_ALLOWED_MODELS="<vendor>/<agent-model-1>,<vendor>/<agent-model-2>"
-
-# --- vegaide: чат-модель + быстрая модель для автодополнения ---
-VEGAIDE_ALLOWED_MODELS="<vendor>/<chat-model-1>,<vendor>/<fim-or-fast-model-1>"
+# --- необязательные per-app переопределения (пример) ---
+# VEGACODE_ALLOWED_MODELS="<vendor>/<code-model-1>,..."
+# VEGAIDE_ALLOWED_MODELS="<vendor>/<fim-or-fast-model-1>"
 
 # --- vegamedia: генерация и редактирование изображений + vision ---
 VEGAMEDIA_ALLOWED_MODELS="<vendor>/<image-gen-model-1>,<vendor>/<image-edit-model-1>,<vendor>/<vision-model-1>"
 
-# Щит ПДн для всех app-ключей (имена через запятую, без пробелов лучше):
-PII_SHIELD_KEY_NAMES=officevega,vegacode,vegaharness,vegaide,vegamedia
+# Щит ПДн для officevega и vegaharness (vegamedia можно добавить;
+# vegacode, vegacli, vegaide, pion, molocode — без щита):
+PII_SHIELD_KEY_NAMES=officevega,vegaharness
 ```
 
 Советы:
@@ -206,21 +257,31 @@ RFC 8628 через better-auth `deviceAuthorization`. Срок кода 10 ми
    `https://api.vega.chat/device?user_code=XXXX-XXXX`
    (или открыть `verification_uri_complete`).
    Страница `/device` сама отправит на `/login`, если пользователь не вошёл.
+   Если пользователь состоит в бизнес-группе, там же показывается выбор
+   источника списаний: личный счёт (default) или бизнес-счёт компании.
+   Выбор серверно сохраняется на `device_code.company_id`, при обмене
+   переносится в `session.company_id`; клиенту ничего дополнительно
+   передавать не нужно. Код также можно ввести вручную на сайте — поле
+   «Код авторизации приложения» на вкладке «Ключи» в `/dashboard`
+   (8 ячеек, переход на `/device` по заполнении).
    Подпись «приложение X» берётся из `CLIENT_NAMES` (раздел 4, правка 2).
 3. Poll `POST /api/auth/device/token` каждые `interval` сек:
    `{ "grant_type": "urn:ietf:params:oauth:grant-type:device_code", "device_code": "...", "client_id": "vegacode" }`.
-   Пока ждём — `400 { "error": "authorization_pending" }`. После
+   Пока ждём — `400 { "error": "authorization_pending" }`. При
+   `slow_down` увеличь интервал следующего опроса на 5 секунд. После
    подтверждения — `200 { "access_token": "<session-token>", ... }`.
 4. С session-token: `POST /api/v1/keys/vegacode` с
    `Authorization: Bearer <session-token>` → `{ id, key: "sk-apivega-..." }`.
    Ключ — в secure storage, **не показывать в UI, не логировать**.
-   Повторный вход гасит предыдущий ключ этого приложения (инвариант 3).
+   Повторный вход гасит предыдущий ключ этого приложения только в том же
+   кошельке (инвариант 3): бизнес-перелогин не трогает личный ключ и
+   наоборот.
 5. Выход: `POST /api/v1/keys/vegacode/revoke` с
    `Authorization: Bearer <sk-apivega-...>` → `{ success: true, revoked: 1 }`,
    стереть ключ локально.
 
 Полезные эндпоинты с этим ключом: `GET /api/v1/key` (инфо ключа),
-`GET /api/v1/account` (email, баланс, имя ключа), `GET /api/v1/credits`.
+`GET /api/v1/account` (email, баланс, имя ключа).
 Щит ПДн включается заголовком `X-Vega-Anonymize: true` на каждом запросе
 (разделы 7–8).
 
@@ -228,8 +289,9 @@ RFC 8628 через better-auth `deviceAuthorization`. Срок кода 10 ми
 
 ## 4. Серверный чеклист «завести приложение» (путь B)
 
-Шесть правок (последняя — только env). **Для `vegacode`, `vegaharness`,
-`vegaide`, `vegamedia` все применены** — каждая правка помечена ✅.
+Шесть правок (последняя — только env). **Для `vegacode`, `vegacli`,
+`vegaharness`, `vegaide`, `vegamedia`, `pion`, `molocode` все применены** —
+каждая правка помечена ✅.
 Чеклист остаётся рецептом для любого следующего `myapp`: те же шесть
 шагов с его именем.
 
@@ -237,7 +299,7 @@ RFC 8628 через better-auth `deviceAuthorization`. Срок кода 10 ми
 
 ```ts
 validateClient: (clientId) =>
-  ["officevega", "vegaoffice", "vegacode", "vegaharness", "vegaide", "vegamedia"].includes(clientId),
+  ["officevega", "vegaoffice", "vegacode", "vegacli", "vegaharness", "vegaide", "vegamedia", "pion", "molocode", "ion", "pivega", "opencodevega"].includes(clientId),
 ```
 
 Иначе клиент получит `400 invalid_client` на `POST /api/auth/device/code`.
@@ -248,19 +310,26 @@ validateClient: (clientId) =>
 const CLIENT_NAMES: Record<string, string> = {
   officevega: "officevega",
   vegaoffice: "officevega",
-  vegacode: "VEGA IDE",
+  vegacode: "Vega Code",
+  vegacli: "Vega CLI",
   vegaharness: "Vega Harness",
   vegaide: "Vega IDE",
   vegamedia: "Vega Media",
+  pion: "PION",
+  molocode: "MoloCode",
+  ion: "PION",
+  pivega: "PION",
+  opencodevega: "MoloCode",
 };
 ```
 
 ### Правка 3. Роуты выдачи/отзыва ключей — по папке на приложение ✅
 
-Уже созданы: `src/app/api/v1/keys/vegacode/`, `.../vegaharness/`,
-`.../vegaide/`, `.../vegamedia/` — каждый с `route.ts` и `revoke/route.ts`.
-Дефолт имени вынесен в константы `VEGACODE_KEY_NAME` и т.д. в
-`src/lib/officevega-keys.ts`. Для нового `myapp`:
+Уже созданы: `src/app/api/v1/keys/vegacode/`, `.../vegacli/`,
+`.../vegaharness/`, `.../vegaide/`, `.../vegamedia/`, `.../pion/`,
+`.../molocode/` — каждый с `route.ts` и `revoke/route.ts`.
+Дефолт имени вынесен в константы `VEGACODE_KEY_NAME`, `VEGACLI_KEY_NAME`
+и т.д. в `src/lib/officevega-keys.ts`. Для нового `myapp`:
 
 ```bash
 cp -r src/app/api/v1/keys/officevega src/app/api/v1/keys/myapp
@@ -276,42 +345,54 @@ export const MYAPP_KEY_NAME = "myapp"; // в src/lib/officevega-keys.ts
 let name = MYAPP_KEY_NAME; // вместо OFFICEVEGA_KEY_NAME в обоих роутах
 ```
 
-Правила те же: `normalizeKeyName` → `mintNamedApiKey` гасит старые ключи
-имени → ключ возвращается один раз → `revoke` по `sk-apivega-...` (self)
-или по session-token (все ключи имени). Если у приложения были старые
-сборки с другими именами ключей — добавь их в список legacy-алиасов по
+`mintNamedApiKey` возвращает ключ один раз. Для приложения с независимыми
+ключами добавь группу в `DEVICE_KEY_GROUPS` и передавай `session.session.id`
+при выдаче и отзыве по session-token. В качестве `name` передавай
+служебное имя приложения, а введённую пользователем метку — как
+`displayName`. Для старых имён приложения используй legacy-алиасы по
 образцу `LEGACY_APP_KEY_NAMES`.
 
-### Правка 4. Ключи без удаления — 2 файла дашборда ✅
+### Правка 4. Группы ключей в дашборде
 
-`src/app/dashboard/keys/actions.ts` и `src/app/dashboard/keys/key-list.tsx`:
-
-```ts
-const APP_MANAGED_KEY_NAMES = new Set([
-  "officevega", "vegaoffice", "getoffice", "genoffice",
-  "vegacode", "vegaharness", "vegaide", "vegamedia",
-]);
-```
+`DEVICE_KEY_GROUPS` задаёт заголовки приложений. Дашборд показывает под ними
+активные ключи с расходами. Отозванные ключи сохраняют связь с логами.
 
 ### Правка 5. Реестр whitelist моделей — `src/lib/model-whitelist.ts` ✅
 
 ```ts
-const APP_WHITELIST_ENV: Record<string, string> = {
-  officevega: "OFFICEVEGA_ALLOWED_MODELS",
-  vegaoffice: "OFFICEVEGA_ALLOWED_MODELS",
-  vegacode: "VEGACODE_ALLOWED_MODELS",
-  vegaharness: "VEGAHARNESS_ALLOWED_MODELS",
-  vegaide: "VEGAIDE_ALLOWED_MODELS",
-  vegamedia: "VEGAMEDIA_ALLOWED_MODELS",
+const APP_CHAT_SHARED_ENV = "APP_CHAT_ALLOWED_MODELS";
+
+const APP_WHITELIST_ENV: Record<string, AppWhitelistConfig> = {
+  officevega: { env: "OFFICEVEGA_ALLOWED_MODELS" },
+  vegaoffice: { env: "OFFICEVEGA_ALLOWED_MODELS" },
+  vegacode: { env: "VEGACODE_ALLOWED_MODELS", emptyListAllowsTextAndImage: true, sharedEnv: APP_CHAT_SHARED_ENV },
+  vegacli: { env: "VEGACLI_ALLOWED_MODELS", emptyListAllowsTextAndImage: true, sharedEnv: APP_CHAT_SHARED_ENV },
+  vegaharness: { env: "VEGAHARNESS_ALLOWED_MODELS", emptyListAllowsTextAndImage: true, sharedEnv: APP_CHAT_SHARED_ENV },
+  vegaide: { env: "VEGAIDE_ALLOWED_MODELS", sharedEnv: APP_CHAT_SHARED_ENV },
+  vegamedia: { env: "VEGAMEDIA_ALLOWED_MODELS" },
+  pion: { env: "PION_ALLOWED_MODELS", emptyListAllowsTextAndImage: true, sharedEnv: APP_CHAT_SHARED_ENV },
+  ion: { env: "PION_ALLOWED_MODELS", emptyListAllowsTextAndImage: true, sharedEnv: APP_CHAT_SHARED_ENV },
+  "pi-vega": { env: "PION_ALLOWED_MODELS", emptyListAllowsTextAndImage: true, sharedEnv: APP_CHAT_SHARED_ENV },
+  pivega: { env: "PION_ALLOWED_MODELS", emptyListAllowsTextAndImage: true, sharedEnv: APP_CHAT_SHARED_ENV },
+  molocode: { env: "MOLOCODE_ALLOWED_MODELS", emptyListAllowsTextAndImage: true, sharedEnv: APP_CHAT_SHARED_ENV },
+  "molo-code": { env: "MOLOCODE_ALLOWED_MODELS", emptyListAllowsTextAndImage: true, sharedEnv: APP_CHAT_SHARED_ENV },
+  "opencode-vega": { env: "MOLOCODE_ALLOWED_MODELS", emptyListAllowsTextAndImage: true, sharedEnv: APP_CHAT_SHARED_ENV },
+  opencodevega: { env: "MOLOCODE_ALLOWED_MODELS", emptyListAllowsTextAndImage: true, sharedEnv: APP_CHAT_SHARED_ENV },
 };
 ```
 
+У приложений с `emptyListAllowsTextAndImage` пустой env НЕ fail-closed —
+`getAppModelScope` возвращает `all-text-image` и каталог ограничивается
+моделями с output-модальностью `text` или `image`
+(`isSupportedTextOpenRouterTarget` ИЛИ `isSupportedImageOpenRouterTarget`).
+
 ### Правка 6. env — списки моделей + щит (без кода) ✅ (заполнители)
 
-См. блок раздела 2.3 — в `.env` уже стоят 4 `*_ALLOWED_MODELS` с
-заполнителями и `PII_SHIELD_KEY_NAMES` со всеми пятью именами.
-`PII_SHIELD_KEY_NAMES` читается динамически на каждый вызов — достаточно
-рестарта процесса, пересборка не нужна. Проверь
+См. блок раздела 2.3 — в `.env` уже стоят `APP_CHAT_ALLOWED_MODELS` (общий
+список шести чат-приложений) + `OFFICEVEGA_ALLOWED_MODELS` и
+`VEGAMEDIA_ALLOWED_MODELS` для first-party приложений и
+`PII_SHIELD_KEY_NAMES=officevega,vegaharness`. Список читается динамически на
+каждый вызов — достаточно рестарта процесса, пересборка не нужна. Проверь
 `PII_SHIELD_SCOPE=office` (по умолчанию) и `PII_SHIELD_ENABLED=true`.
 
 ### Опционально
@@ -321,19 +402,23 @@ const APP_WHITELIST_ENV: Record<string, string> = {
 - `src/app/api/v1/images/models/route.ts`, `videos/models/route.ts` —
   `applyAppModelWhitelist(data, apiKeyRecord?.name)`, если медиа-пикер
   приложения тоже должен быть урезан.
-- `scripts/test-device-flow.ts` — кейсы `device/code` для всех 4 client_id
-  уже добавлены; для `myapp` добавь свой.
-  `scripts/test-model-whitelist.ts` — есть кейсы vegacode и fail-closed
-  vegaharness; для `myapp` добавь кейс с новым env.
+- `scripts/test-device-flow.ts` — кейсы `device/code` для всех first-party
+  client_id (включая `vegacli` и legacy-алиасы) уже добавлены; для `myapp` добавь свой.
+  `scripts/test-model-whitelist.ts` — есть кейсы explicit-списка
+  (vegacode/vegacli/PION/MoloCode), fail-closed (officevega/vegaide) и
+  all-text-image (vegacli/vegaharness/pion/molocode + legacy-имена); для `myapp`
+  добавь кейс с новым env.
 
 ---
 
 ## 5. API для клиента: модели, параметры, tools
 
-BaseURL `https://api.vega.chat/api/v1`. Любой OpenAI/Anthropic SDK работает
-сменой base URL. Заголовки: `Authorization: Bearer sk-apivega-...`,
-`Content-Type: application/json`, опционально `HTTP-Referer` (URL приложения)
-и `X-Title` (имя) для атрибуции, `X-Vega-Session` — см. раздел 7.
+Для OpenAI-совместимого клиента укажи Base URL
+`https://api.vega.chat/api/v1`. Для HTTP-запросов передавай
+`Authorization: Bearer <ключ VEGA>` и, если отправляешь JSON,
+`Content-Type: application/json`. Для атрибуции приложения можно добавить
+`HTTP-Referer` с URL и `X-Title` с названием. Заголовки щита ПДн описаны
+в разделе 7.
 
 ### 5.1. Список моделей
 
@@ -341,12 +426,13 @@ BaseURL `https://api.vega.chat/api/v1`. Любой OpenAI/Anthropic SDK рабо
 curl https://api.vega.chat/api/v1/models -H "Authorization: Bearer <key>"
 ```
 
-Для app-ключа ответ уже урезан whitelist'ом (раздел 2). Пикеры клиента
-кормятся отсюда; `id` → поле `model` в запросах. `GET /api/v1/model/{author}/{slug}`
+Получи список из `data` и передавай `data[].id` как `model` в запросах.
+Передавай ключ приложения при загрузке каталога, чтобы сервер применил
+его список видимости (раздел 2). Без ключа `/models` отдаёт публичный каталог.
+`GET /api/v1/model/{author}/{slug}`
 — детали модели (контекст, цены, `architecture.modality` вида
 `text+image->text`); `GET /api/v1/models/{author}/{slug}/endpoints` —
-провайдерные эндпоинты. Дополнительно: `/models/count`, `/models/user`,
-`/pricing` (цены в рублях с наценкой).
+провайдерные эндпоинты. Для показа цен VEGA используй раздел 5.7.
 
 ### 5.2. Параметры генерации (`POST /chat/completions`)
 
@@ -475,6 +561,64 @@ plugin `*web*`, `web_search_options`, tool `*web_search*`) — surcharge
 `AbortController`/закрытие соединения (останавливает и биллинг у
 поддерживающих провайдеров). `X-Generation-Id` в ответе — id генерации
 (`GET /api/v1/generation?id=...` — расходы/модель/токены).
+
+### 5.7. Цены моделей в рублях и долларах
+
+Запрашивай `GET https://api.vega.chat/api/v1/pricing` с заголовком
+`Authorization: Bearer <ключ VEGA>`. Подходит ключ из личного кабинета,
+ключ PKCE или именной ключ, выданный после device flow. Для цен используй
+`/api/v1/pricing` и при подключении генерации через `/guard/v1`.
+
+```bash
+# VEGA_API_KEY содержит действующий ключ VEGA
+MODEL_ID='openai/gpt-4o-mini' # подставь data[].id из GET /api/v1/models
+curl -fsS --get 'https://api.vega.chat/api/v1/pricing' \
+  -H "Authorization: Bearer ${VEGA_API_KEY}" \
+  --data-urlencode "model=${MODEL_ID}"
+```
+
+| Параметр | Поведение |
+|---|---|
+| `model` | Точный `id` выбранной модели. Имеет приоритет над `search`. |
+| `search` | Поиск по части `id` или названия модели без учёта регистра. |
+| `limit` | Размер страницы от 1 до 1000, по умолчанию 200. |
+| `page` | Номер страницы, начиная с 1. По умолчанию 1. |
+
+Ответ содержит `object: "list"`, `data`, `total`, `page` и `total_pages`.
+В `data` находятся записи с `id`, `name`, `currency: "RUB"` и ценами в
+обеих валютах. Сопоставляй запись цены с моделью из `/models` по `id`.
+
+| Единица тарифа | Поле в рублях | Поле в долларах |
+|---|---|---|
+| 1 млн входных токенов | `prompt_rub_per_1m` | `prompt_usd_per_1m` |
+| 1 млн выходных токенов | `completion_rub_per_1m` | `completion_usd_per_1m` |
+| 1 млн выходных токенов изображения | `image_rub_per_1m` | `image_usd_per_1m` |
+| 1 млн входных токенов изображения | `image_input_rub_per_1m` | `image_input_usd_per_1m` |
+| 1 млн входных аудиотокенов | `audio_input_rub_per_1m` | `audio_input_usd_per_1m` |
+| 1 млн выходных аудиотокенов | `audio_output_rub_per_1m` | `audio_output_usd_per_1m` |
+| 1 млн токенов чтения входного кэша | `input_cache_read_rub_per_1m` | `input_cache_read_usd_per_1m` |
+| 1 млн токенов записи во входной кэш | `input_cache_write_rub_per_1m` | `input_cache_write_usd_per_1m` |
+| Запрос | `request_rub` | `request_usd` |
+| Сгенерированное изображение при поштучной тарификации | `image_rub` | `image_usd` |
+
+Сервер использует тарифы из каталога, синхронизированного с OpenRouter.
+Цена в USD равна тарифу OpenRouter в соответствующих единицах, умноженному
+на коэффициент наценки VEGA. Цена в RUB рассчитывается из округлённой цены
+в USD по клиентскому курсу VEGA. В ответе курс отдельным полем не передаётся.
+`null` означает, что фиксированного тарифа в этих единицах нет. Например,
+это бывает у полей кэша, при динамической цене или когда аудио тарифицируется
+по длительности. `0` может означать, что этот компонент цены не задан
+или равен нулю. По одному нулевому полю нельзя определить цену всей операции.
+
+Для именных ключей, включая `officevega` и `vegaide`, действует область
+видимости из раздела 2. `/pricing` берёт данные из локального каталога и
+применяет список приложения по точному `id` или префиксу `vendor/*`.
+При запросе точного `model` с `page=1` пустой `data` означает, что для
+этого id нет доступной записи. При загрузке нескольких страниц ориентируйся на
+`total_pages`: счётчики рассчитываются до фильтрации по ключу приложения,
+поэтому `data` может быть пустым и на промежуточной странице.
+
+Полный пример JSON есть в [API Reference, «Цены моделей в рублях и долларах»](https://api.vega.chat/docs/api#pricing).
 
 ---
 
@@ -609,7 +753,8 @@ Guard-URL (`/api/guard/v1/...`): `chat/completions`, `responses`, `messages` —
 
 ## 8. Сервис анонимизации ПДн: использование из приложения
 
-Практический раздел для клиента (VEGA-IDE, VEGA-Harness, officevega).
+Практический раздел для клиента — актуален для ключей из
+`PII_SHIELD_KEY_NAMES` (сейчас `officevega` и `vegaharness`).
 Анонимизацию выполняет внутренний pii-service шлюза (`PII_SERVICE_URL`,
 по умолчанию `127.0.0.1:8787`, токен `PII_SERVICE_TOKEN`) — публичного API
 у него нет. Приложение пользуется сервисом «сквозь» обычные запросы к
@@ -688,7 +833,7 @@ Guard-URL (`/api/guard/v1/...`): `chat/completions`, `responses`, `messages` —
 
 Полное покрытие по эндпоинтам и коды ошибок — раздел 7.
 
-### 8.5. Для агентных приложений (VEGA-IDE, VEGA-Harness)
+### 8.5. Для агентных приложений (app-ключи с щитом)
 
 - Текст файлов проекта и вывод инструментов идут в `messages` —
   обезличиваются штатно, отдельного «режима кода» нет.
@@ -732,7 +877,8 @@ curl https://api.vega.chat/api/v1/chat/completions \
    не в логах; logout = `POST /api/v1/keys/<app>/revoke`.
    **(C):** PKCE из раздела 1. **(A):** ключ из дашборда, baseURL guard.
 2. **Модели:** пикер от `GET /api/v1/models` (для app-ключа список уже
-   урезан). Не хардкодить id — или помнить про `model-aliases`.
+   урезан). Цены выбранной модели загружай тем же ключом через
+   `GET /api/v1/pricing?model=<id>` (раздел 5.7).
 3. **`X-Vega-Anonymize: true` + `X-Vega-Session`** на все запросы с
    пользовательским контентом (правила 7.3, 8.1).
 4. **Ошибки:** общие (401 невалидный ключ, 402 баланс/лимит ключа, 404
@@ -759,16 +905,19 @@ curl https://api.vega.chat/api/v1/chat/completions \
 `/audio/transcriptions` (STT), `/videos` (+`/videos/models`, статус
 `/videos/{jobId}`), `/rerank`, `/decisions` (+`/api/v1/systemone`,
 `/api/alpha/decisions`), `/files` (обычные ключи), `/generation`,
-`/key`, `/account`, `/credits`, `/keys`, `/presets`, `/providers`,
-`/api/v1/batches`. OpenAPI: `https://api.vega.chat/openapi.yaml`.
+`/key`, `/account`, `/keys`, `/presets`, `/providers`,
+`/api/v1/batches`.
 
 ---
 
 ## 10. Промпт для AI (скопируй и вставь)
 
-> **Вариант 1 — сервер (этот репозиторий, `api.vega.chat`).** Четыре
-> приложения уже подключены (vegacode/vegaharness/vegaide/vegamedia —
-> бери их за образец). Для нового `<myapp>`:
+> **Вариант 1 — сервер (этот репозиторий, `api.vega.chat`).** Семь
+> приложений уже подключены (vegacode/vegacli/vegaharness/vegaide/vegamedia/
+> pion/molocode — бери за образец; при пустом списке весь text+image-каталог
+> доступен vegacode/vegacli/vegaharness/pion/molocode; щит ПДн — у officevega и
+> vegaharness).
+> Для нового `<myapp>`:
 >
 > ```
 > Подключи новое приложение <myapp> по образцу vegacode (спек:
@@ -778,10 +927,13 @@ curl https://api.vega.chat/api/v1/chat/completions \
 > 2. src/app/device/page.tsx — CLIENT_NAMES: "<myapp>": "<Имя для пользователя>".
 > 3. src/app/api/v1/keys/<myapp>/{route.ts,revoke/route.ts} — копия officevega,
 >    дефолт имени MYAPP_KEY_NAME (экспортируй из src/lib/officevega-keys.ts).
-> 4. src/app/dashboard/keys/actions.ts + key-list.tsx — добавь "<myapp>" в
->    APP_MANAGED_KEY_NAMES (ключи не удаляются из дашборда).
-> 5. src/lib/model-whitelist.ts — APP_WHITELIST_ENV: "<myapp>" → MYAPP_ALLOWED_MODELS.
-> 6. env: MYAPP_ALLOWED_MODELS="..." и добавь <myapp> в PII_SHIELD_KEY_NAMES.
+> 4. Для независимых ключей устройств добавь "<myapp>" в DEVICE_KEY_GROUPS
+>    и передавай идентификатор сессии в выдачу и отзыв.
+> 5. src/lib/model-whitelist.ts — APP_WHITELIST_ENV: "<myapp>" →
+>    { env: "MYAPP_ALLOWED_MODELS" } (плюс emptyListAllowsTextAndImage: true,
+>    если пустой список должен отдавать весь text+image-каталог, как у vegacli).
+> 6. env: MYAPP_ALLOWED_MODELS="..." и — если приложению нужен щит ПДн —
+>    добавь <myapp> в PII_SHIELD_KEY_NAMES (у vegacode/vegacli/vegaide/vegamedia/pion/molocode — без щита).
 > Проверь: pnpm exec tsx scripts/test-device-flow.ts (добавь кейс <myapp>),
 > pnpm exec tsx scripts/test-model-whitelist.ts, curl-проверки из раздела 11.
 > Не пересобирай проект (build делает пользователь), docs/*.md не трогай.
@@ -798,6 +950,7 @@ curl https://api.vega.chat/api/v1/chat/completions \
 >    (Путь A: baseURL https://api.vega.chat/guard/v1 + обычный ключ.
 >     Путь C: PKCE /auth + POST /api/v1/auth/keys.)
 > 2. Модели — из GET /api/v1/models (уже whitelist).
+>    Цены выбранной модели — из GET /api/v1/pricing?model=<id> тем же ключом.
 > 3. Все запросы — с заголовком X-Vega-Session (uuid диалога).
 > 4. Ошибки pii_*: 503 ретрай+сообщение, 400/413/422 — сообщение без ретрая.
 > 5. UI: индикатор «Персональные данные обезличиваются автоматически».
@@ -811,7 +964,7 @@ curl https://api.vega.chat/api/v1/chat/completions \
 ## 11. Проверка (use-case, ~15 минут)
 
 ```bash
-APP=vegacode  # или vegaharness / vegaide / vegamedia / myapp
+APP=vegacli  # или vegacode / vegaharness / vegaide / vegamedia / pion / molocode / myapp
 
 # 1. Whitelist client_id: чужой отклоняется
 curl -X POST https://api.vega.chat/api/auth/device/code \
@@ -832,9 +985,18 @@ curl -X POST https://api.vega.chat/api/v1/keys/$APP \
 # 3б. whitelist моделей: каталог урезан до env-списка приложения
 curl -s https://api.vega.chat/api/v1/models -H "Authorization: Bearer <sk-apivega-$APP>" \
   | python3 -c 'import json,sys; print([m["id"] for m in json.load(sys.stdin)["data"]])'
-# ожидаем: только модели из <APP>_ALLOWED_MODELS (env пуст → пустой список, не весь каталог!)
+# сравни data[].id с действующим списком приложения по правилам раздела 2
+
+# 3б.1. Расценки одной модели из ответа каталога (тем же ключом)
+curl -fsS --get 'https://api.vega.chat/api/v1/pricing' \
+  -H "Authorization: Bearer ${VEGA_API_KEY}" \
+  --data-urlencode "model=${MODEL_ID}"
+# VEGA_API_KEY — ключ из 3а, MODEL_ID — точный id из 3б
+# ожидаем запись с этим id и ценами в RUB и USD, если id есть в каталоге цен
 
 # 3в. щит работает (путь B: обычный URL + имя ключа в PII_SHIELD_KEY_NAMES + opt-in заголовок)
+#     применимо к officevega/vegaharness; НЕ применимо к ключам вне
+#     PII_SHIELD_KEY_NAMES (включая vegacode/vegacli/vegaide/vegamedia/pion/molocode)
 curl -N https://api.vega.chat/api/v1/chat/completions \
   -H "Authorization: Bearer <sk-apivega-$APP>" -H "X-Vega-Anonymize: true" \
   -H "X-Vega-Session: test-$APP-1" \
@@ -869,8 +1031,9 @@ curl -X POST https://api.vega.chat/api/v1/keys/$APP/revoke \
 
 Если в ответе осталась метка `#PERSON_1#`: сменился `X-Vega-Session` либо
 запрос шёл мимо щита (проверь URL, имя ключа в `PII_SHIELD_KEY_NAMES` и
-заголовок `X-Vega-Anonymize: true`). Если `/models` пуст — приложение зарегистрировано,
-но env-список пуст (fail-closed): заполни `<APP>_ALLOWED_MODELS`.
+заголовок `X-Vega-Anonymize: true`). Если `/models` пуст, проверь имя
+используемого ключа, действующую переменную в env бэкенда по разделу 2
+и наличие указанных id в каталоге.
 
 Связанные доки: `docs/pii-shield.md` (архитектура щита),
 `docs/pages/api-guides/parameters.md` и `docs/pages/` (публичный API-справочник),

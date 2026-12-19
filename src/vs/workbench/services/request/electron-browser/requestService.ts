@@ -6,8 +6,6 @@
 import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
 import { InstantiationType, registerSingleton } from '../../../../platform/instantiation/common/extensions.js';
 import { AbstractRequestService, AuthInfo, Credentials, IRequestService } from '../../../../platform/request/common/request.js';
-import { RequestChannelClient } from '../../../../platform/request/common/requestIpc.js';
-import { ISharedProcessService } from '../../../../platform/ipc/electron-browser/services.js';
 import { INativeHostService } from '../../../../platform/native/common/native.js';
 import { IRequestContext, IRequestOptions } from '../../../../base/parts/request/common/request.js';
 import { CancellationToken } from '../../../../base/common/cancellation.js';
@@ -20,18 +18,15 @@ import { LogService } from '../../../../platform/log/common/logService.js';
 export class NativeRequestService extends AbstractRequestService implements IRequestService {
 
 	declare readonly _serviceBrand: undefined;
-	private readonly sharedProcessRequestService: RequestChannelClient;
 
 	constructor(
 		@INativeHostService private readonly nativeHostService: INativeHostService,
 		@IConfigurationService private readonly configurationService: IConfigurationService,
 		@ILoggerService loggerService: ILoggerService,
-		@ISharedProcessService sharedProcessService: ISharedProcessService,
 	) {
 		const logger = loggerService.createLogger(`network`, { name: localize('network', "Network"), group: windowLogGroup });
 		const logService = new LogService(logger);
 		super(logService);
-		this.sharedProcessRequestService = new RequestChannelClient(sharedProcessService.getChannel('request'));
 		this._register(logger);
 		this._register(logService);
 	}
@@ -39,9 +34,6 @@ export class NativeRequestService extends AbstractRequestService implements IReq
 	async request(options: IRequestOptions, token: CancellationToken): Promise<IRequestContext> {
 		if (!options.proxyAuthorization) {
 			options.proxyAuthorization = this.configurationService.inspect<string>('http.proxyAuthorization').userLocalValue;
-		}
-		if (options.useNativeNetwork) {
-			return this.sharedProcessRequestService.request(options, token);
 		}
 		return this.logAndRequest(options, () => request(options, token, () => navigator.onLine));
 	}
