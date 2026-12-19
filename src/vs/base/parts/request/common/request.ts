@@ -50,6 +50,8 @@ export interface IRequestOptions {
 	 * be supported in all implementations.
 	 */
 	disableCache?: boolean;
+	/** Use the desktop network process when available. Web requests use the browser transport. */
+	useNativeNetwork?: boolean;
 	/** `false` logs only this request's host, status and error name or code, never its URL, headers or error message (for signed URLs). */
 	logUrl?: boolean;
 	/**

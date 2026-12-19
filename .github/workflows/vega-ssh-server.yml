@@ -90,6 +90,33 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
 
+      - name: Bundle the Linux x64 agent launcher
+        shell: bash
+        run: |
+          launcher_dir="$RUNNER_TEMP/vega-agent-cli"
+          mkdir -p "$launcher_dir"
+          # Build a static musl launcher so it can run on the same glibc 2.28
+          # hosts as the bundled server without requiring a host OpenSSL ABI.
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/repo:ro" -v "$launcher_dir:/out" -w /repo/cli \
+            -e CARGO_TARGET_DIR=/out -e CARGO_NET_GIT_FETCH_WITH_CLI=true \
+            -e 'CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_RUSTFLAGS=-C target-feature=+crt-static' \
+            -e OPENSSL_STATIC=1 -e LIBZ_SYS_STATIC=1 \
+            -e VSCODE_CLI_COMMIT="$GITHUB_SHA" -e VSCODE_CLI_QUALITY=insider \
+            -e VSCODE_CLI_BUNDLED_AGENT_SERVER=vegaide-server \
+            rust:1.97.0-alpine sh -ec '
+              apk add --no-cache build-base git linux-headers openssl-dev openssl-libs-static pkgconf zlib-dev zlib-static
+              cargo build --release --locked --target x86_64-unknown-linux-musl --bin code
+            '
+          launcher=../vscode-reh-linux-x64/bin/vegaide-agent-host
+          install -m 755 "$launcher_dir/x86_64-unknown-linux-musl/release/code" "$launcher"
+          readelf -l "$launcher" > "$RUNNER_TEMP/vega-agent-cli-elf.txt"
+          if grep -q INTERP "$RUNNER_TEMP/vega-agent-cli-elf.txt"; then
+            echo 'The SSH agent launcher must be statically linked' >&2
+            exit 1
+          fi
+          [[ "$("$launcher" --version)" == *"$GITHUB_SHA"* ]]
+
       - name: Check server runtime requirements
         shell: bash
         run: ./build/azure-pipelines/linux/verify-glibc-requirements.sh
@@ -109,6 +136,38 @@ jobs:
           test -x "$server/bin/vegaide-server"
           "$server/bin/vegaide-server" --version
           tar -C .. -czf vegaide-reh-linux-x64.tar.gz vscode-reh-linux-x64
+
+      - name: Verify the packaged SSH agent
+        shell: bash
+        run: |
+          work_dir=$(mktemp -d)
+          tar -xzf vegaide-reh-linux-x64.tar.gz -C "$work_dir" --strip-components=1
+          launcher="$work_dir/bin/vegaide-agent-host"
+          token=$(openssl rand -hex 24)
+          "$launcher" --cli-data-dir "$work_dir/cli" --telemetry-level off agent host \
+            --host 127.0.0.1 --port 0 --foreground --new-instance --connection-token "$token" \
+            --user-data-dir "$work_dir/user" --server-data-dir "$work_dir/data" > "$work_dir/agent.log" 2>&1 &
+          agent_pid=$!
+          cleanup() {
+            kill -INT "$agent_pid" 2>/dev/null || true
+            cat "$work_dir/agent.log"
+          }
+          trap cleanup EXIT
+          port=
+          for ((attempt = 0; attempt < 30; attempt++)); do
+            kill -0 "$agent_pid"
+            port=$("$launcher" --cli-data-dir "$work_dir/cli" agent endpoints --user-data-dir "$work_dir/user" |
+              node -e 'const {endpoints} = JSON.parse(require("node:fs").readFileSync(0, "utf8")); process.stdout.write(String(endpoints[0]?.endpoint.port ?? ""));')
+            if [[ -n "$port" ]]; then break; fi
+            sleep 1
+          done
+          test -n "$port"
+          # The WebSocket handshake makes the launcher start the bundled server.
+          timeout 75s node -e '
+            const socket = new WebSocket(`ws://127.0.0.1:${process.argv[1]}/?tkn=${process.argv[2]}`);
+            socket.addEventListener("open", () => socket.close());
+            socket.addEventListener("error", event => { console.error(event.message); process.exitCode = 1; });
+          ' "$port" "$token"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

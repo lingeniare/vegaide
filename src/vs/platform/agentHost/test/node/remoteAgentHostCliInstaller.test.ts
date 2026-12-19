@@ -86,3 +86,51 @@ suite('Remote Agent Host CLI installer cache', () => {
 		}, { cacheCommands: [], existingDownloads: [], unpinnedUpdates: true, privateDownloads: 1 });
 	});
 });
+
+suite('Remote Agent Host CLI installer server bundle', () => {
+	const store = ensureNoDisposablesAreLeakedInTestSuite();
+	const commit = 'b0504b0bc51b91de673748e6a59bf1048ba54351';
+	const cliBin = `~/.vegaide-server/agent-host-${commit}/bin/vegaide-agent-host`;
+
+	function fixture(existing = false, arch = 'x64') {
+		const commands: string[] = [];
+		const exec: ISshExec = async command => {
+			commands.push(command);
+			return { code: command.startsWith('test -x ') && !existing ? 1 : 0, stdout: '', stderr: '' };
+		};
+		return {
+			commands,
+			run: () => ensureRemoteAgentHostCliInstalled(exec, { os: 'linux', arch }, {
+				serverDataFolderName: '.vegaide-server',
+				serverBundle: {
+					downloadUrlTemplate: 'https://github.com/lingeniare/vegaide/releases/download/ssh-latest/vegaide-reh-${os}-${arch}.tar.gz',
+					serverApplicationName: 'vegaide-server',
+				},
+				quality: 'insider',
+				commit,
+				reportInstalling: () => { },
+				logService: store.add(new NullLogService()),
+			}),
+		};
+	}
+
+	test('downloads the rolling server bundle for a VEGA IDE commit', async () => {
+		const test = fixture();
+		assert.deepStrictEqual(await test.run(), { cliBin, installed: true });
+		assert.strictEqual(test.commands.length, 2);
+		assert.match(test.commands[1], /ssh-latest\/vegaide-reh-linux-x64\.tar\.gz' && tar/);
+		assert.match(test.commands[1], /"\$tmpdir\/bundle\/bin\/vegaide-agent-host" --version && \(mv -T/);
+	});
+
+	test('reuses an installed CLI and server together', async () => {
+		const test = fixture(true);
+		assert.deepStrictEqual(await test.run(), { cliBin, installed: false });
+		assert.deepStrictEqual(test.commands, [`test -x ${cliBin} && test -x ~/.vegaide-server/agent-host-${commit}/bin/vegaide-server`]);
+	});
+
+	test('rejects architectures without a published bundle before downloading', async () => {
+		const test = fixture(false, 'arm64');
+		await assert.rejects(test.run(), /only available for Linux x64/);
+		assert.deepStrictEqual(test.commands, []);
+	});
+});

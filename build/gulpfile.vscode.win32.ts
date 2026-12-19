@@ -162,7 +162,7 @@ function verifyOpenVSX(arch: string) {
 		try {
 			const exe = path.join(sourcePath, `${product.nameShort}.exe`);
 			const args = [path.join(appPath, 'out', 'cli.js'), '--user-data-dir', path.join(profile, 'data'), '--extensions-dir', path.join(profile, 'extensions')];
-			const options = { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', VSCODE_DEV: undefined, VSCODE_PORTABLE: profile }, timeout: 120_000, windowsHide: true };
+			const options = { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', VSCODE_DEV: undefined, VSCODE_PORTABLE: profile }, timeout: 600_000, windowsHide: true };
 			const extension = 'redhat.vscode-yaml';
 			await execFile(exe, [...args, '--install-extension', extension], options);
 			const codex = 'openai.chatgpt';

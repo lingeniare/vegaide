@@ -1746,6 +1746,34 @@ suite('SSHRemoteAgentHostMainService - connect flow', () => {
 		]);
 	});
 
+	test('connects through the server bundle for a packaged VEGA IDE build', async () => {
+		const commit = 'b0504b0bc51b91de673748e6a59bf1048ba54351';
+		const vegaService = disposables.add(new TestableSSHRemoteAgentHostMainService(new NullLogService(), {
+			_serviceBrand: undefined,
+			quality,
+			dataFolderName: '.vegaide',
+			serverDataFolderName: '.vegaide-server',
+			serverApplicationName: 'vegaide-server',
+			serverDownloadUrlTemplate: 'https://github.com/lingeniare/vegaide/releases/download/ssh-latest/vegaide-reh-${os}-${arch}.tar.gz',
+			commit,
+		} as IProductService, NullTelemetryService));
+		vegaService.execResponses = [
+			{ stdout: 'Linux\n', code: 0 },
+			{ stdout: 'x86_64\n', code: 0 },
+			{ stdout: '', code: 0 }, // glibc host
+			{ stdout: '', code: 1 }, // bundle missing
+			{ stdout: '', code: 0 }, // bundle installed
+			{ stdout: agentEndpointsStdout([makeEndpoint({ type: 'standalone', pid: 1234, instanceId: 'inst-1' })]), code: 0 },
+			{ stdout: '', code: 0 }, // existing endpoint is live
+		];
+
+		await vegaService.connect(makeConfig({ sshConfigHost: 'myhost' }));
+
+		const commands = vegaService.mockClients[0].execCalls;
+		assert.match(commands[4], /\/ssh-latest\/vegaide-reh-linux-x64\.tar\.gz/);
+		assert.ok(commands[5].startsWith(`~/.vegaide-server/agent-host-${commit}/bin/vegaide-agent-host `));
+	});
+
 	// --- Commit-pinned install flow (release builds with productService.commit) ---
 
 	suite('commit-pinned install', () => {

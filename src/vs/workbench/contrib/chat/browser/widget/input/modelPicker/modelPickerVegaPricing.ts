@@ -32,53 +32,40 @@ export interface IVegaModelPricing {
 }
 
 const VEGA_PRICING_URL = 'https://api.vega.chat/api/v1/pricing';
-/** In-flight and settled lookups, deduplicated per API key, currency and model. */
+const VEGA_PRICING_PAGE_SIZE = 200;
+const VEGA_PRICING_MAX_PAGES = 10;
+/** In-flight and settled lookups, deduplicated per API key and currency. */
 const pricingCache = new Map<string, Promise<ReadonlyMap<string, IVegaModelPricing>>>();
 
-/** Loads prices only for the models present in the picker. */
+/** Loads the signed-in application's pricing catalog. */
 export async function getVegaPricing(
 	authenticationService: IAuthenticationService,
 	requestService: IRequestService,
 	logService: ILogService,
 	token: CancellationToken,
 	currency: VegaPricingCurrency = 'rub',
-	models: readonly ILanguageModelChatMetadataAndIdentifier[] = [],
 ): Promise<ReadonlyMap<string, IVegaModelPricing> | undefined> {
 	const sessions = await authenticationService.getSessions('vega').catch(() => []);
 	const apiKey = sessions[0]?.accessToken;
 	if (!apiKey) {
 		return undefined;
 	}
-	const queries = new Set<string>();
-	for (const model of models) {
-		const qualified = parseProviderQualifiedId(model.metadata.id);
-		const id = qualified && qualified.provider === 'vscode-proxy'
-			? qualified.modelId.toLowerCase()
-			: lookupIdForms(model.metadata.id).next().value;
-		if (id) {
-			queries.add(id);
-		}
-	}
-	const results = await Promise.all([...queries].map(async id => {
-		const cacheKey = JSON.stringify([apiKey, currency, id]);
-		let pending = pricingCache.get(cacheKey);
-		if (!pending) {
-			pending = fetchVegaPricing(requestService, apiKey, token, currency, id).catch(error => {
+	const cacheKey = JSON.stringify([apiKey, currency]);
+	let pending = pricingCache.get(cacheKey);
+	if (!pending) {
+		pending = fetchVegaPricing(requestService, apiKey, token, currency).then(pricing => {
+			if (!pricing.size) {
 				pricingCache.delete(cacheKey);
-				logService.warn(`[VegaPricing] Failed to load model pricing: ${error instanceof Error ? error.message : String(error)}`);
-				return new Map<string, IVegaModelPricing>();
-			});
-			pricingCache.set(cacheKey, pending);
-		}
-		return pending;
-	}));
-	const pricing = new Map<string, IVegaModelPricing>();
-	for (const result of results) {
-		for (const [id, entry] of result) {
-			pricing.set(id, entry);
-		}
+			}
+			return pricing;
+		}, error => {
+			pricingCache.delete(cacheKey);
+			logService.warn(`[VegaPricing] Failed to load model pricing: ${error instanceof Error ? error.message : String(error)}`);
+			return new Map<string, IVegaModelPricing>();
+		});
+		pricingCache.set(cacheKey, pending);
 	}
-	return pricing;
+	return pending;
 }
 
 async function fetchVegaPricing(
@@ -86,39 +73,40 @@ async function fetchVegaPricing(
 	apiKey: string,
 	token: CancellationToken,
 	currency: VegaPricingCurrency,
-	id: string,
 ): Promise<ReadonlyMap<string, IVegaModelPricing>> {
-	// A full OpenRouter id can be queried exactly. For a bare slug, search and
-	// retain exact slug matches; the lookup refuses ambiguous vendor matches.
-	const parameter = id.includes('/') ? 'model' : 'search';
-	const response = await requestService.request({
-		type: 'GET',
-		url: `${VEGA_PRICING_URL}?${parameter}=${encodeURIComponent(id)}&limit=200&page=1`,
-		headers: { ...VEGA_ATTRIBUTION_HEADERS, Accept: 'application/json', Authorization: `Bearer ${apiKey}` },
-		callSite: 'chat.modelPicker.vegaPricing',
-	}, token);
-	if (!isSuccess(response)) {
-		throw new Error(`GET ${VEGA_PRICING_URL} failed with status ${response.res.statusCode}`);
-	}
-	const entries = parsePricingEntries(await asJson(response), currency);
-	for (const key of entries.keys()) {
-		if (key !== id && !(parameter === 'search' && key.endsWith(`/${id}`))) {
-			entries.delete(key);
+	const pricing = new Map<string, IVegaModelPricing>();
+	for (let page = 1; page <= VEGA_PRICING_MAX_PAGES; page++) {
+		const response = await requestService.request({
+			type: 'GET',
+			url: `${VEGA_PRICING_URL}?limit=${VEGA_PRICING_PAGE_SIZE}&page=${page}`,
+			headers: { ...VEGA_ATTRIBUTION_HEADERS, Accept: 'application/json', Authorization: `Bearer ${apiKey}` },
+			callSite: 'chat.modelPicker.vegaPricing',
+			timeout: 15_000,
+			useNativeNetwork: true,
+		}, token);
+		if (!isSuccess(response)) {
+			throw new Error(`GET ${VEGA_PRICING_URL} failed with status ${response.res.statusCode}`);
+		}
+		const json = await asJson<unknown>(response);
+		const entries = Array.isArray(json)
+			? json
+			: isRecord(json) ? (asArray(json.data) ?? asArray(json.models) ?? asArray(json.items) ?? asArray(json.pricing) ?? []) : [];
+		for (const [id, entry] of parsePricingEntries(entries, currency)) {
+			pricing.set(id, entry);
+		}
+		const totalPages = isRecord(json) ? asNumber(json.total_pages) : undefined;
+		if (totalPages !== undefined ? page >= totalPages : entries.length < VEGA_PRICING_PAGE_SIZE) {
+			break;
 		}
 	}
-	return entries;
+	return pricing;
 }
 
 /**
- * Reads whatever array the pricing payload wraps its entries in, keeping the side
- * matching the requested currency. `null` fields, e.g. TTS models' completion
- * price, leave their row out.
+ * Reads the fields for the requested currency. Null prices are treated as missing.
  */
-function parsePricingEntries(json: unknown, currency: VegaPricingCurrency): Map<string, IVegaModelPricing> {
+function parsePricingEntries(container: readonly unknown[], currency: VegaPricingCurrency): Map<string, IVegaModelPricing> {
 	const entries = new Map<string, IVegaModelPricing>();
-	const container = Array.isArray(json)
-		? json
-		: isRecord(json) ? (asArray(json.data) ?? asArray(json.models) ?? asArray(json.items) ?? asArray(json.pricing) ?? []) : [];
 	for (const raw of container) {
 		if (!isRecord(raw)) {
 			continue;

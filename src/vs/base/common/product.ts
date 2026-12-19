@@ -263,6 +263,7 @@ export interface IProductConfiguration {
 	readonly serverLicensePrompt?: string;
 	readonly serverApplicationName: string;
 	readonly serverDataFolderName?: string;
+	readonly serverDownloadUrlTemplate?: string;
 
 	readonly tunnelApplicationName?: string;
 	readonly tunnelApplicationConfig?: ITunnelApplicationConfig;

@@ -327,13 +327,13 @@ export class TabbedModelPicker extends Disposable {
 		return language === 'ru' ? 'rub' : 'usd';
 	}
 
-	/** Loads missing prices for the current models and refreshes their cards. */
+	/** Loads the pricing catalog and refreshes the current model cards. */
 	private _ensureVegaPricing(): void {
 		if (!this._isVegaProduct || !this._models.length) {
 			return;
 		}
 		const models = this._models;
-		void getVegaPricing(this._authenticationService, this._requestService, this._logService, CancellationToken.None, this._vegaCurrency, models).then(pricing => {
+		void getVegaPricing(this._authenticationService, this._requestService, this._logService, CancellationToken.None, this._vegaCurrency).then(pricing => {
 			if (!this._store.isDisposed && this._models === models && pricing) {
 				this._vegaPricing = pricing;
 				this.refresh();

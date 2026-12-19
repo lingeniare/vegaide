@@ -103,7 +103,7 @@ suite('modelPickerVegaPricing', () => {
 				}],
 			};
 		});
-		const pricing = await getVegaPricing(authenticationService(apiKey), service, new NullLogService(), CancellationToken.None, 'rub', [model('z-ai/glm-4.6')]);
+		const pricing = await getVegaPricing(authenticationService(apiKey), service, new NullLogService(), CancellationToken.None, 'rub');
 		assert.ok(calls[0]?.startsWith('https://api.vega.chat/api/v1/pricing?'), calls[0]);
 		assert.deepStrictEqual(pricing?.get('z-ai/glm-4.6'), {
 			promptPer1M: 30.5, completionPer1M: 91.25, cacheReadPer1M: 3.05, cacheWritePer1M: 38.1, imagePer1M: 10, requestFee: 0.25, imageFee: 4,
@@ -125,37 +125,40 @@ suite('modelPickerVegaPricing', () => {
 				currency: 'RUB',
 			}],
 		}));
-		const pricing = await getVegaPricing(authenticationService(apiKey), service, new NullLogService(), CancellationToken.None, 'usd', [model('z-ai/glm-4.6')]);
+		const pricing = await getVegaPricing(authenticationService(apiKey), service, new NullLogService(), CancellationToken.None, 'usd');
 		assert.ok(calls[0]?.startsWith('https://api.vega.chat/api/v1/pricing?'), calls[0]);
 		assert.deepStrictEqual(pricing?.get('z-ai/glm-4.6'), {
 			promptPer1M: 30.5, completionPer1M: 91.25, cacheReadPer1M: 0.031, cacheWritePer1M: 0.38, imagePer1M: undefined, requestFee: 0.00025, imageFee: 0.004,
 		});
 	});
 
-	test('requests only listed models, deduplicates requests and matches bare slugs safely', async () => {
+	test('loads pricing pages once across concurrent picker opens', async () => {
 		const apiKey = `sk-apivega-test-${++apiKeyCounter}`;
 		const { service, calls } = requestService(url => {
 			const query = new URL(url!);
-			if (query.searchParams.get('model') === 'anthropic/claude') {
-				return { data: [{ id: 'anthropic/claude', prompt_usd_per_1m: 3 }] };
+			assert.strictEqual(query.searchParams.has('model'), false);
+			if (query.searchParams.get('page') === '1') {
+				return { total_pages: 2, data: [{ id: 'anthropic/claude', prompt_usd_per_1m: 3 }] };
 			}
-			assert.strictEqual(query.searchParams.get('search'), 'grok-4.7');
-			return { data: [{ id: 'x-ai/grok-4.7', prompt_usd_per_1m: 2 }, { id: 'x-ai/grok-4.7-fast', prompt_usd_per_1m: 1 }] };
+			assert.strictEqual(query.searchParams.get('page'), '2');
+			return { total_pages: 2, data: [{ id: 'x-ai/grok-4.7', prompt_usd_per_1m: 2 }] };
 		});
-		const models = [model('anthropic/claude'), model('grok-4.7'), model('grok-4.7')];
-		const pricing = await getVegaPricing(authenticationService(apiKey), service, new NullLogService(), CancellationToken.None, 'usd', models);
-		assert.strictEqual(calls.length, 2);
-		assert.strictEqual(vegaPricingForModel(pricing, models[1])?.promptPer1M, 2);
-		assert.strictEqual(pricing?.has('x-ai/grok-4.7-fast'), false);
-		await getVegaPricing(authenticationService(apiKey), service, new NullLogService(), CancellationToken.None, 'usd', models);
+		const load = () => getVegaPricing(authenticationService(apiKey), service, new NullLogService(), CancellationToken.None, 'usd');
+		const [pricing, concurrentPricing] = await Promise.all([load(), load()]);
+		assert.strictEqual(pricing, concurrentPricing);
+		assert.deepStrictEqual([...pricing?.keys() ?? []], ['anthropic/claude', 'x-ai/grok-4.7']);
+		assert.strictEqual(await load(), pricing);
 		assert.strictEqual(calls.length, 2);
 	});
 
-	test('getVegaPricing resolves empty without a session and caches failures as non-fatal', async () => {
+	test('getVegaPricing resolves empty without a session and allows a retry after a failure', async () => {
 		assert.strictEqual(await getVegaPricing(authenticationService(undefined), requestService(() => assert.fail('no request expected')).service, new NullLogService(), CancellationToken.None), undefined);
 		const apiKey = `sk-apivega-test-${++apiKeyCounter}`;
 		const failing = upcastPartial<IRequestService>({ request: async () => { throw new Error('offline'); } });
-		const empty = await getVegaPricing(authenticationService(apiKey), failing, new NullLogService(), CancellationToken.None, 'rub', [model('test/model')]);
+		const empty = await getVegaPricing(authenticationService(apiKey), failing, new NullLogService(), CancellationToken.None);
 		assert.strictEqual(empty?.size, 0);
+		const { service } = requestService(() => ({ data: [{ id: 'test/model', prompt_rub_per_1m: 5 }] }));
+		const retry = await getVegaPricing(authenticationService(apiKey), service, new NullLogService(), CancellationToken.None);
+		assert.strictEqual(retry?.get('test/model')?.promptPer1M, 5);
 	});
 });

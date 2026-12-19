@@ -26,12 +26,12 @@ fn should_skip_first_segment(archive: &mut ZipArchive<File>) -> bool {
 
 		let path = file
 			.enclosed_name()
-			.expect("expected to have path")
-			.iter()
-			.next()
-			.expect("expected to have non-empty name");
+			.expect("expected to have path");
 
-		path.to_owned()
+		path.iter()
+			.next()
+			.expect("expected to have non-empty name")
+			.to_owned()
 	};
 
 	for i in 1..archive.len() {
@@ -135,7 +135,7 @@ where
 				format!(
 					"unable to open file to write {} (from {:?})",
 					outpath.display(),
-					file.enclosed_name().map(|p| p.to_string_lossy()),
+					file.enclosed_name().map(|p| p.to_string_lossy().into_owned()),
 				),
 			)
 		})?;

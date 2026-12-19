@@ -793,7 +793,9 @@
 			"Autopilot: verifying task is done…": "Autopilot: проверка завершения задачи…",
 			"{0} • {1} credit": "{0} • {1} кредит",
 			"{0} • {1} credits": "{0} • {1} кредитов",
-			"{0} • {1}x": "{0} • {1}x"
+			"{0} • {1}x": "{0} • {1}x",
+			"Remote indexing was denied. An organization or enterprise policy may be blocking indexing. Ask your administrator to check your Copilot access and policies.": "Удалённая индексация запрещена. Возможно, индексацию блокирует политика организации или предприятия. Попросите администратора проверить ваш доступ к Copilot и политики.",
+			"{0}\n\n{1}": "{0}\n\n{1}"
 		}
 	}
 }

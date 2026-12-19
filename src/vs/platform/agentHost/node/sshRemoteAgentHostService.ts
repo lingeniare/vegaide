@@ -18,6 +18,7 @@ import { URI } from '../../../base/common/uri.js';
 import { localize } from '../../../nls.js';
 import { ILogService } from '../../log/common/log.js';
 import { IProductService } from '../../product/common/productService.js';
+import { ruLabel } from '../../product/common/vegaBranding.js';
 import { ITelemetryService, TelemetryConfiguration } from '../../telemetry/common/telemetry.js';
 import {
 	ISSHRemoteAgentHostMainService,
@@ -67,6 +68,7 @@ import {
 	buildAgentHostBaseCommand,
 	buildAgentHostSpawnCommand,
 	buildAgentRelayCommand,
+	DETECT_MUSL_COMMAND,
 	extractAgentHostWebSocketURL,
 	filterLiveAgentHostEndpoints,
 	getNewAgentHostRegistrationTimeoutMs,
@@ -1018,7 +1020,9 @@ export class SSHRemoteAgentHostMainService extends Disposable implements ISSHRem
 				failureCode = SSHConnectFailureCode.CliInstall;
 				const { stdout: unameS } = await sshExec(sshClient, 'uname -s');
 				const { stdout: unameM } = await sshExec(sshClient, 'uname -m');
-				const platform = resolveRemotePlatform(unameS, unameM);
+				const libc = this._productService.serverDownloadUrlTemplate && unameS.trim() === 'Linux'
+					? (await sshExec(sshClient, DETECT_MUSL_COMMAND)).stdout : '';
+				const platform = resolveRemotePlatform(unameS, unameM, libc);
 				if (!platform) {
 					throw new Error(`${LOG_PREFIX} Unsupported remote platform: ${unameS.trim()} ${unameM.trim()}`);
 				}
@@ -2456,6 +2460,8 @@ export class SSHRemoteAgentHostMainService extends Disposable implements ISSHRem
 	/**
 	 * Resolve which CLI binary to run on the remote.
 	 *
+	 * VEGA IDE uses the CLI bundled with the server published by this fork.
+	 *
 	 * When the desktop has a `productService.commit` (release builds), we
 	 * pin to that commit: install at `~/<serverDataFolderName>/<archive>-<commit>`
 	 * (sharing the install root with Remote-SSH), reuse on file existence,
@@ -2474,11 +2480,13 @@ export class SSHRemoteAgentHostMainService extends Disposable implements ISSHRem
 	 * Returns the resolved CLI binary path and its install outcome.
 	 */
 	private async _ensureCLIInstalled(client: SSHClient, platform: { os: string; arch: string }, reportProgress: (message: string) => void): Promise<IRemoteAgentHostCliInstallResult> {
+		const downloadUrlTemplate = this._productService.serverDownloadUrlTemplate;
 		return ensureRemoteAgentHostCliInstalled(bindSshExec(client), platform, {
 			serverDataFolderName: this._serverDataFolderName,
 			quality: this._quality,
 			commit: this._commit,
-			reportInstalling: () => reportProgress(localize('sshProgressDownloadingCLI', "Installing VS Code CLI on remote...")),
+			serverBundle: downloadUrlTemplate ? { downloadUrlTemplate, serverApplicationName: this._productService.serverApplicationName } : undefined,
+			reportInstalling: () => reportProgress(ruLabel(localize('sshProgressInstallingVegaAgent', "Installing the VEGA IDE agent on the remote host..."), 'Установка агента ВЕГА IDE на удалённом сервере…')),
 			logService: this._logService,
 			logPrefix: LOG_PREFIX,
 		});

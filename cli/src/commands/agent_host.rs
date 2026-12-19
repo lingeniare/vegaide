@@ -18,8 +18,8 @@ use crate::log;
 use crate::options::TelemetryLevel;
 use crate::state::LauncherPaths;
 use crate::tunnels::agent_host::{
-	classify_agent_host, AgentHostConfig, AgentHostManager, AgentHostReuseDecision,
-	AgentHostSidecar, GithubEnvironmentConfig, LoopbackAuth,
+	classify_agent_host, has_local_agent_server, AgentHostConfig, AgentHostManager,
+	AgentHostReuseDecision, AgentHostSidecar, GithubEnvironmentConfig, LoopbackAuth,
 };
 use crate::tunnels::agent_host_registry::{self, AgentHostEndpointIdentity, AgentHostServerType};
 use crate::tunnels::code_server::CodeServerArgs;
@@ -334,9 +334,8 @@ async fn run_supervisor(mut ctx: CommandContext, mut args: AgentHostArgs) -> Res
 	);
 
 	// Eagerly resolve the latest version so the first connection is fast,
-	// and kick off the background update loop. Skip when using a dev
-	// override since updates don't apply.
-	if option_env!("VSCODE_CLI_OVERRIDE_SERVER_PATH").is_none() {
+	// and kick off the background update loop for independently downloaded servers.
+	if !has_local_agent_server() {
 		match manager.get_latest_release().await {
 			Ok(release) => {
 				if let Err(e) = manager.ensure_downloaded(&release).await {

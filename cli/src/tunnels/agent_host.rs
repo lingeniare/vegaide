@@ -29,7 +29,7 @@ use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 use crate::async_pipe::{
 	get_socket_name, get_socket_rw_stream, listen_socket_rw_stream, AsyncPipe, AsyncPipeListener,
 };
-use crate::constants::VSCODE_CLI_QUALITY;
+use crate::constants::{VSCODE_CLI_COMMIT, VSCODE_CLI_QUALITY};
 use crate::download_cache::DownloadCache;
 use crate::log;
 use crate::options::{Quality, TelemetryLevel};
@@ -77,6 +77,22 @@ const GITHUB_ENVIRONMENT_READY_PREFIX: &str = "__VSCODE_GITHUB_ENVIRONMENT_READY
 /// Printed by the server, before it exits, when the GitHub environment
 /// cannot run, for example because enterprise policy prohibits it.
 const GITHUB_ENVIRONMENT_ERROR_PREFIX: &str = "__VSCODE_GITHUB_ENVIRONMENT_ERROR__:";
+
+const DEV_SERVER_PATH: Option<&str> = option_env!("VSCODE_CLI_OVERRIDE_SERVER_PATH");
+const BUNDLED_SERVER_NAME: Option<&str> = option_env!("VSCODE_CLI_BUNDLED_AGENT_SERVER");
+
+pub(crate) fn has_local_agent_server() -> bool {
+	DEV_SERVER_PATH.is_some() || BUNDLED_SERVER_NAME.is_some()
+}
+
+fn local_agent_server() -> std::io::Result<Option<PathBuf>> {
+	if let Some(path) = DEV_SERVER_PATH {
+		return Ok(Some(PathBuf::from(path)));
+	}
+	BUNDLED_SERVER_NAME
+		.map(|name| std::env::current_exe().map(|exe| exe.with_file_name(name)))
+		.transpose()
+}
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -350,13 +366,16 @@ impl AgentHostManager {
 		server_dir: PathBuf,
 		opener: BarrierOpener<Result<PathBuf, String>>,
 	) {
-		let executable = if let Some(p) = option_env!("VSCODE_CLI_OVERRIDE_SERVER_PATH") {
-			PathBuf::from(p)
-		} else {
-			server_dir
+		let executable = match local_agent_server() {
+			Ok(Some(path)) => path,
+			Ok(None) => server_dir
 				.join(SERVER_FOLDER_NAME)
 				.join("bin")
-				.join(release.quality.server_entrypoint())
+				.join(release.quality.server_entrypoint()),
+			Err(error) => {
+				opener.open(Err(format!("Could not locate the bundled agent server: {error}")));
+				return;
+			}
 		};
 
 		let agent_host_socket = get_socket_name();
@@ -642,12 +661,11 @@ impl AgentHostManager {
 	/// cached version. Only fetches from the network and downloads if
 	/// nothing is cached at all.
 	async fn get_cached_or_download(&self) -> Result<(Release, PathBuf), CodeError> {
-		// When using a dev override, skip the update service entirely -
-		// the override path is used directly by run_server().
-		if option_env!("VSCODE_CLI_OVERRIDE_SERVER_PATH").is_some() {
+		// The packaged CLI and a dev override both launch a local server.
+		if has_local_agent_server() {
 			let release = Release {
 				name: String::new(),
-				commit: String::from("dev"),
+				commit: VSCODE_CLI_COMMIT.unwrap_or("dev").to_string(),
 				platform: self.platform,
 				target: TargetKind::Server,
 				quality: Quality::Insiders,
