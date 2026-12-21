@@ -309,10 +309,8 @@ export class ModelMetadataFetcher extends Disposable implements IModelMetadataFe
 						return shouldIncludeVegaModelEntry(entry) ? [toVegaModelInformation(entry)] : [];
 					})
 					: [];
-				// The VEGA catalog has no completion-type models, so the inline
-				// completions provider would fall back to a GitHub engine id.
-				// Advertise a synthetic completion entry backed by the free
-				// router model when the catalog actually offers it.
+				// Advertise a synthetic completion entry when the VEGA catalog
+				// includes the chat model that backs inline completions.
 				if (Array.isArray(rawData)) {
 					const completionEntry = rawData.find(entry => isVegaModelEntry(entry) && entry.id === VEGA_COMPLETION_MODEL_ID);
 					if (completionEntry && isVegaModelEntry(completionEntry)) {

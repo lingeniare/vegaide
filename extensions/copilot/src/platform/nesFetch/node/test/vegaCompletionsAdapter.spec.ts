@@ -28,6 +28,7 @@ describe('toVegaChatCompletionRequest', () => {
 		expect(request.model).toBe(VEGA_COMPLETION_MODEL_ID);
 		expect(request.stream).toBe(true);
 		expect(request.max_tokens).toBe(128);
+		expect(request.reasoning).toEqual({ enabled: false });
 		expect(request.temperature).toBe(0.2);
 		expect(request.top_p).toBe(0.95);
 		expect(request.stop).toEqual(['\n\n']);
@@ -37,14 +38,15 @@ describe('toVegaChatCompletionRequest', () => {
 		expect(request.messages[1].content).toContain('function add(a, b)');
 	});
 
-	test('defaults to the free router model when no model is given', () => {
+	test('defaults to Inkling 2 Mini when no model is given', () => {
 		const request = toVegaChatCompletionRequest(makeParams());
-		expect(request.model).toBe(VEGA_COMPLETION_MODEL_ID);
+		expect(request.model).toBe('thinkingmachines/inkling-2-mini');
 	});
 
 	test('passes through an explicit catalog model id', () => {
 		const request = toVegaChatCompletionRequest(makeParams({ model: 'openai/gpt-4o-mini' }));
 		expect(request.model).toBe('openai/gpt-4o-mini');
+		expect(request.reasoning).toBeUndefined();
 	});
 
 	test('omits optional fields when absent', () => {

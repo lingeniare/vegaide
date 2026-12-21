@@ -39,8 +39,9 @@ export class CompletionsCoreContribution extends Disposable {
 			// register the provider in air-gapped / signed-out scenarios — it would just fail
 			// with GitHubLoginFailedError on every keystroke.
 			// VEGA sessions additionally honor the dedicated opt-out setting.
-			const vegaOptOut = copilotToken?.sku === 'vega' && !vegaCompletionsEnabled;
-			const wantsProvider = (unificationStateValue?.codeUnification || extensionUnification || configEnabled || copilotToken?.isNoAuthUser) && !vegaOptOut;
+			const wantsProvider = copilotToken?.sku === 'vega'
+				? vegaCompletionsEnabled
+				: unificationStateValue?.codeUnification || extensionUnification || configEnabled || copilotToken?.isNoAuthUser;
 			if (wantsProvider && copilotToken) {
 				const provider = _copilotInlineCompletionItemProviderService.getOrCreateProvider();
 				reader.store.add(

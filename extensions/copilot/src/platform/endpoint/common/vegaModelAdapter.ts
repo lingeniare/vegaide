@@ -47,13 +47,13 @@ const VEGA_CHAT_COMPLETIONS_ENDPOINT = '/api/v1/chat/completions';
 const VEGA_EMBEDDINGS_ENDPOINT = '/api/v1/embeddings';
 
 /**
- * Catalog id of the free router model used for inline code completions
+ * Catalog id of the model used for inline code completions
  * (ghost text). The gateway has no Copilot engines endpoint, so completions
  * are served by translating the request to `/chat/completions` client-side
- * (see `CompletionsFetchService`); this id is the engine id the completions
- * provider resolves, and the adapter maps it back to the chat model id.
+ * (see `CompletionsFetchService`), which maps the synthetic engine id to
+ * this chat model id.
  */
-export const VEGA_COMPLETION_MODEL_ID = 'openrouter/free';
+export const VEGA_COMPLETION_MODEL_ID = 'thinkingmachines/inkling-2-mini';
 
 /** Synthetic engine id advertised to the completions provider for VEGA. */
 export const VEGA_COMPLETION_ENGINE_ID = 'vega-completion';
@@ -177,8 +177,8 @@ const preferredUtilityModelIds = [
 /**
  * Builds the synthetic completion-type model entry that backs inline code
  * completions (ghost text) for VEGA sessions. The gateway catalog contains
- * only chat/embeddings models, so without this entry the completions
- * provider falls back to a GitHub engine id that the gateway cannot serve.
+ * chat/embeddings models, so this entry supplies the metadata for the
+ * synthetic engine id.
  * The entry is hidden from the model picker; the completions fetch adapter
  * maps {@link VEGA_COMPLETION_ENGINE_ID} back to {@link VEGA_COMPLETION_MODEL_ID}.
  */

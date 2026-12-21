@@ -22,6 +22,7 @@ export interface IVegaChatCompletionRequest {
 	temperature?: number;
 	top_p?: number;
 	stop?: string[];
+	reasoning?: { enabled: false };
 	stream: true;
 	stream_options?: { include_usage: true };
 }
@@ -63,6 +64,10 @@ export function toVegaChatCompletionRequest(params: Completions.ModelParams): IV
 		stream: true,
 		stream_options: { include_usage: true },
 	};
+	if (model === VEGA_COMPLETION_MODEL_ID) {
+		// Reserve Inkling's short inline completion budget for visible code.
+		request.reasoning = { enabled: false };
+	}
 	if (params.max_tokens !== undefined) {
 		request.max_tokens = params.max_tokens;
 	}

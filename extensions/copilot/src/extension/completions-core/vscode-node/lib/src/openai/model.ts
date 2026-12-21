@@ -5,6 +5,7 @@
 
 import { IAuthenticationService } from '../../../../../../platform/authentication/common/authentication';
 import { ICompletionModelInformation, IEndpointProvider } from '../../../../../../platform/endpoint/common/endpointProvider';
+import { VEGA_COMPLETION_ENGINE_ID } from '../../../../../../platform/endpoint/common/vegaModelAdapter';
 import { createServiceIdentifier } from '../../../../../../util/common/services';
 import { Disposable } from '../../../../../../util/vs/base/common/lifecycle';
 import { IInstantiationService } from '../../../../../../util/vs/platform/instantiation/common/instantiation';
@@ -42,7 +43,7 @@ export class AvailableModelsManager extends Disposable implements ICompletionsMo
 		@IInstantiationService private readonly _instantiationService: IInstantiationService,
 		@ICompletionsFeaturesService private readonly _featuresService: ICompletionsFeaturesService,
 		@IEndpointProvider private readonly _endpointProvider: IEndpointProvider,
-		@IAuthenticationService authenticationService: IAuthenticationService,
+		@IAuthenticationService private readonly authenticationService: IAuthenticationService,
 		@ICompletionsLogTargetService private readonly _logService: ICompletionsLogTargetService,
 	) {
 		super();
@@ -73,7 +74,7 @@ export class AvailableModelsManager extends Disposable implements ICompletionsMo
 			}
 		}
 
-		return FallbackModelId;
+		return this.authenticationService.copilotToken?.sku === 'vega' ? VEGA_COMPLETION_ENGINE_ID : FallbackModelId;
 	}
 
 	async refreshModels(): Promise<void> {

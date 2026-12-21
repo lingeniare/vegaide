@@ -146,14 +146,14 @@ describe('toVegaModelInformation', () => {
 
 describe('toVegaCompletionModelInformation', () => {
 	test('builds a hidden completion-type entry for ghost text', () => {
-		const model = toVegaCompletionModelInformation({ id: 'openrouter/free', name: 'Free Models Router' });
+		const model = toVegaCompletionModelInformation({ id: 'thinkingmachines/inkling-2-mini', name: 'Thinking Machines: Inkling 2 Mini' });
 		expect(model.id).toBe(VEGA_COMPLETION_ENGINE_ID);
 		expect(model.capabilities.type).toBe('completion');
 		expect(model.capabilities.family).toBe(VEGA_COMPLETION_ENGINE_ID);
 		expect(model.model_picker_enabled).toBe(false);
 		expect(model.is_chat_default).toBe(false);
 		expect(model.is_chat_fallback).toBe(false);
-		expect(model.name).toBe('Free Models Router');
+		expect(model.name).toBe('Thinking Machines: Inkling 2 Mini');
 	});
 });
 
