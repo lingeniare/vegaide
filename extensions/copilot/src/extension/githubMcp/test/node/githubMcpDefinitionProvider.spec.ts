@@ -106,9 +106,8 @@ describe('GitHubMcpDefinitionProvider', () => {
 		configService = disposables.add(new InMemoryConfigurationService(disposables.add(new DefaultsOnlyConfigurationService())));
 
 		// Set configuration values before creating the provider
-		if (configOverrides?.authProvider) {
-			await configService.setConfig(ConfigKey.Shared.AuthProvider, configOverrides.authProvider);
-		}
+		// The product defaults the auth provider to VEGA; these tests cover GitHub.com and enterprise sessions.
+		await configService.setConfig(ConfigKey.Shared.AuthProvider, configOverrides?.authProvider ?? AuthProviderId.GitHub);
 		if (configOverrides?.toolsets) {
 			await configService.setConfig(ConfigKey.GitHubMcpToolsets, configOverrides.toolsets);
 		}

@@ -11,6 +11,7 @@ import { CopilotTokenStore } from '../../../authentication/common/copilotTokenSt
 import { IConfigurationService } from '../../../configuration/common/configurationService';
 import { IDomainService } from '../../../endpoint/common/domainService';
 import { IEnvService } from '../../../env/common/envService';
+import { packageJson } from '../../../env/common/packagejson';
 import { createPlatformServices, ITestingServicesAccessor } from '../../../test/node/services';
 import { BaseGHTelemetrySender } from '../../common/ghTelemetrySender';
 import { BaseMsftTelemetrySender, ITelemetryReporter } from '../../common/msftTelemetrySender';
@@ -183,7 +184,7 @@ suite('GitHub Telemetry Sender', function () {
 	const commonTelemetryData = {
 		properties: {
 			copilot_build: new TelemetryTrustedValue('1'),
-			copilot_buildType: new TelemetryTrustedValue(!!process.env.BUILD_SOURCEVERSION ? 'prod' : 'dev'),
+			copilot_buildType: new TelemetryTrustedValue(packageJson.buildType),
 			copilot_trackingId: new TelemetryTrustedValue('testId'),
 			editor_plugin_version: new TelemetryTrustedValue('simulation-tests-plugin/2'),
 			client_machineid: new TelemetryTrustedValue('test-machine'),

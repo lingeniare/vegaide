@@ -53,6 +53,8 @@ describe('BYOKContrib', () => {
 		const onDidCopilotTokenChange = new Emitter<void>();
 		const authService = {
 			anyGitHubSession: { account: { id: 'user' } },
+			anySession: { account: { id: 'user' } },
+			permissiveSession: undefined,
 			copilotToken: undefined as Omit<CopilotToken, 'token'> | undefined,
 			onDidAuthenticationChange: onDidAuthenticationChange.event,
 			onDidCopilotTokenChange: onDidCopilotTokenChange.event,

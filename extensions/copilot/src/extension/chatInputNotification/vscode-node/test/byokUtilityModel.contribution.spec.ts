@@ -45,12 +45,13 @@ import { ByokUtilityModelNotificationContribution } from '../byokUtilityModel.co
 
 // ---- helpers ---------------------------------------------------------------
 
-function createAuthService(opts?: { anyGitHubSession?: unknown }) {
+function createAuthService(opts?: { anySession?: unknown }) {
 	const emitter = new Emitter<void>();
-	const hasSession = opts && 'anyGitHubSession' in opts;
+	const hasSession = opts && 'anySession' in opts;
 	const authService = {
 		_serviceBrand: undefined,
-		anyGitHubSession: hasSession ? opts!.anyGitHubSession : undefined,
+		anySession: hasSession ? opts!.anySession : undefined,
+		anyGitHubSession: hasSession ? (opts as { anyGitHubSession?: unknown } | undefined)?.anyGitHubSession ?? opts!.anySession : undefined,
 		onDidAuthenticationChange: emitter.event,
 		onDidCopilotTokenChange: new Emitter().event,
 	} as unknown as IAuthenticationService;
@@ -111,7 +112,7 @@ describe('ByokUtilityModelNotificationContribution', () => {
 	});
 
 	test('shows notification when signed out + BYOK + both utility settings unset', async () => {
-		const { authService } = createAuthService({ anyGitHubSession: undefined });
+		const { authService } = createAuthService({ anySession: undefined });
 		const { configService } = createConfigService();
 		contribution = new ByokUtilityModelNotificationContribution(authService, configService, noopLog);
 
@@ -127,7 +128,7 @@ describe('ByokUtilityModelNotificationContribution', () => {
 
 	test('does not show notification in the Agents window', async () => {
 		mockWorkspace.isAgentManaged = true;
-		const { authService } = createAuthService({ anyGitHubSession: undefined });
+		const { authService } = createAuthService({ anySession: undefined });
 		const { configService } = createConfigService();
 		contribution = new ByokUtilityModelNotificationContribution(authService, configService, noopLog);
 
@@ -138,7 +139,7 @@ describe('ByokUtilityModelNotificationContribution', () => {
 	});
 
 	test('shows notification with single action when only chat.utilityModel is unset', async () => {
-		const { authService } = createAuthService({ anyGitHubSession: undefined });
+		const { authService } = createAuthService({ anySession: undefined });
 		const { configService } = createConfigService({ 'chat.utilitySmallModel': 'ollama/llama3' });
 		contribution = new ByokUtilityModelNotificationContribution(authService, configService, noopLog);
 
@@ -151,7 +152,7 @@ describe('ByokUtilityModelNotificationContribution', () => {
 	});
 
 	test('does not show notification when signed in', async () => {
-		const { authService } = createAuthService({ anyGitHubSession: { accessToken: 'tok' } });
+		const { authService } = createAuthService({ anySession: { accessToken: 'tok' } });
 		const { configService } = createConfigService();
 		contribution = new ByokUtilityModelNotificationContribution(authService, configService, noopLog);
 
@@ -162,7 +163,7 @@ describe('ByokUtilityModelNotificationContribution', () => {
 
 	test('does not show notification when no BYOK models are registered', async () => {
 		selectChatModelsMock.mockResolvedValue([{ vendor: 'copilot', id: 'gpt-4' }]);
-		const { authService } = createAuthService({ anyGitHubSession: undefined });
+		const { authService } = createAuthService({ anySession: undefined });
 		const { configService } = createConfigService();
 		contribution = new ByokUtilityModelNotificationContribution(authService, configService, noopLog);
 
@@ -175,7 +176,7 @@ describe('ByokUtilityModelNotificationContribution', () => {
 		const cancellationError = new Error('Canceled');
 		cancellationError.name = 'Canceled';
 		selectChatModelsMock.mockRejectedValue(cancellationError);
-		const { authService } = createAuthService({ anyGitHubSession: undefined });
+		const { authService } = createAuthService({ anySession: undefined });
 		const { configService } = createConfigService();
 		contribution = new ByokUtilityModelNotificationContribution(authService, configService, noopLog);
 
@@ -186,7 +187,7 @@ describe('ByokUtilityModelNotificationContribution', () => {
 
 	test('warns when querying models fails unexpectedly', async () => {
 		selectChatModelsMock.mockRejectedValue(new Error('model query failed'));
-		const { authService } = createAuthService({ anyGitHubSession: undefined });
+		const { authService } = createAuthService({ anySession: undefined });
 		const { configService } = createConfigService();
 		contribution = new ByokUtilityModelNotificationContribution(authService, configService, noopLog);
 
@@ -196,7 +197,7 @@ describe('ByokUtilityModelNotificationContribution', () => {
 	});
 
 	test('does not show notification when both utility settings are configured', async () => {
-		const { authService } = createAuthService({ anyGitHubSession: undefined });
+		const { authService } = createAuthService({ anySession: undefined });
 		const { configService } = createConfigService({
 			'chat.utilityModel': 'ollama/llama3',
 			'chat.utilitySmallModel': 'ollama/llama3',
@@ -209,7 +210,7 @@ describe('ByokUtilityModelNotificationContribution', () => {
 	});
 
 	test('does not show notification when the main agent model is the BYOK utility default', async () => {
-		const { authService } = createAuthService({ anyGitHubSession: undefined });
+		const { authService } = createAuthService({ anySession: undefined });
 		const { configService } = createConfigService({
 			'chat.byokUtilityModelDefault': 'mainAgent',
 		});
@@ -221,7 +222,7 @@ describe('ByokUtilityModelNotificationContribution', () => {
 	});
 
 	test('continues to show notification when Copilot is the BYOK utility default while signed out', async () => {
-		const { authService } = createAuthService({ anyGitHubSession: undefined });
+		const { authService } = createAuthService({ anySession: undefined });
 		const { configService } = createConfigService({
 			'chat.byokUtilityModelDefault': 'copilot',
 		});
@@ -233,7 +234,7 @@ describe('ByokUtilityModelNotificationContribution', () => {
 	});
 
 	test('hides notification once both utility settings are configured', async () => {
-		const { authService } = createAuthService({ anyGitHubSession: undefined });
+		const { authService } = createAuthService({ anySession: undefined });
 		const { configService, set } = createConfigService();
 		contribution = new ByokUtilityModelNotificationContribution(authService, configService, noopLog);
 
@@ -250,7 +251,7 @@ describe('ByokUtilityModelNotificationContribution', () => {
 	});
 
 	test('hides notification when the main agent model is the BYOK utility default', async () => {
-		const { authService } = createAuthService({ anyGitHubSession: undefined });
+		const { authService } = createAuthService({ anySession: undefined });
 		const { configService, set } = createConfigService();
 		contribution = new ByokUtilityModelNotificationContribution(authService, configService, noopLog);
 
@@ -264,14 +265,15 @@ describe('ByokUtilityModelNotificationContribution', () => {
 	});
 
 	test('hides notification when user signs in', async () => {
-		const { authService, emitter } = createAuthService({ anyGitHubSession: undefined });
+		const { authService, emitter } = createAuthService({ anySession: undefined });
 		const { configService } = createConfigService();
 		contribution = new ByokUtilityModelNotificationContribution(authService, configService, noopLog);
 
 		await flushAsync();
 		expect(mockNotification.show).toHaveBeenCalled();
 
-		(authService as unknown as { anyGitHubSession: unknown }).anyGitHubSession = { accessToken: 'tok' };
+		(authService as unknown as { anyGitHubSession: unknown; anySession: unknown }).anyGitHubSession = { accessToken: 'tok' };
+		(authService as unknown as { anyGitHubSession: unknown; anySession: unknown }).anySession = { accessToken: 'tok' };
 		emitter.fire();
 		await flushAsync();
 

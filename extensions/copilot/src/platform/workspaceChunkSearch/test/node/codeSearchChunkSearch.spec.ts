@@ -56,6 +56,8 @@ class TestAuthenticationService extends mock<IAuthenticationService>() {
 	readonly adoChanges = new Emitter<void>();
 	override readonly onDidAdoAuthenticationChange = this.adoChanges.event;
 	override anyGitHubSession: AuthenticationSession | undefined = session('any');
+	get anySession() { return this.anyGitHubSession; }
+	get permissiveSession() { return this.permissiveGitHubSession; }
 	override permissiveGitHubSession: AuthenticationSession | undefined = session('permissive');
 	override anyAdoSession: AuthenticationSession | undefined = session('ado-any');
 	override copilotToken: CopilotToken | undefined = undefined;
