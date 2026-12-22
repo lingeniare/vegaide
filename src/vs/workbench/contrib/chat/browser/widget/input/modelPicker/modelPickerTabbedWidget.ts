@@ -63,7 +63,7 @@ import { filterModelPickerControlModelsForEntitlement, filterModelPickerModelsFo
 import { getModelLobeIconClasses, modelRouterIcon } from './modelProviderIcons.js';
 import { buildModelPickerDestinations, buildModelPickerSections, getModelProviderLabel, hasPromotedModels, IModelPickerDestination, IModelPickerProviderPlaceholder, IModelPickerSections, IModelPickerUnavailableEntry, MODEL_PICKER_BUILT_IN_DESTINATION, MODEL_PICKER_ON_DEVICE_DESTINATION, MODEL_PICKER_ROUTERS_DESTINATION } from './modelPickerTabs.js';
 import { ModelPickerWelcome } from './modelPickerWelcome.js';
-import { formatVegaPrice, getVegaPricing, vegaPricingCost, vegaPricingForModel, IVegaModelPricing } from './modelPickerVegaPricing.js';
+import { clearVegaPricingCache, formatVegaPrice, getVegaPricing, vegaPricingCost, vegaPricingForModel, IVegaModelPricing } from './modelPickerVegaPricing.js';
 import { IAgentModelPreferences, resolveAgentModelPreferences } from '../../../../common/promptSyntax/languageProviders/promptModelResolver.js';
 import { createMessageBanner } from './modelPickerHover.js';
 import { createLocalModelDetailsAction, isLocalModelDirectRow, LOCAL_MODEL_DETAILS_ACTION_ID, LOCAL_MODEL_PICKER_ITEM_PREFIX, type ILocalModelDetails, type IModelPickerLocalModels } from './modelPickerLocalModelItems.js';
@@ -200,6 +200,7 @@ export class TabbedModelPicker extends Disposable {
 	private _selectionVersion = 0;
 	private _models: readonly ILanguageModelChatMetadataAndIdentifier[] = [];
 	private _vegaPricing: ReadonlyMap<string, IVegaModelPricing> | undefined;
+	private _vegaPricingGeneration = 0;
 	private _comparisonModels: readonly ILanguageModelChatMetadataAndIdentifier[] | undefined;
 	/** Per context, replaced when the configuration some of them read changes. */
 	private _derivations = new WeakMap<ITabbedModelPickerContext, IPickerContextDerivations>();
@@ -229,6 +230,19 @@ export class TabbedModelPicker extends Disposable {
 		super();
 		this._widget = this._register(instantiationService.createInstance(TabbedActionListWidget));
 		this._register(this._widget.onDidChangeTab(id => { this._activeDestination = id; }));
+		this._register(this._authenticationService.onDidChangeSessions(e => {
+			if (e.providerId !== 'vega') {
+				return;
+			}
+			// A new key or sign-out invalidates the catalog prices and any in-flight load.
+			this._vegaPricingGeneration++;
+			this._vegaPricing = undefined;
+			clearVegaPricingCache();
+			if (this.isVisible) {
+				this._ensureVegaPricing();
+				this.refresh();
+			}
+		}));
 		this._register(this._configurationService.onDidChangeConfiguration(e => {
 			if (e.affectsConfiguration(ChatConfiguration.DefaultModel)) {
 				// The organization default is read from the default model's policy.
@@ -333,8 +347,9 @@ export class TabbedModelPicker extends Disposable {
 			return;
 		}
 		const models = this._models;
+		const generation = ++this._vegaPricingGeneration;
 		void getVegaPricing(this._authenticationService, this._requestService, this._logService, CancellationToken.None, this._vegaCurrency, models).then(pricing => {
-			if (!this._store.isDisposed && this._models === models && pricing) {
+			if (!this._store.isDisposed && generation === this._vegaPricingGeneration && this._models === models && pricing) {
 				this._vegaPricing = pricing;
 				this.refresh();
 			}

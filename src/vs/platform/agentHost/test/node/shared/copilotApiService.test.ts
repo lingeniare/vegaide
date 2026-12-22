@@ -1337,7 +1337,7 @@ suite('CopilotApiService', () => {
 			let capturedBody: string | undefined;
 			const service = createService(async (input, init) => {
 				const url = getUrl(input);
-				if (url.endsWith('/models')) {
+				if (url.includes('/models')) {
 					return modelsResponse([{
 						id: 'openai/gpt-4o-mini',
 						endpoints: ['/api/v1/chat/completions'],
@@ -2765,6 +2765,75 @@ suite('CopilotApiService', () => {
 			assert.strictEqual(headers['X-OpenRouter-Title'], 'VEGA');
 			assert.strictEqual(headers['X-OpenRouter-Categories'], 'general-chat');
 			assert.strictEqual(headers['Authorization'], 'Bearer sk-apivega-test-key');
+		});
+
+		test('VEGA catalog loads with include_pricing and maps vega_pricing to token_prices', async () => {
+			let requests = 0;
+			const { fetch: fetchFn, captured } = routingFetch(() => {
+				requests++;
+				return modelsResponse([{
+					id: 'z-ai/glm-4.6',
+					endpoints: ['/api/v1/chat/completions'],
+					architecture: { output_modalities: ['text'] },
+					vega_pricing: {
+						prompt_usd_per_1m: 0.5,
+						completion_usd_per_1m: 2,
+						input_cache_read_usd_per_1m: 0.05,
+						prompt_rub_per_1m: 40,
+						completion_rub_per_1m: 160,
+					},
+				}]);
+			});
+			const service = createService(fetchFn);
+
+			const models = await service.models('sk-apivega-test-key');
+			await service.models('sk-apivega-test-key');
+			assert.deepStrictEqual({
+				url: captured().url,
+				requests: requests,
+				tokenPrices: (models[0]?.billing as { token_prices?: unknown } | undefined)?.token_prices,
+				pricingFromCatalog: await service.vegaModelPricing?.('sk-apivega-test-key', 'z-ai/glm-4.6'),
+				rubPerUsd: await service.vegaRubPerUsd?.('sk-apivega-test-key'),
+			}, {
+				url: 'https://api.vega.chat/api/v1/models?include_pricing=1',
+				requests: 1,
+				tokenPrices: {
+					batch_size: 1_000_000,
+					default: { input_price: 0.5, output_price: 2, cache_read_price: 0.05 },
+				},
+				pricingFromCatalog: {
+					promptUsdPer1M: 0.5, completionUsdPer1M: 2, cacheReadUsdPer1M: 0.05,
+					promptRubPer1M: 40, completionRubPer1M: 160,
+				},
+				rubPerUsd: 80,
+			});
+		});
+
+		test('VEGA catalog with null vega_pricing omits prices and treats 401 as non-retriable', async () => {
+			let requests = 0;
+			const { fetch: fetchFn } = routingFetch(() => {
+				requests++;
+				return modelsResponse([{
+					id: 'pseudo/latest',
+					endpoints: ['/api/v1/chat/completions'],
+					architecture: { output_modalities: ['text'] },
+					vega_pricing: null,
+				}]);
+			});
+			const service = createService(fetchFn);
+			const models = await service.models('sk-apivega-test-key');
+			assert.deepStrictEqual({
+				tokenPrices: (models[0]?.billing as { token_prices?: unknown } | undefined)?.token_prices,
+				pricing: await service.vegaModelPricing?.('sk-apivega-test-key', 'pseudo/latest'),
+			}, { tokenPrices: undefined, pricing: undefined });
+
+			let unauthorizedRequests = 0;
+			const unauthorized = createService(async () => {
+				unauthorizedRequests++;
+				return new Response('{"error":"invalid_key"}', { status: 401, statusText: 'Unauthorized' });
+			});
+			await assert.rejects(() => unauthorized.models('sk-apivega-test-key'));
+			assert.strictEqual(unauthorizedRequests, 1);
 		});
 
 		test('VEGA generation cost reads OpenRouter total_cost with attribution', async () => {

@@ -12,6 +12,7 @@ import { generateUuid } from '../../../util/vs/base/common/uuid';
 import { IInstantiationService } from '../../../util/vs/platform/instantiation/common/instantiation';
 
 import { IAuthenticationService } from '../../authentication/common/authentication';
+import { isVegaAuthSession, VEGA_API_BASE_URL } from '../../authentication/common/vega';
 import { ConfigKey, IConfigurationService } from '../../configuration/common/configurationService';
 import { IEnvService } from '../../env/common/envService';
 import { GitHubOutageStatus, IOctoKitService } from '../../github/common/githubService';
@@ -86,6 +87,7 @@ export class ModelMetadataFetcher extends Disposable implements IModelMetadataFe
 	private _completionsFamilyMap: Map<string, IModelAPIResponse[]> = new Map();
 	private _copilotUtilityModel: IModelAPIResponse | undefined;
 	private _lastFetchTime: number = 0;
+	private _authGeneration = 0;
 	private readonly _taskSingler = new TaskSingler<IModelAPIResponse | undefined | void>();
 	private _lastFetchError: any;
 
@@ -105,14 +107,13 @@ export class ModelMetadataFetcher extends Disposable implements IModelMetadataFe
 	) {
 		super();
 		this._register(this._authService.onDidAuthenticationChange(() => {
-			// Auth changed so next fetch should be forced to get a new list
-
-			// Only clear the family map if the copilot token is undefined, as this means the user has logged out and we should clear the models, otherwise we want to keep the old models around until we get a new list
-			if (this._authService.copilotToken === undefined) {
-				this._familyMap.clear();
-			}
-
+			// Auth changed so next fetch should be forced to get a new list and
+			// any in-flight fetch for the previous key is discarded.
+			this._authGeneration++;
+			this._familyMap.clear();
 			this._completionsFamilyMap.clear();
+			this._copilotUtilityModel = undefined;
+			this._lastFetchError = undefined;
 			this._lastFetchTime = 0;
 		}));
 	}
@@ -236,7 +237,7 @@ export class ModelMetadataFetcher extends Disposable implements IModelMetadataFe
 			// Always refresh if we have no models as this means the last fetch failed in some way
 			return true;
 		}
-		const tenMinutes = 10 * 60 * 1000; // 10 minutes in milliseconds
+		const fiveMinutes = 5 * 60 * 1000; // 5 minutes in milliseconds
 		const now = Date.now();
 
 		if (!this._lastFetchTime) {
@@ -251,7 +252,7 @@ export class ModelMetadataFetcher extends Disposable implements IModelMetadataFe
 
 		const timeSinceLastFetch = now - this._lastFetchTime;
 
-		return timeSinceLastFetch > tenMinutes;
+		return timeSinceLastFetch > fiveMinutes;
 	}
 
 	private async _fetchModels(force?: boolean): Promise<void> {
@@ -272,17 +273,23 @@ export class ModelMetadataFetcher extends Disposable implements IModelMetadataFe
 
 		const requestId = generateUuid();
 		const requestMetadata: RequestMetadata = { type: RequestType.Models, isModelLab: this._isModelLab };
+		const isVega = isVegaAuthSession({ accessToken: copilotToken });
+		const authGeneration = this._authGeneration;
 
 		const maxAttempts = 3;
 		for (let attempt = 0; attempt < maxAttempts; attempt++) {
 			try {
 				const response = await this._instantiationService.invokeFunction(getRequest, {
-					endpointOrUrl: requestMetadata,
+					// VEGA serves models and client-facing prices together in one catalog GET.
+					endpointOrUrl: isVega ? `${VEGA_API_BASE_URL}/models?include_pricing=1` : requestMetadata,
 					secretKey: copilotToken,
 					intent: 'model-access',
 					requestId,
 				});
 
+				if (authGeneration !== this._authGeneration) {
+					return;
+				}
 				this._lastFetchTime = Date.now();
 				this._logService.info(`Fetched model metadata in ${Date.now() - requestStartTime}ms ${requestId}`);
 
@@ -346,11 +353,14 @@ export class ModelMetadataFetcher extends Disposable implements IModelMetadataFe
 				this._onDidModelRefresh.fire();
 				return;
 			} catch (e) {
+				if (authGeneration !== this._authGeneration) {
+					return;
+				}
 				const message = e instanceof Error ? e.message : String(e);
 				const retryable = /ERR_CONNECTION_TIMED_OUT|ERR_CONNECTION_RESET|ETIMEDOUT|ECONNRESET|UND_ERR_|fetch failed/i.test(message);
 				if (retryable && attempt + 1 < maxAttempts) {
 					this._logService.warn(`Transient error fetching models (${requestId}), retrying (${attempt + 1}/${maxAttempts - 1}): ${message}`);
-					await new Promise(resolve => setTimeout(resolve, (attempt + 1) * 1000));
+					await new Promise(resolve => setTimeout(resolve, (attempt + 1) * 1000 + Math.random() * 500));
 					continue;
 				}
 				this._logService.error(e, `Failed to fetch models (${requestId})`);

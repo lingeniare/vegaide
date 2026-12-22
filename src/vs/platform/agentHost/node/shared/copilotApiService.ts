@@ -17,6 +17,7 @@ import { IProductService } from '../../../product/common/productService.js';
 import { ITelemetryService } from '../../../telemetry/common/telemetry.js';
 import type { IAgentTelemetryContext } from '../../common/agent.js';
 import { VEGA_API_BASE_URL, VEGA_ATTRIBUTION_HEADERS } from '../../common/githubEndpoints.js';
+import { parseVegaPricing, toVegaTokenPrices, type IVegaCatalogPricing } from '../../common/vegaModelPricing.js';
 import { IAgentHostGitHubEndpointService } from '../agentHostGitHubEndpointService.js';
 import { toRestrictedTelemetryEndpoint, type IAgentHostGitHubTelemetryContext, type IAgentHostRestrictedTelemetryContext } from '../agentHostRestrictedTelemetry.js';
 import type { ICopilotUtilityChatCompletionRequest } from './copilotUtilityModelService.js';
@@ -403,24 +404,13 @@ function normalizeVegaModel(model: Record<string, unknown>): CCAModel {
 			...(catalogEndpoints?.includes('/api/v1/responses') ? ['/responses'] : []),
 			...(catalogEndpoints?.includes('/api/v1/messages') ? ['/v1/messages'] : []),
 		];
-	// VEGA/OpenRouter pricing is USD per token; the downstream normalizer
-	// scales `input_price` by `1e6 / batch_size`, so with batch_size 1 the
-	// raw per-token values land as per-million-token prices.
-	const pricing = model['pricing'] as { prompt?: string; completion?: string; input_cache_read?: string; input_cache_write?: string } | undefined;
-	const perToken = (value: string | undefined): number | undefined => {
-		const parsed = value === undefined ? NaN : Number(value);
-		return Number.isFinite(parsed) ? parsed : undefined;
-	};
-	const tokenPrices = pricing ? {
-		batch_size: 1,
-		default: {
-			input_price: perToken(pricing.prompt),
-			output_price: perToken(pricing.completion),
-			cache_read_price: perToken(pricing.input_cache_read),
-			cache_write_price: perToken(pricing.input_cache_write),
-			context_max: contextLength,
-		},
-	} : undefined;
+	// VEGA's client-facing tariff (`vega_pricing`) carries VEGA's markup and is
+	// authoritative; the raw OpenRouter `pricing` field is kept only for old
+	// clients and must not be shown as the customer price.
+	const catalogPricing: IVegaCatalogPricing = model['vega_pricing'] === undefined
+		? { priceUnavailable: true }
+		: parseVegaPricing(model['vega_pricing']);
+	const tokenPrices = toVegaTokenPrices(catalogPricing);
 	const supports = {
 		streaming: true,
 		tool_calls: supportsTools,
@@ -441,7 +431,7 @@ function normalizeVegaModel(model: Record<string, unknown>): CCAModel {
 		is_chat_fallback: model['is_chat_fallback'] === true,
 		preview: model['preview'] === true,
 		policy: (model['policy'] as CCAModel['policy']) ?? { state: 'enabled', terms: '' },
-		billing: (model['billing'] as CCAModel['billing']) ?? { is_premium: false, multiplier: 0, restricted_to: [], token_prices: tokenPrices },
+		billing: { is_premium: false, multiplier: 0, restricted_to: [], ...(tokenPrices ? { token_prices: tokenPrices } : {}), ...(model['billing'] as CCAModel['billing'] | undefined) },
 		supported_endpoints: supportedEndpoints,
 		capabilities: (model['capabilities'] as CCAModel['capabilities']) ?? {
 			family: id.includes('/') ? id.slice(id.indexOf('/') + 1) : id,
@@ -867,6 +857,47 @@ export interface ICopilotApiService {
 	captureCopilotTelemetryContext?(githubToken: string): () => IAgentTelemetryContext | undefined;
 }
 
+const VEGA_CATALOG_CACHE_TTL_MS = 5 * 60 * 1000;
+const VEGA_CATALOG_MAX_RETRIES = 2;
+const VEGA_CATALOG_TIMEOUT_MS = 15_000;
+const VEGA_CATALOG_URL = `${VEGA_API_BASE_URL}/models?include_pricing=1`;
+
+interface IVegaCatalogCacheEntry {
+	readonly expiresAt: number;
+	readonly promise: Promise<readonly Record<string, unknown>[]>;
+}
+
+/** Parses the integer seconds in a `Retry-After` header, capped to a sane delay. */
+function vegaRetryAfterMs(header: string | null): number | undefined {
+	if (!header) {
+		return undefined;
+	}
+	const seconds = Number(header);
+	return Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds * 1000, 30_000) : undefined;
+}
+
+function vegaRetryDelayMs(attempt: number): number {
+	const exp = Math.min(30_000, 1_000 * 2 ** attempt);
+	return Math.round(exp / 2 + Math.random() * (exp / 2));
+}
+
+async function vegaDelay(ms: number, signal: AbortSignal | undefined): Promise<void> {
+	if (signal?.aborted) {
+		return;
+	}
+	await new Promise<void>(resolve => {
+		const timer = setTimeout(() => {
+			signal?.removeEventListener('abort', onAbort);
+			resolve();
+		}, ms);
+		const onAbort = () => {
+			clearTimeout(timer);
+			resolve();
+		};
+		signal?.addEventListener('abort', onAbort, { once: true });
+	});
+}
+
 export class CopilotApiService extends Disposable implements ICopilotApiService {
 
 	declare readonly _serviceBrand: undefined;
@@ -877,6 +908,7 @@ export class CopilotApiService extends Disposable implements ICopilotApiService 
 	private _capiBasePromise: Promise<ICapiBase> | null = null;
 	private readonly _clientsByToken = new Map<string, IClientRequest>();
 	private readonly _entitlementRefreshes = new WeakMap<IClientRequest, Promise<void>>();
+	private readonly _vegaCatalogCache = new Map<string, IVegaCatalogCacheEntry>();
 	private readonly _fetch: FetchFunction;
 
 	constructor(
@@ -924,6 +956,16 @@ export class CopilotApiService extends Disposable implements ICopilotApiService 
 	}
 
 	async models(githubToken: string, options?: ICopilotApiServiceRequestOptions): Promise<CCAModel[]> {
+		if (isVegaApiKey(githubToken)) {
+			this._logService.debug('[CopilotApiService] GET VEGA models (with pricing)');
+			const data = await this._fetchVegaCatalog(githubToken, options);
+			// VEGA serves OpenRouter-shaped records; lift interactive chat rows into
+			// the CCA model shape so downstream capability/picker logic keeps working.
+			// Rows exclusive to batches, images, videos, or extractions are not valid
+			// interactive Copilot models even though they share the public catalog.
+			return markVegaFallbackModel(data.filter(isVegaInteractiveChatModel).map(normalizeVegaModel));
+		}
+
 		const capiClient = await this._getClientForToken(githubToken);
 
 		this._logService.debug('[CopilotApiService] GET models');
@@ -952,14 +994,7 @@ export class CopilotApiService extends Disposable implements ICopilotApiService 
 		}
 
 		const json = await response.json();
-		const data = json.data ?? [];
-		// VEGA serves OpenRouter-shaped records; lift interactive chat rows into
-		// the CCA model shape so downstream capability/picker logic keeps working.
-		// Rows exclusive to batches, images, videos, or extractions are not valid
-		// interactive Copilot models even though they share the public catalog.
-		return isVegaApiKey(githubToken)
-			? markVegaFallbackModel(data.filter(isVegaInteractiveChatModel).map(normalizeVegaModel))
-			: data;
+		return json.data ?? [];
 	}
 
 	async vegaGenerationCostUsd(githubToken: string, generationId: string, options?: ICopilotApiServiceRequestOptions): Promise<number | undefined> {
@@ -991,32 +1026,14 @@ export class CopilotApiService extends Disposable implements ICopilotApiService 
 		if (!isVegaApiKey(githubToken)) {
 			return undefined;
 		}
-		const signal = options?.signal
-			? AbortSignal.any([options.signal, AbortSignal.timeout(15_000)])
-			: AbortSignal.timeout(15_000);
-		const response = await this._fetch(`${VEGA_API_BASE_URL}/pricing?limit=200&page=1`, {
-			method: 'GET',
-			headers: {
-				...VEGA_ATTRIBUTION_HEADERS,
-				...options?.headers,
-				'Authorization': `Bearer ${githubToken}`,
-			},
-			signal,
-		});
-		if (!response.ok) {
-			const text = await response.text().catch(() => '');
-			throw buildCopilotApiHttpError(response.status, response.statusText, text, 'VEGA pricing request failed');
-		}
-		const json = await response.json() as { readonly data?: unknown };
-		const entries = Array.isArray(json.data) ? json.data : [];
-		for (const entry of entries) {
-			if (!entry || typeof entry !== 'object') {
-				continue;
-			}
-			const record = entry as Record<string, unknown>;
-			const rub = record.prompt_rub_per_1m;
-			const usd = record.prompt_usd_per_1m;
-			if (typeof rub === 'number' && typeof usd === 'number' && Number.isFinite(rub) && Number.isFinite(usd) && rub > 0 && usd > 0) {
+		// Derived from the catalog tariff already loaded with prices (`vega_pricing`),
+		// so the rate matches exactly what the client displays without a separate GET.
+		const models = await this._fetchVegaCatalog(githubToken, options);
+		for (const model of models) {
+			const pricing = parseVegaPricing(model['vega_pricing']);
+			const rub = pricing.promptRubPer1M;
+			const usd = pricing.promptUsdPer1M;
+			if (rub !== undefined && usd !== undefined && rub > 0 && usd > 0) {
 				return rub / usd;
 			}
 		}
@@ -1027,53 +1044,35 @@ export class CopilotApiService extends Disposable implements ICopilotApiService 
 		if (!isVegaApiKey(githubToken)) {
 			return undefined;
 		}
-		const signal = options?.signal
-			? AbortSignal.any([options.signal, AbortSignal.timeout(15_000)])
-			: AbortSignal.timeout(15_000);
-		const response = await this._fetch(`${VEGA_API_BASE_URL}/pricing?model=${encodeURIComponent(modelId)}`, {
-			method: 'GET',
-			headers: {
-				...VEGA_ATTRIBUTION_HEADERS,
-				...options?.headers,
-				'Authorization': `Bearer ${githubToken}`,
-			},
-			signal,
-		});
-		if (!response.ok) {
-			const text = await response.text().catch(() => '');
-			throw buildCopilotApiHttpError(response.status, response.statusText, text, 'VEGA pricing request failed');
+		// Resolves from the single catalog GET with prices instead of per-model
+		// `/pricing` lookups.
+		const models = await this._fetchVegaCatalog(githubToken, options);
+		const exact = models.find(model => model['id'] === modelId)
+			?? models.find(model => typeof model['id'] === 'string' && model['id'].toLowerCase() === modelId.toLowerCase());
+		if (!exact) {
+			return undefined;
 		}
-		const json = await response.json() as { readonly data?: unknown };
-		const entries = Array.isArray(json.data) ? json.data : [];
-		for (const entry of entries) {
-			if (!entry || typeof entry !== 'object') {
-				continue;
-			}
-			const record = entry as Record<string, unknown>;
-			const promptUsd = record.prompt_usd_per_1m;
-			const completionUsd = record.completion_usd_per_1m;
-			const promptRub = record.prompt_rub_per_1m;
-			const completionRub = record.completion_rub_per_1m;
-			if (typeof promptUsd !== 'number' || typeof completionUsd !== 'number' || typeof promptRub !== 'number' || typeof completionRub !== 'number'
-				|| !Number.isFinite(promptUsd) || !Number.isFinite(completionUsd) || !Number.isFinite(promptRub) || !Number.isFinite(completionRub)) {
-				continue;
-			}
-			const cacheReadUsd = record.input_cache_read_usd_per_1m;
-			const cacheWriteUsd = record.input_cache_write_usd_per_1m;
-			const cacheReadRub = record.input_cache_read_rub_per_1m;
-			const cacheWriteRub = record.input_cache_write_rub_per_1m;
-			return {
-				promptUsdPer1M: promptUsd,
-				completionUsdPer1M: completionUsd,
-				...(typeof cacheReadUsd === 'number' && Number.isFinite(cacheReadUsd) ? { cacheReadUsdPer1M: cacheReadUsd } : {}),
-				...(typeof cacheWriteUsd === 'number' && Number.isFinite(cacheWriteUsd) ? { cacheWriteUsdPer1M: cacheWriteUsd } : {}),
-				promptRubPer1M: promptRub,
-				completionRubPer1M: completionRub,
-				...(typeof cacheReadRub === 'number' && Number.isFinite(cacheReadRub) ? { cacheReadRubPer1M: cacheReadRub } : {}),
-				...(typeof cacheWriteRub === 'number' && Number.isFinite(cacheWriteRub) ? { cacheWriteRubPer1M: cacheWriteRub } : {}),
-			};
+		const pricing = parseVegaPricing(exact['vega_pricing']);
+		if (pricing.priceUnavailable) {
+			return undefined;
 		}
-		return undefined;
+		const promptUsd = pricing.promptUsdPer1M;
+		const completionUsd = pricing.completionUsdPer1M;
+		const promptRub = pricing.promptRubPer1M;
+		const completionRub = pricing.completionRubPer1M;
+		if (promptUsd === undefined || completionUsd === undefined || promptRub === undefined || completionRub === undefined) {
+			return undefined;
+		}
+		return {
+			promptUsdPer1M: promptUsd,
+			completionUsdPer1M: completionUsd,
+			...(pricing.cacheReadUsdPer1M !== undefined ? { cacheReadUsdPer1M: pricing.cacheReadUsdPer1M } : {}),
+			...(pricing.cacheWriteUsdPer1M !== undefined ? { cacheWriteUsdPer1M: pricing.cacheWriteUsdPer1M } : {}),
+			promptRubPer1M: promptRub,
+			completionRubPer1M: completionRub,
+			...(pricing.cacheReadRubPer1M !== undefined ? { cacheReadRubPer1M: pricing.cacheReadRubPer1M } : {}),
+			...(pricing.cacheWriteRubPer1M !== undefined ? { cacheWriteRubPer1M: pricing.cacheWriteRubPer1M } : {}),
+		};
 	}
 
 	async responses(
@@ -1557,6 +1556,7 @@ export class CopilotApiService extends Disposable implements ICopilotApiService 
 		if (this._clientsByToken.get(githubToken) !== request) {
 			return;
 		}
+		this._vegaCatalogCache.delete(githubToken);
 		request.skuCell.valid = false;
 		request.skuCell.value = undefined;
 		request.skuCell.trackingId = undefined;
@@ -1574,7 +1574,78 @@ export class CopilotApiService extends Disposable implements ICopilotApiService 
 			request.lastPublishedClient = undefined;
 			request.promise = undefined;
 		}
+		this._vegaCatalogCache.clear();
 		this._clientsByToken.clear();
+	}
+
+	/**
+	 * Fetches the VEGA model catalog with client-facing prices
+	 * (`GET /api/v1/models?include_pricing=1`). Results are shared in memory for
+	 * five minutes per key and concurrent loads share one request. Retries
+	 * `429` (honoring `Retry-After`) and `5xx`/network errors at most twice.
+	 */
+	private _fetchVegaCatalog(githubToken: string, options?: ICopilotApiServiceRequestOptions): Promise<readonly Record<string, unknown>[]> {
+		const cached = this._vegaCatalogCache.get(githubToken);
+		if (cached && cached.expiresAt > Date.now()) {
+			return cached.promise;
+		}
+		const promise = (async () => {
+			const signal = options?.signal
+				? AbortSignal.any([options.signal, AbortSignal.timeout(VEGA_CATALOG_TIMEOUT_MS)])
+				: AbortSignal.timeout(VEGA_CATALOG_TIMEOUT_MS);
+			let lastError: unknown;
+			for (let attempt = 0; attempt <= VEGA_CATALOG_MAX_RETRIES; attempt++) {
+				try {
+					const response = await this._fetch(VEGA_CATALOG_URL, {
+						method: 'GET',
+						headers: {
+							...VEGA_ATTRIBUTION_HEADERS,
+							Accept: 'application/json',
+							...options?.headers,
+							'Authorization': `Bearer ${githubToken}`,
+						},
+						signal,
+					});
+					if (response.ok) {
+						const json = await response.json() as { readonly data?: unknown };
+						const data = Array.isArray(json.data) ? json.data : [];
+						return data.filter((entry): entry is Record<string, unknown> => typeof entry === 'object' && entry !== null);
+					}
+					const status = response.status;
+					const text = await response.text().catch(() => '');
+					if (status === 401 || status === 403) {
+						this._vegaCatalogCache.delete(githubToken);
+						throw buildCopilotApiHttpError(status, response.statusText, text, 'VEGA models request failed');
+					}
+					const error = buildCopilotApiHttpError(status, response.statusText, text, 'VEGA models request failed');
+					lastError = error;
+					if (attempt < VEGA_CATALOG_MAX_RETRIES && (status === 429 || status >= 500)) {
+						const retryAfter = status === 429 ? vegaRetryAfterMs(response.headers.get('retry-after')) : undefined;
+						await vegaDelay(retryAfter ?? vegaRetryDelayMs(attempt), options?.signal);
+						continue;
+					}
+					throw error;
+				} catch (error) {
+					if (error instanceof CopilotApiError || options?.signal?.aborted) {
+						throw error;
+					}
+					lastError = error;
+					if (attempt >= VEGA_CATALOG_MAX_RETRIES) {
+						throw error;
+					}
+					await vegaDelay(vegaRetryDelayMs(attempt), options?.signal);
+				}
+			}
+			throw lastError instanceof Error ? lastError : new Error('VEGA models request failed');
+		})();
+		const entry: IVegaCatalogCacheEntry = { expiresAt: Date.now() + VEGA_CATALOG_CACHE_TTL_MS, promise };
+		this._vegaCatalogCache.set(githubToken, entry);
+		promise.catch(() => {
+			if (this._vegaCatalogCache.get(githubToken) === entry) {
+				this._vegaCatalogCache.delete(githubToken);
+			}
+		});
+		return promise;
 	}
 
 	private _createDiscoveryAttempt(trigger: CopilotAccountDiscoveryTrigger, previous: ICachedClient | undefined): ICopilotAccountDiscoveryAttempt {

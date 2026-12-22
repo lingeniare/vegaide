@@ -76,6 +76,20 @@ describe('toVegaModelInformation', () => {
 		expect(model.capabilities.family).toBe('text-embedding-3');
 	});
 
+	test('maps vega_pricing into CAPI token_prices and leaves unavailable prices empty', () => {
+		const priced = toVegaModelInformation({
+			id: 'openai/gpt-4o',
+			vega_pricing: { prompt_usd_per_1m: 2.5, completion_usd_per_1m: 10, input_cache_read_usd_per_1m: 0.25 },
+		});
+		expect(priced.billing?.token_prices).toEqual({
+			batch_size: 1_000_000,
+			default: { input_price: 2.5, output_price: 10, cache_read_price: 0.25 },
+		});
+
+		const unavailable = toVegaModelInformation({ id: 'pseudo/latest', vega_pricing: null });
+		expect(unavailable.billing?.token_prices).toBeUndefined();
+	});
+
 	test('uses the unqualified model slug as the CAPI family', () => {
 		const model = toVegaModelInformation({ id: 'openai/gpt-5.2-codex' }) as IChatModelInformation;
 		expect(model.capabilities.family).toBe('gpt-5.2-codex');

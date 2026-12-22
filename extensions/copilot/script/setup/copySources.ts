@@ -196,6 +196,8 @@ async function doIt(filepaths: string[]) {
 			'vs/platform/agentHost/common/customEndpointUrl.ts',
 			// Shared with VS Code, which registers configured BYOK models with agent hosts without waiting for the providers.
 			'vs/platform/agentHost/common/byokModelTokenLimits.ts',
+			// Shared with VS Code, which parses VEGA's `vega_pricing` catalog field.
+			'vs/platform/agentHost/common/vegaModelPricing.ts',
 
 			// SPECIAL IMPLICIT DEPENDENCIES
 			'typings/vscode-globals-nls.d.ts',

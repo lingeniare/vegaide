@@ -291,8 +291,9 @@ suite('TabbedModelPicker', () => {
 		// A unique key per picker keeps the pricing cache from leaking between tests.
 		const vegaApiKey = `sk-apivega-test-${++vegaApiKeyCounter}`;
 		instantiationService.set(IAuthenticationService, upcastPartial<IAuthenticationService>({
+			onDidChangeSessions: Event.None,
 			getSessions: async (providerId: string) => providerId === 'vega' && options.vegaSession
-				? [upcastPartial<AuthenticationSession>({ id: 'vega', accessToken: vegaApiKey, account: upcastPartial<AuthenticationSession['account']>({ id: 'user', label: 'User' }), scopes: ['api'] })]
+				? [upcastPartial<AuthenticationSession>({ id: `vegaide:${vegaApiKey}`, accessToken: vegaApiKey, account: upcastPartial<AuthenticationSession['account']>({ id: 'user', label: 'User' }), scopes: ['api'] })]
 				: [],
 		}));
 		instantiationService.set(IRequestService, upcastPartial<IRequestService>({
@@ -3598,7 +3599,7 @@ suite('TabbedModelPicker', () => {
 			vega: true,
 			vegaSession: true,
 			models: [createAutoModel(), priced, ...models],
-			vegaPricingResponse: { data: [{ id: 'priced', prompt_usd_per_1m: 12.34, completion_usd_per_1m: 56.78, request_usd: 0.05, currency: 'RUB' }] },
+			vegaPricingResponse: { data: [{ id: 'priced', vega_pricing: { prompt_usd_per_1m: 12.34, completion_usd_per_1m: 56.78, request_usd: 0.05, currency: 'RUB' } }] },
 		});
 		await timeout(0);
 		const tab = element(result.popup, '.chat-model-picker-tabbar [role="radio"]');
@@ -3687,9 +3688,9 @@ suite('TabbedModelPicker', () => {
 			models: [model('model-a'), model('model-b'), model('model-c'), model('unpriced')],
 			vegaPricingResponse: {
 				data: [
-					{ id: 'model-a', prompt_usd_per_1m: 20, completion_usd_per_1m: 10 },
-					{ id: 'model-b', prompt_usd_per_1m: 0.5, completion_usd_per_1m: 0.5 },
-					{ id: 'model-c', prompt_usd_per_1m: 6, completion_usd_per_1m: 5 },
+					{ id: 'model-a', vega_pricing: { prompt_usd_per_1m: 20, completion_usd_per_1m: 10 } },
+					{ id: 'model-b', vega_pricing: { prompt_usd_per_1m: 0.5, completion_usd_per_1m: 0.5 } },
+					{ id: 'model-c', vega_pricing: { prompt_usd_per_1m: 6, completion_usd_per_1m: 5 } },
 				]
 			},
 		});

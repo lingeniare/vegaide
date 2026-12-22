@@ -910,9 +910,9 @@ suite('ModelCard', () => {
 		}, { headerBadge: undefined, title: 'Pricing details', badge: 'High cost', rows: 2 });
 	});
 
-	test('vega pricing lists the cache prices the catalog reports', () => {
+	test('vega pricing lists the cache and audio prices the catalog reports', () => {
 		const { card } = createCard({}, {
-			vegaPricing: () => ({ promptPer1M: 30, completionPer1M: 90, cacheReadPer1M: 3, cacheWritePer1M: 38, requestFee: 0.25 }),
+			vegaPricing: () => ({ promptPer1M: 30, completionPer1M: 90, cacheReadPer1M: 3, cacheWritePer1M: 38, audioInputPer1M: 1.5, audioOutputPer1M: 2.5, requestFee: 0.25 }),
 			vegaPricingCurrency: 'usd',
 		});
 		assert.deepStrictEqual(
@@ -925,9 +925,22 @@ suite('ModelCard', () => {
 				{ label: 'Output', value: '$90' },
 				{ label: 'Cache Read', value: '$3' },
 				{ label: 'Cache Write', value: '$38' },
+				{ label: 'Audio input', value: '$1.5' },
+				{ label: 'Audio output', value: '$2.5' },
 				{ label: 'Per request', value: '$0.25' },
 			],
 		);
+	});
+
+	test('vega pricing without a local tariff shows the price unavailable label', () => {
+		const { card } = createCard({}, {
+			vegaPricing: () => ({ priceUnavailable: true }),
+			vegaPricingCurrency: 'rub',
+		});
+		assert.deepStrictEqual({
+			rows: card.element.querySelectorAll('.chat-model-card-pricing-row').length,
+			caption: card.element.querySelector('.chat-model-card-pricing-caption')?.textContent,
+		}, { rows: 0, caption: 'Price unavailable' });
 	});
 
 	for (const options of [{ isUBB: false }, { model: createModel({ inputCost: undefined, outputCost: undefined, longContextInputCost: undefined }) }]) {

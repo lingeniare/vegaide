@@ -892,6 +892,15 @@ export class ModelCard extends DisposableStore {
 		if (pricing.imagePer1M !== undefined) {
 			rows.push({ label: pricingLabel(localize('models.imageCostLabel', "Image"), 'Изображения'), value: formatVegaPrice(pricing.imagePer1M, currency) });
 		}
+		if (pricing.imageInputPer1M !== undefined) {
+			rows.push({ label: pricingLabel(localize('models.imageInputCostLabel', "Image input"), 'Вход изображений'), value: formatVegaPrice(pricing.imageInputPer1M, currency) });
+		}
+		if (pricing.audioInputPer1M !== undefined) {
+			rows.push({ label: pricingLabel(localize('models.audioInputCostLabel', "Audio input"), 'Вход аудио'), value: formatVegaPrice(pricing.audioInputPer1M, currency) });
+		}
+		if (pricing.audioOutputPer1M !== undefined) {
+			rows.push({ label: pricingLabel(localize('models.audioOutputCostLabel', "Audio output"), 'Выход аудио'), value: formatVegaPrice(pricing.audioOutputPer1M, currency) });
+		}
 		if (pricing.requestFee !== undefined) {
 			rows.push({ label: pricingLabel(localize('models.requestCostLabel', "Per request"), 'За запрос'), value: formatVegaPrice(pricing.requestFee, currency) });
 		}
@@ -906,6 +915,14 @@ export class ModelCard extends DisposableStore {
 				),
 				rows,
 				getPriceCategoryLabel(this._options.model.metadata.priceCategory),
+				true,
+			);
+		} else if (pricing.priceUnavailable) {
+			// The catalog carried `vega_pricing: null`: never substitute a base model's price or zero.
+			this._renderPricingSection(
+				pricingLabel(localize('models.vegaPriceUnavailable', "Price unavailable"), 'Цена недоступна'),
+				[],
+				undefined,
 				true,
 			);
 		}

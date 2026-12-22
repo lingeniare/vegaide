@@ -62,6 +62,22 @@
 .chat-model-lobe-icon-bytedance::before { background-image: url('./lobehub/bytedance.svg'); }
 .chat-model-lobe-icon-nvidia::before { background-image: url('./lobehub/nvidia.svg'); }
 .chat-model-lobe-icon-openrouter::before { background-image: url('./lobehub/openrouter.svg'); }
+.chat-model-lobe-icon-amazon::before { background-image: url('./lobehub/amazon.svg'); }
+.chat-model-lobe-icon-arcee::before { background-image: url('./lobehub/arcee.svg'); }
+.chat-model-lobe-icon-baidu::before { background-image: url('./lobehub/baidu.svg'); }
+.chat-model-lobe-icon-chatglm::before { background-image: url('./lobehub/chatglm.svg'); }
+.chat-model-lobe-icon-doubao::before { background-image: url('./lobehub/doubao.svg'); }
+.chat-model-lobe-icon-fireworks::before { background-image: url('./lobehub/fireworks.svg'); }
+.chat-model-lobe-icon-gemma::before { background-image: url('./lobehub/gemma.svg'); }
+.chat-model-lobe-icon-hunyuan::before { background-image: url('./lobehub/hunyuan.svg'); }
+.chat-model-lobe-icon-juice::before { background-image: url('./lobehub/juice.svg'); }
+.chat-model-lobe-icon-ling::before { background-image: url('./lobehub/ling.svg'); }
+.chat-model-lobe-icon-morph::before { background-image: url('./lobehub/morph.svg'); }
+.chat-model-lobe-icon-nova::before { background-image: url('./lobehub/nova.svg'); }
+.chat-model-lobe-icon-radixark::before { background-image: url('./lobehub/radixark.svg'); }
+.chat-model-lobe-icon-tencent::before { background-image: url('./lobehub/tencent.svg'); }
+.chat-model-lobe-icon-upstage::before { background-image: url('./lobehub/upstage.svg'); }
+.chat-model-lobe-icon-wenxin::before { background-image: url('./lobehub/wenxin.svg'); }
 
 .chat-model-lobe-icon-anthropic::before,
 .chat-model-lobe-icon-openai::before,
@@ -71,7 +87,33 @@
 .chat-model-lobe-icon-moonshot::before,
 .chat-model-lobe-icon-zai::before,
 .chat-model-lobe-icon-stepfun::before,
-.chat-model-lobe-icon-xiaomi::before {
+.chat-model-lobe-icon-xiaomi::before,
+.chat-model-lobe-icon-ai21::before,
+.chat-model-lobe-icon-aionlabs::before,
+.chat-model-lobe-icon-aws::before,
+.chat-model-lobe-icon-cognitivecomputations::before,
+.chat-model-lobe-icon-elorian::before,
+.chat-model-lobe-icon-ibm::before,
+.chat-model-lobe-icon-inception::before,
+.chat-model-lobe-icon-inclusionai::before,
+.chat-model-lobe-icon-inferencenet::before,
+.chat-model-lobe-icon-kt::before,
+.chat-model-lobe-icon-liquid::before,
+.chat-model-lobe-icon-motiftechnologies::before,
+.chat-model-lobe-icon-nexagi::before,
+.chat-model-lobe-icon-nousresearch::before,
+.chat-model-lobe-icon-particleai::before,
+.chat-model-lobe-icon-perceptron::before,
+.chat-model-lobe-icon-primeintellect::before,
+.chat-model-lobe-icon-prismml::before,
+.chat-model-lobe-icon-recursive::before,
+.chat-model-lobe-icon-reflection::before,
+.chat-model-lobe-icon-reka::before,
+.chat-model-lobe-icon-relace::before,
+.chat-model-lobe-icon-ricursiveai::before,
+.chat-model-lobe-icon-thinkingmachines::before,
+.chat-model-lobe-icon-typesafeai::before,
+.chat-model-lobe-icon-writer::before {
 	background-color: currentColor;
 	-webkit-mask-position: center;
 	mask-position: center;
@@ -90,3 +132,29 @@
 .chat-model-lobe-icon-zai::before { -webkit-mask-image: url('./lobehub/zai.svg'); mask-image: url('./lobehub/zai.svg'); }
 .chat-model-lobe-icon-stepfun::before { -webkit-mask-image: url('./lobehub/stepfun.svg'); mask-image: url('./lobehub/stepfun.svg'); }
 .chat-model-lobe-icon-xiaomi::before { -webkit-mask-image: url('./lobehub/xiaomi.svg'); mask-image: url('./lobehub/xiaomi.svg'); }
+.chat-model-lobe-icon-ai21::before { -webkit-mask-image: url('./lobehub/ai21.svg'); mask-image: url('./lobehub/ai21.svg'); }
+.chat-model-lobe-icon-aionlabs::before { -webkit-mask-image: url('./lobehub/aionlabs.svg'); mask-image: url('./lobehub/aionlabs.svg'); }
+.chat-model-lobe-icon-aws::before { -webkit-mask-image: url('./lobehub/aws.svg'); mask-image: url('./lobehub/aws.svg'); }
+.chat-model-lobe-icon-cognitivecomputations::before { -webkit-mask-image: url('./lobehub/cognitivecomputations.svg'); mask-image: url('./lobehub/cognitivecomputations.svg'); }
+.chat-model-lobe-icon-elorian::before { -webkit-mask-image: url('./lobehub/elorian.svg'); mask-image: url('./lobehub/elorian.svg'); }
+.chat-model-lobe-icon-ibm::before { -webkit-mask-image: url('./lobehub/ibm.svg'); mask-image: url('./lobehub/ibm.svg'); }
+.chat-model-lobe-icon-inception::before { -webkit-mask-image: url('./lobehub/inception.svg'); mask-image: url('./lobehub/inception.svg'); }
+.chat-model-lobe-icon-inclusionai::before { -webkit-mask-image: url('./lobehub/inclusionai.svg'); mask-image: url('./lobehub/inclusionai.svg'); }
+.chat-model-lobe-icon-inferencenet::before { -webkit-mask-image: url('./lobehub/inferencenet.svg'); mask-image: url('./lobehub/inferencenet.svg'); }
+.chat-model-lobe-icon-kt::before { -webkit-mask-image: url('./lobehub/kt.svg'); mask-image: url('./lobehub/kt.svg'); }
+.chat-model-lobe-icon-liquid::before { -webkit-mask-image: url('./lobehub/liquid.svg'); mask-image: url('./lobehub/liquid.svg'); }
+.chat-model-lobe-icon-motiftechnologies::before { -webkit-mask-image: url('./lobehub/motiftechnologies.svg'); mask-image: url('./lobehub/motiftechnologies.svg'); }
+.chat-model-lobe-icon-nexagi::before { -webkit-mask-image: url('./lobehub/nexagi.svg'); mask-image: url('./lobehub/nexagi.svg'); }
+.chat-model-lobe-icon-nousresearch::before { -webkit-mask-image: url('./lobehub/nousresearch.svg'); mask-image: url('./lobehub/nousresearch.svg'); }
+.chat-model-lobe-icon-particleai::before { -webkit-mask-image: url('./lobehub/particleai.svg'); mask-image: url('./lobehub/particleai.svg'); }
+.chat-model-lobe-icon-perceptron::before { -webkit-mask-image: url('./lobehub/perceptron.svg'); mask-image: url('./lobehub/perceptron.svg'); }
+.chat-model-lobe-icon-primeintellect::before { -webkit-mask-image: url('./lobehub/primeintellect.svg'); mask-image: url('./lobehub/primeintellect.svg'); }
+.chat-model-lobe-icon-prismml::before { -webkit-mask-image: url('./lobehub/prismml.svg'); mask-image: url('./lobehub/prismml.svg'); }
+.chat-model-lobe-icon-recursive::before { -webkit-mask-image: url('./lobehub/recursive.svg'); mask-image: url('./lobehub/recursive.svg'); }
+.chat-model-lobe-icon-reflection::before { -webkit-mask-image: url('./lobehub/reflection.svg'); mask-image: url('./lobehub/reflection.svg'); }
+.chat-model-lobe-icon-reka::before { -webkit-mask-image: url('./lobehub/reka.svg'); mask-image: url('./lobehub/reka.svg'); }
+.chat-model-lobe-icon-relace::before { -webkit-mask-image: url('./lobehub/relace.svg'); mask-image: url('./lobehub/relace.svg'); }
+.chat-model-lobe-icon-ricursiveai::before { -webkit-mask-image: url('./lobehub/ricursiveai.svg'); mask-image: url('./lobehub/ricursiveai.svg'); }
+.chat-model-lobe-icon-thinkingmachines::before { -webkit-mask-image: url('./lobehub/thinkingmachines.svg'); mask-image: url('./lobehub/thinkingmachines.svg'); }
+.chat-model-lobe-icon-typesafeai::before { -webkit-mask-image: url('./lobehub/typesafeai.svg'); mask-image: url('./lobehub/typesafeai.svg'); }
+.chat-model-lobe-icon-writer::before { -webkit-mask-image: url('./lobehub/writer.svg'); mask-image: url('./lobehub/writer.svg'); }

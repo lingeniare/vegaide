@@ -514,23 +514,26 @@ function registerPickerServices(registration: ServiceRegistration, vega?: boolea
 		}) : undefined,
 	}));
 	registration.defineInstance(IAuthenticationService, upcastPartial<IAuthenticationService>({
+		onDidChangeSessions: Event.None,
 		getSessions: async (providerId: string) => providerId === 'vega' && vega
-			? [upcastPartial<AuthenticationSession>({ id: 'vega', accessToken: 'sk-apivega-fixture', account: upcastPartial<AuthenticationSession['account']>({ id: 'user', label: 'User' }), scopes: ['api'] })]
+			? [upcastPartial<AuthenticationSession>({ id: 'vegaide:fixture', accessToken: 'sk-apivega-fixture', account: upcastPartial<AuthenticationSession['account']>({ id: 'user', label: 'User' }), scopes: ['api'] })]
 			: [],
 	}));
-	// `/pricing` serves each entry with both `*_rub_*` and `*_usd_*` fields.
+	// `/models?include_pricing=1` serves each entry with both `*_rub_*` and `*_usd_*` fields under `vega_pricing`.
 	const pricing = {
 		data: vega ? ALL_MODELS.map((model, index) => ({
 			id: model.metadata.id,
-			prompt_rub_per_1m: 20 + index * 30,
-			completion_rub_per_1m: 80 + index * 120,
-			input_cache_read_rub_per_1m: 2 + index * 3,
-			input_cache_write_rub_per_1m: 25 + index * 37,
-			prompt_usd_per_1m: 0.25 + index * 0.35,
-			completion_usd_per_1m: 0.9 + index * 1.3,
-			input_cache_read_usd_per_1m: 0.03 + index * 0.04,
-			input_cache_write_usd_per_1m: 0.31 + index * 0.43,
-			currency: 'RUB',
+			vega_pricing: {
+				prompt_rub_per_1m: 20 + index * 30,
+				completion_rub_per_1m: 80 + index * 120,
+				input_cache_read_rub_per_1m: 2 + index * 3,
+				input_cache_write_rub_per_1m: 25 + index * 37,
+				prompt_usd_per_1m: 0.25 + index * 0.35,
+				completion_usd_per_1m: 0.9 + index * 1.3,
+				input_cache_read_usd_per_1m: 0.03 + index * 0.04,
+				input_cache_write_usd_per_1m: 0.31 + index * 0.43,
+				currency: 'RUB',
+			},
 		})) : [],
 	};
 	registration.defineInstance(IRequestService, upcastPartial<IRequestService>({

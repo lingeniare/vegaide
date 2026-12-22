@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { TokenizerType } from '../../../util/common/tokenizer';
+import { parseVegaPricing, toVegaTokenPrices } from '../../../util/vs/platform/agentHost/common/vegaModelPricing';
 import { IChatModelInformation, ICompletionModelInformation, IEmbeddingModelInformation, IModelAPIResponse, ModelSupportedEndpoint } from './endpointProvider';
 
 /**
@@ -39,6 +40,8 @@ export interface IVegaModelEntry {
 		readonly default_effort?: string;
 	};
 	readonly pricing?: { readonly prompt?: string; readonly completion?: string };
+	/** VEGA's client-facing tariff in RUB and USD per 1M tokens; `null` when no local tariff exists. */
+	readonly vega_pricing?: unknown;
 }
 
 const DEFAULT_CONTEXT_WINDOW = 128000;
@@ -237,6 +240,13 @@ export function toVegaModelInformation(entry: IVegaModelEntry): IModelAPIRespons
 	const isEmbedding = isVegaEmbeddingModelEntry(entry) && !isVegaChatModelEntry(entry);
 	const family = modelFamily(entry.id);
 
+	// VEGA's client-facing tariff (`vega_pricing`) carries VEGA's markup and is
+	// authoritative; the raw OpenRouter `pricing` field is kept only for old
+	// clients and must not be shown as the customer price.
+	const catalogPricing = entry.vega_pricing === undefined
+		? undefined
+		: parseVegaPricing(entry.vega_pricing);
+	const tokenPrices = toVegaTokenPrices(catalogPricing);
 	const base = {
 		id: entry.id,
 		vendor: entry.id.split('/')[0] ?? 'vega',
@@ -245,7 +255,11 @@ export function toVegaModelInformation(entry: IVegaModelEntry): IModelAPIRespons
 		is_chat_default: false,
 		is_chat_fallback: false,
 		version: '1',
-		billing: { is_premium: false, multiplier: 1 },
+		billing: {
+			is_premium: false,
+			multiplier: 1,
+			...(tokenPrices ? { token_prices: tokenPrices } : {}),
+		},
 		supported_endpoints: [ModelSupportedEndpoint.ChatCompletions],
 	} satisfies Partial<IModelAPIResponse>;
 
