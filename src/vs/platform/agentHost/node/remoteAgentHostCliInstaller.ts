@@ -72,7 +72,58 @@ async function runInstallStep<T>(step: RemoteAgentHostCliInstallStep, run: () =>
 			failedInstallSteps.set(error, step);
 		}
 		throw error;
-	}ions.logPrefix ?? '[RemoteAgentHostCliInstaller]'} Installing the bundled SSH agent from ${url}`);
+	}
+}
+
+/** The resolved CLI path and whether this invocation installed it. */
+export interface IRemoteAgentHostCliInstallResult {
+	readonly cliBin: string;
+	readonly installed: boolean;
+	/** The `--version` output of a fallback CLI, which is not built from the client's commit. */
+	readonly fallbackVersion?: string;
+}
+
+/**
+ * Ensure that a VS Code CLI suitable for launching an Agent Host is installed
+ * on a remote execution target.
+ */
+export async function ensureRemoteAgentHostCliInstalled(
+	exec: ISshExec,
+	platform: { readonly os: string; readonly arch: string },
+	options: IRemoteAgentHostCliInstallOptions,
+): Promise<IRemoteAgentHostCliInstallResult> {
+	if (options.serverBundle) {
+		return ensureBundledCliInstalled(exec, platform, options, options.serverBundle);
+	}
+	return options.commit
+		? ensurePinnedCliInstalled(exec, platform, options, options.commit)
+		: ensureLooseCliInstalled(exec, platform, options);
+}
+
+async function ensureBundledCliInstalled(
+	exec: ISshExec,
+	platform: { readonly os: string; readonly arch: string },
+	options: IRemoteAgentHostCliInstallOptions,
+	bundle: NonNullable<IRemoteAgentHostCliInstallOptions['serverBundle']>,
+): Promise<IRemoteAgentHostCliInstallResult> {
+	if (platform.os !== 'linux' || platform.arch !== 'x64') {
+		throw new Error(`The VEGA IDE SSH agent bundle is only available for Linux x64 with glibc (remote: ${platform.os}-${platform.arch}).`);
+	}
+	const installRoot = getRemoteCLIInstallRoot(options.serverDataFolderName);
+	const clientVersion = options.commit ? validateCommit(options.commit) : 'dev';
+	const bundleDir = `${installRoot}/agent-host-${clientVersion}`;
+	const launcher = 'bin/vegaide-agent-host';
+	const server = `bin/${validateShellToken(bundle.serverApplicationName, 'server application name')}`;
+	const cliBin = `${bundleDir}/${launcher}`;
+	const checkBundle = `test -x ${cliBin} && test -x ${bundleDir}/${server}`;
+	const { code } = await exec(checkBundle, { ignoreExitCode: true });
+	if (code === 0) {
+		return { cliBin, installed: false };
+	}
+
+	options.reportInstalling();
+	const url = bundle.downloadUrlTemplate.replaceAll('${os}', platform.os).replaceAll('${arch}', platform.arch);
+	options.logService.info(`${options.logPrefix ?? '[RemoteAgentHostCliInstaller]'} Installing the bundled SSH agent from ${url}`);
 	// Download before extracting so an HTTP error is reported directly by curl.
 	// Publish a complete directory on the same filesystem, even across concurrent connects.
 	await exec([

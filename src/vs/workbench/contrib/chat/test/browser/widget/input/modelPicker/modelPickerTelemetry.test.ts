@@ -9,12 +9,15 @@ import { EventType as TouchEventType } from '../../../../../../../../base/browse
 import { mainWindow } from '../../../../../../../../base/browser/window.js';
 import { DeferredPromise, timeout } from '../../../../../../../../base/common/async.js';
 import { IStringDictionary } from '../../../../../../../../base/common/collections.js';
-import { Emitter } from '../../../../../../../../base/common/event.js';
+import { Emitter, Event } from '../../../../../../../../base/common/event.js';
+import { ILogService, NullLogService } from '../../../../../../../../platform/log/common/log.js';
+import { IRequestService } from '../../../../../../../../platform/request/common/request.js';
+import { IAuthenticationService } from '../../../../../../../services/authentication/common/authentication.js';
 import { DisposableStore, MutableDisposable, toDisposable } from '../../../../../../../../base/common/lifecycle.js';
 import { constObservable } from '../../../../../../../../base/common/observable.js';
 import { extUri } from '../../../../../../../../base/common/resources.js';
 import { URI } from '../../../../../../../../base/common/uri.js';
-import { upcastPartial } from '../../../../../../../../base/test/common/mock.js';
+import { mock, upcastPartial } from '../../../../../../../../base/test/common/mock.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../../../../base/test/common/utils.js';
 import { ActionListItemKind, IActionListItem, IActionListOptions } from '../../../../../../../../platform/actionWidget/browser/actionList.js';
 import { ITabbedActionListDetailsOptions, TabbedActionListWidget } from '../../../../../../../../platform/actionWidget/browser/tabbedActionListWidget.js';
@@ -37,7 +40,6 @@ import { ChatEntitlement, IChatEntitlementService } from '../../../../../../../s
 import { IWorkbenchEnvironmentService } from '../../../../../../../services/environment/common/environmentService.js';
 import { TestChatEntitlementService, TestWorkspaceTrustManagementService } from '../../../../../../../test/common/workbenchTestServices.js';
 import { AgentHostModelRouterStatusService, IAgentHostModelRouterStatusService } from '../../../../../browser/agentSessions/agentHost/agentHostModelRouterStatusService.js';
-import { AgentHostModelSourceStatusService, IAgentHostModelSourceStatusService } from '../../../../../browser/agentSessions/agentHost/agentHostModelSourceStatusService.js';
 import { trackChatInputPickerFocus } from '../../../../../browser/widget/input/chatInputPickerActionItem.js';
 import { IModelConfigurationAccess, withoutFusionEffortLevel } from '../../../../../browser/widget/input/modelPicker/modelPickerModelConfig.js';
 import { ModelPickerTelemetrySession } from '../../../../../browser/widget/input/modelPicker/modelPickerTelemetry.js';
@@ -318,7 +320,15 @@ suite('ModelPickerTelemetry', () => {
 				events.push({ name: 'unpinModel', data: { id, pickerSessionId: telemetry && pickerSessionIds.indexOf(telemetry.pickerSessionId) } });
 			}
 		}());
-		instantiationService.stub(IProductService, { version: '1.100.0' });
+		instantiationService.stub(IProductService, { version: '1.100.0', defaultChatAgent: { provider: { default: { id: 'copilot', name: 'Copilot' } } } });
+		instantiationService.stub(IAuthenticationService, new class extends mock<IAuthenticationService>() {
+			override readonly onDidChangeSessions = Event.None;
+			override async getSessions() { return []; }
+		}());
+		instantiationService.stub(IRequestService, new class extends mock<IRequestService>() {
+			override async request(): Promise<never> { throw new Error('no network in tests'); }
+		}());
+		instantiationService.stub(ILogService, new NullLogService());
 		const entitlementChanged = store.add(new Emitter<void>());
 		const entitlementService = new class extends TestChatEntitlementService {
 			override readonly onDidChangeEntitlement = entitlementChanged.event;
@@ -1037,7 +1047,7 @@ suite('ModelPickerTelemetry', () => {
 
 	test('the tabbed picker reports pins from model cards and typed searches', () => {
 		const result = createPicker();
-		result.listOptions.onType?.('p');
+		result.listOptions.onDidChangeFilter?.('p');
 		result.showCard(otherModel.metadata.name);
 		result.container.querySelector<HTMLElement>('[aria-label="Pin Model"]')!.click();
 		result.hide();
@@ -1153,7 +1163,7 @@ suite('ModelPickerTelemetry', () => {
 			}
 			result.selectItem(otherModel.metadata.name);
 			result.picker.show(result.container);
-			result.listOptions.onType?.('test');
+			result.listOptions.onDidChangeFilter?.('test');
 			result.selectItem(fastModel.metadata.name);
 
 			assert.deepStrictEqual({ searching: result.listOptions.showFilter, events: result.events }, {

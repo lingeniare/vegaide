@@ -101,7 +101,7 @@ function galleryQueryResponse(extensions: object[], totalCount = extensions.leng
 	};
 }
 
-function rawVersion(version: string, flags?: string, preRelease = false): IRawGalleryExtensionVersion {
+function rawVersion(version: string, flags?: string, preRelease = false) {
 	const date = '2026-01-01T00:00:00Z';
 	return {
 		version,
@@ -117,7 +117,7 @@ function rawVersion(version: string, flags?: string, preRelease = false): IRawGa
 	};
 }
 
-function rawLatestExtension(versions = [rawVersion('1.0.0')]) {
+function rawLatestExtension(versions: IRawGalleryExtensionVersion[] = [rawVersion('1.0.0')]) {
 	const date = '2026-01-01T00:00:00Z';
 	return {
 		extensionId: 'extension-uuid',

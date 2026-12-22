@@ -1737,7 +1737,7 @@ async function createAgentSession(disposables: DisposableStore, options?: {
 				await duringLaunch;
 			}
 			const wrapper = new CopilotSessionWrapper(mockSession as unknown as CopilotSession, options?.canvasRuntimeEnabled ?? true, options?.launchByokConfig ?? {}, imageGenerationEnabled, imageGenerationWatermark, undefined, true, true, options?.sessionTelemetryEnabled ?? true, rootValues[AgentHostMcpSkillsEnabledConfigKey] !== false, rootValues[AgentHostMcpConnectorsEnabledConfigKey] === true, logService);
-			wrapper.githubToken = plan.githubCredentials.usesStaticToken ? plan.githubCredentials.sdkSessionOptions.token : undefined;
+			wrapper.githubToken = plan.githubCredentials.usesStaticToken ? plan.githubCredentials.token : undefined;
 			return wrapper;
 		},
 		resolveByokSessionConfig: async () => options?.resolveByokSessionConfig?.() ?? {},

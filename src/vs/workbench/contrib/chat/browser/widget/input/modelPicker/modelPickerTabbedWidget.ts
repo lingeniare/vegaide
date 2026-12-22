@@ -79,7 +79,6 @@ const FUSION_ROUTERS_SECTION = 'fusionRouters';
 const SHOWN_FUSION_ROUTERS = 2;
 const PICKER_WIDTH = 320;
 const VEGA_PICKER_WIDTH = 360;
-const COMPARISON_PICKER_WIDTH = 420;
 /** Leave room for the comparison instructions, two lines of actions and three model rows. */
 const COMPARISON_MIN_BODY_HEIGHT = 216;
 
@@ -646,7 +645,7 @@ export class TabbedModelPicker extends Disposable {
 			// The picker is narrow and its bar already holds the provider tabs, so the search field
 			// is an icon that opens over them instead of taking room beside them.
 			collapseFilterInTabBar: true,
-			width: step ? COMPARISON_PICKER_WIDTH : this._isVegaProduct ? VEGA_PICKER_WIDTH : PICKER_WIDTH,
+			width: this._isVegaProduct ? VEGA_PICKER_WIDTH : PICKER_WIDTH,
 
 			createActionList: (activeTab, forSizing) => {
 				const source = this._context ?? baseContext;
@@ -699,7 +698,7 @@ export class TabbedModelPicker extends Disposable {
 						}
 					},
 					linkHandler: uri => current.onUnavailableLinkClick(uri),
-					maxWidth: step ? COMPARISON_PICKER_WIDTH : this._isVegaProduct ? VEGA_PICKER_WIDTH : PICKER_WIDTH,
+					maxWidth: this._isVegaProduct ? VEGA_PICKER_WIDTH : PICKER_WIDTH,
 
 					hideDefaultKeybindingTooltip: true,
 					reserveSubmenuSpace: false,
