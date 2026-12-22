@@ -3,6 +3,14 @@
 Все значимые изменения VEGA IDE. Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версионирование — [SemVer](https://semver.org/lang/ru/).
 
+## [1.152.1] — 2026-12-22
+
+Синхронизация кодовой базы с `upstream/main` (439 коммитов после прошлого обновления,
+включая Electron 45.8.2, Copilot SDK, обновлённые `@vscode/sqlite3`, `@vscode/codicons`
+и `@vscode/proxy-agent`). Наши доработки перенесены поверх: вход VEGA, каталог и цены
+моделей, автодополнение, серверный web-search/fetch, русская локализация и брендинг.
+Исправлены конфликты в чате, model picker, Agent Host и тестах после слияния.
+
 ## [1.152.0] — 2026-12-16
 
 Обновление кодовой базы до **Microsoft VS Code 1.152.0-dev** (`upstream/main` после
