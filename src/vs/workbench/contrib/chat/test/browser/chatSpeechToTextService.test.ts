@@ -281,7 +281,7 @@ suite('ChatSpeechToTextService', () => {
 	});
 
 	test('returns the streamed transcript when on-device finalization times out', async () => {
-		const clock = sinon.useFakeTimers();
+		const clock = sinon.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
 		const warnings: string[] = [];
 		const stop = new DeferredPromise<string>();
 		let cancellations = 0;
@@ -316,7 +316,7 @@ suite('ChatSpeechToTextService', () => {
 	});
 
 	test('waits for the dedicated MAI final until the backend deadline', async () => {
-		const clock = sinon.useFakeTimers();
+		const clock = sinon.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
 		const warnings: string[] = [];
 		const sentTurns: string[] = [];
 		const service = Object.create(ChatSpeechToTextService.prototype) as FinalizationTestService;
@@ -352,7 +352,7 @@ suite('ChatSpeechToTextService', () => {
 	});
 
 	test('teardown releases a pending MAI final wait immediately', async () => {
-		const clock = sinon.useFakeTimers();
+		const clock = sinon.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
 		const warnings: string[] = [];
 		let disconnects = 0;
 		const service = Object.create(ChatSpeechToTextService.prototype) as MaiTeardownTestService;
@@ -1010,7 +1010,7 @@ suite('ChatSpeechToTextService', () => {
 	});
 
 	test('bounds stalled language model cleanup and falls back to the raw transcript', async () => {
-		const clock = sinon.useFakeTimers();
+		const clock = sinon.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
 		store.add(toDisposable(() => clock.restore()));
 		const logs: string[] = [];
 		const service = Object.create(ChatSpeechToTextService.prototype) as CleanupTestService;
@@ -1053,7 +1053,7 @@ suite('ChatSpeechToTextService', () => {
 	});
 
 	test('reports a timeout during model selection instead of no model', async () => {
-		const clock = sinon.useFakeTimers();
+		const clock = sinon.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
 		store.add(toDisposable(() => clock.restore()));
 		const logs: string[] = [];
 		const service = Object.create(ChatSpeechToTextService.prototype) as CleanupTestService;
@@ -1090,7 +1090,7 @@ suite('ChatSpeechToTextService', () => {
 	});
 
 	test('allows language model cleanup to complete after 1.5 seconds', async () => {
-		const clock = sinon.useFakeTimers();
+		const clock = sinon.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
 		store.add(toDisposable(() => clock.restore()));
 		const logs: string[] = [];
 		const service = Object.create(ChatSpeechToTextService.prototype) as CleanupTestService;

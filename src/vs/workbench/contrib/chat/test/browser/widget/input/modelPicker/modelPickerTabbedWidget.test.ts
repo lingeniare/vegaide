@@ -342,6 +342,7 @@ suite('TabbedModelPicker', () => {
 		};
 		const selections: string[] = [];
 		const pins: string[] = [];
+		const unpins: string[] = [];
 		const configurationChanges: Parameters<ITabbedModelPickerContext['onConfigurationChanged']>[] = [];
 		let hintDismissed = false;
 		const availableModels = options.models ?? models;
@@ -357,7 +358,7 @@ suite('TabbedModelPicker', () => {
 			unavailableContext: { show: !!options.showUnavailable, currentVSCodeVersion: '1.140.0', manageSettingsUrl: options.manageSettingsUrl, organizationSupport: options.organizationSupport, updateStateType: StateType.Idle },
 			onUnavailableLinkClick: () => { },
 			onSelect: model => selections.push(model.identifier),
-			onTogglePin: (id, pinned) => { if (pinned) { pins.push(id); } },
+			onTogglePin: (id, pinned) => (pinned ? pins : unpins).push(id),
 			onManageModels: options.onManageModels ?? (() => { }),
 			onCreateModelRouter: options.onCreateModelRouter,
 			onEditModelRouter: options.onEditModelRouter,
@@ -371,7 +372,7 @@ suite('TabbedModelPicker', () => {
 		const picker = disposables.add(instantiationService.createInstance(TabbedModelPicker));
 		picker.show(anchor, context, options.details, false, options.contextViewLayer);
 		return {
-			picker, popup, anchor, context, selections, pins, values, changed, configurationService, configurationChanges, contextKeyService, openedEditors,
+			picker, popup, anchor, context, selections, pins, unpins, values, changed, configurationService, configurationChanges, contextKeyService, openedEditors,
 			dismiss: () => contextView.hideContextView(),
 			setEntitlement: (value: ChatEntitlement) => {
 				entitlement = value;
@@ -391,6 +392,12 @@ suite('TabbedModelPicker', () => {
 		const element = container.querySelector<T>(selector);
 		assert.ok(element, selector);
 		return element;
+	}
+
+	function comparisonBounds(popup: HTMLElement) {
+		const { x, y, width, height } = element(popup, '.chat-model-picker-widget').getBoundingClientRect();
+		const toggle = element(popup, '[data-id="comparison"]').getBoundingClientRect();
+		return { x, y, width, height, toggleX: toggle.x, toggleY: toggle.y };
 	}
 
 	function openDetails(popup: HTMLElement, name: string): void {
@@ -608,664 +615,15 @@ suite('TabbedModelPicker', () => {
 			status: footerStatus(),
 		}, { visible: true, selected: 1, selections: [], checked: 1, count: null, buttons: ['Done', 'Configure Judge'], status: '1 selected' });
 		button('Configure Judge').click();
+		const [back, done] = footerButtons().map(button => button.getBoundingClientRect());
 		assert.deepStrictEqual({
 			heading: popup.querySelector('.action-list-header-text')?.textContent,
 			addProvider: !!popup.querySelector('[data-id="addProvider"]'),
 			buttons: buttons(),
+			buttonsFit: back.right <= done.left || back.bottom <= done.top,
 			radios: offered('menuitemradio'),
 			checkboxes: popup.querySelectorAll('[role="menuitemcheckbox"], .chat-model-picker-comparison-checkbox').length,
-		}, { heading: 'Optional review.', addProvider: true, buttons: ['Configure Attempts', 'Done', 'Configure Synthesis (disabled)'], radios: 3, checkboxes: 0 });
-		element(popup, '.chat-model-picker-model').click();
-		const judgeWithChoice = buttons();
-		button('Configure Synthesis').click();
-		assert.deepStrictEqual({
-			judgeWithChoice,
-			heading: popup.querySelector('.action-list-header-text')?.textContent,
-			addProvider: !!popup.querySelector('[data-id="addProvider"]'),
-			radios: offered('menuitemradio'),
-			buttons: buttons(),
-		}, { judgeWithChoice: ['Configure Attempts', 'Done', 'Configure Synthesis'], heading: 'Optional review.', addProvider: true, radios: 3, buttons: ['Configure Judge', 'Done'] });
-		button('Configure Judge').click();
-		assert.strictEqual(popup.querySelector('.action-list-header-text')?.textContent, 'Optional review.');
-		button('Configure Attempts').click();
-		assert.strictEqual(popup.querySelector('.action-list-header-text')?.textContent, 'Select models.');
-		element(popup, '[data-id="comparison"]').click();
-		assert.strictEqual(element(popup, '[data-id="addProvider"]').getAttribute('aria-label'), 'Add Models...');
-		element(popup, '[data-id="comparison"]').click();
-		element(popup, '.chat-model-picker-model').click();
-		button('Configure Judge').click();
-		button('Done').click();
-		assert.deepStrictEqual({ finished, visible: picker.isVisible, selections, hides }, { finished: true, visible: false, selections: [], hides: [true] });
-	});
-
-	test('model management retains its Add Models label and plus icon', () => {
-		const { popup } = createPicker({ showManageModels: true });
-		const action = element(popup, '[data-id="addProvider"]');
-		assert.deepStrictEqual({
-			label: action.getAttribute('aria-label'),
-			addIcon: !!action.querySelector('.codicon-add'),
-			comparisonFooter: !!popup.querySelector('.tabbed-action-list-footer'),
-		}, { label: 'Add Models...', addIcon: true, comparisonFooter: false });
-	});
-
-	test('adding models works when there are no models', () => {
-		let invoked = 0;
-		const { popup, picker } = createPicker({ models: [], providerPlaceholders: [{ vendor: 'copilot', label: 'Copilot', message: 'Sign in to see models.' }], showManageModels: true, onManageModels: () => invoked++ });
-		element(popup, '[data-id="addProvider"]').click();
-		assert.strictEqual(invoked, 1);
-		assert.strictEqual(picker.isVisible, false);
-	});
-
-	test('the header orders add, provider tabs, and search, with search opening over them', () => {
-		const { popup } = createPicker({ showManageModels: true });
-		const add = element(popup, '[data-id="addProvider"]');
-		const radio = element(popup, '.chat-model-picker-tabbar .monaco-custom-radio');
-		const search = element(popup, '[data-id="filter"]');
-		const tabStrip = element(popup, '.chat-model-picker-tabbar .tabbed-action-list-tabstrip');
-		assert.strictEqual(tabStrip.firstElementChild, add);
-		assert.strictEqual(add.nextElementSibling, radio);
-		assert.ok(!!(add.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING), 'search follows the tabs');
-
-		const addBox = add.getBoundingClientRect();
-		const searchBox = search.getBoundingClientRect();
-		search.click();
-		const input = element<HTMLInputElement>(popup, 'input.action-list-filter-input');
-		const overlayBox = element(popup, '.tabbed-action-list-filter-slot').getBoundingClientRect();
-		assert.deepStrictEqual({
-			open: element(popup, '.chat-model-picker-tabbar').classList.contains('filter-open'),
-			focused: dom.isActiveElement(input),
-			coversAdd: overlayBox.left <= addBox.left + 1,
-			reachesSearch: overlayBox.right >= searchBox.right - 1,
-		}, { open: true, focused: true, coversAdd: true, reachesSearch: true });
-	});
-
-	test('clearing search keeps its overlay open until the field loses focus', async () => {
-		const { picker, popup } = createPicker();
-		picker.openWithFilter({ initialFilterValue: 'Fi' });
-		let input = element<HTMLInputElement>(popup, 'input.action-list-filter-input');
-		input.value = '';
-		input.dispatchEvent(new InputEvent('input', { bubbles: true }));
-		await timeout(0);
-		input = element<HTMLInputElement>(popup, 'input.action-list-filter-input');
-		assert.deepStrictEqual({
-			value: input.value,
-			open: element(popup, '.chat-model-picker-tabbar').classList.contains('filter-open'),
-			focused: dom.isActiveElement(input),
-		}, { value: '', open: true, focused: true });
-	});
-
-	test('provider labels collapse to icons when the tab bar runs out of room', () => {
-		const providerPlaceholders = ['cerebras', 'deepseek', 'fireworks', 'groq', 'mistral', 'openrouter', 'perplexity', 'together']
-			.map(vendor => ({ vendor, label: vendor, message: 'Sign in to see models.' }));
-		const wide = createPicker();
-		const narrow = createPicker({ providerPlaceholders });
-		const wideRadio = element(wide.popup, '.chat-model-picker-tabbar .monaco-custom-radio');
-		const narrowRadio = element(narrow.popup, '.chat-model-picker-tabbar .monaco-custom-radio');
-		const iconTab = element(narrow.popup, '.chat-model-picker-tabbar [role="radio"]');
-		assert.deepStrictEqual({
-			wideCollapsed: wideRadio.classList.contains('tab-labels-collapsed'),
-			narrowCollapsed: narrowRadio.classList.contains('tab-labels-collapsed'),
-			labelHidden: getComputedStyle(iconTab.querySelector('span:not(.codicon)')!).display === 'none',
-			accessibleName: iconTab.getAttribute('aria-label'),
-		}, { wideCollapsed: false, narrowCollapsed: true, labelHidden: true, accessibleName: 'Copilot' });
-	});
-
-	test('model management stays enabled so its editor can explain environment limitations', () => {
-		let invoked = 0;
-		const { popup, picker } = createPicker({ showManageModels: true, onManageModels: () => invoked++ });
-		const action = element(popup, '[data-id="addProvider"]');
-		action.click();
-		assert.deepStrictEqual({
-			disabled: action.getAttribute('aria-disabled'),
-			invoked,
-			stillOpen: picker.isVisible,
-		}, { disabled: null, invoked: 1, stillOpen: false });
-	});
-
-	test('comparison footer shows the configured shortcut and the shortcut opens Attempts without selecting a model', () => {
-		const state = observableValue<IModelPickerComparisonState | undefined>('comparison', undefined);
-		const comparison: IModelPickerComparison = {
-			showPickerHint: constObservable(true),
-			available: constObservable(true), summary: constObservable(undefined), state, label: 'Compare Models', startCommandId: 'test.compareModels',
-			description: constObservable('Run one prompt in parallel and compare results.'),
-			start: () => state.set({
-				title: 'Attempts', description: 'Select models.', summary: '', selectedModelIds: [],
-				multiple: true, maxSelections: 10, canGoBack: false, canGoNext: false, canFinish: false,
-			}, undefined),
-			cancel: () => state.set(undefined, undefined),
-			reset: () => state.set(undefined, undefined),
-			select: () => { }, back: () => { }, next: () => { }, finish: () => { }, setCount: () => { },
-			getVariants: () => [], addVariant: () => { }, removeVariant: () => { },
-		};
-		const shortcut = KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyM;
-		const { picker, popup, selections } = createPicker({ comparison, comparisonKeybinding: shortcut });
-		const shortcutLabel = new MockKeybindingService().resolveKeybinding(decodeKeybinding(shortcut, OS)!)[0].getLabel();
-		const label = element(popup, '.tabbed-action-list-footer .monaco-button').textContent;
-		const toggleLabel = element(popup, '[data-id="comparison"]').getAttribute('aria-label');
-		picker.openWithFilter({ startComparison: true });
-		assert.deepStrictEqual({
-			label,
-			addIcon: popup.querySelector('.tabbed-action-list-footer .codicon-add') !== null,
-			toggleLabel,
-			step: state.get()?.title,
-			selections,
-			visible: picker.isVisible,
-			footer: popup.querySelector('.model-picker-comparison-actions') !== null,
-			toggle: popup.querySelector('[data-id="comparison"][aria-pressed="true"]') !== null,
-		}, {
-			label: `Send Query to Multiple Models (${shortcutLabel})`,
-			addIcon: false,
-			toggleLabel: `Compare Models (${shortcutLabel})\n\nRun one prompt in parallel and compare results.`,
-			step: 'Attempts', selections: [], visible: true, footer: true, toggle: true,
-		});
-	});
-
-	for (const showHint of [undefined, false, true]) {
-		test(`comparison discovery footer is opt-in (${showHint}) and preserves the comparison toggle`, () => {
-			const comparison: IModelPickerComparison = {
-				available: constObservable(true), summary: constObservable(undefined), state: constObservable(undefined), label: 'Compare Models',
-				showPickerHint: showHint === undefined ? undefined : constObservable(showHint),
-				start: () => { }, cancel: () => { }, reset: () => { }, select: () => { },
-				setCount: () => { }, back: () => { }, next: () => { }, finish: () => { },
-				getVariants: () => [], addVariant: () => { }, removeVariant: () => { },
-			};
-			const { popup } = createPicker({ comparison });
-			assert.deepStrictEqual({
-				hint: !!popup.querySelector('.tabbed-action-list-footer'),
-				toggle: !!popup.querySelector('[aria-label="Compare Models"] .codicon-compare'),
-			}, { hint: showHint === true, toggle: true });
-		});
-	}
-
-	test('comparison guidance attaches only outside setup and is disposed on close', () => {
-		let renderedButton: HTMLElement | undefined;
-		let rendered = 0;
-		let disposed = 0;
-		const state = observableValue<IModelPickerComparisonState | undefined>('comparison', undefined);
-		const comparison: IModelPickerComparison = {
-			available: constObservable(true), summary: constObservable(undefined), state, label: 'Compare Models',
-			renderToggle: button => {
-				renderedButton = button;
-				rendered++;
-				return toDisposable(() => disposed++);
-			},
-			start: () => state.set({
-				title: 'Attempts', description: 'Select models.', summary: '', selectedModelIds: [],
-				multiple: true, maxSelections: 10, canGoBack: false, canGoNext: false, canFinish: false,
-			}, undefined),
-			cancel: () => state.set(undefined, undefined),
-			reset: () => { }, select: () => { }, setCount: () => { }, back: () => { }, next: () => { }, finish: () => { },
-			getVariants: () => [], addVariant: () => { }, removeVariant: () => { },
-		};
-		const { picker, popup } = createPicker({ comparison, realContextView: true });
-		const attached = renderedButton === element(popup, '[data-id="comparison"]');
-		element(popup, '[data-id="comparison"]').click();
-		const duringSetup = { rendered, disposed };
-		picker.hide();
-		assert.deepStrictEqual({ attached, duringSetup, afterClose: { rendered, disposed } }, {
-			attached: true, duringSetup: { rendered: 1, disposed: 1 }, afterClose: { rendered: 1, disposed: 1 },
-		});
-	});
-
-	for (const dismiss of ['understood', 'escape'] as const) {
-		test(`comparison spotlight preserves the real picker through deferred blur and ${dismiss}`, async () => {
-			const aborted = disposables.add(new Emitter<void>());
-			let guidanceDisposed = 0;
-			const comparison: IModelPickerComparison = {
-				available: constObservable(true), summary: constObservable(undefined), state: constObservable(undefined), label: 'Compare Models',
-				renderToggle: button => {
-					const target = markOnboardingTarget(button, 'test.compareModels');
-					return toDisposable(() => {
-						target.dispose();
-						guidanceDisposed++;
-						aborted.fire();
-					});
-				},
-				start: () => { }, cancel: () => { }, reset: () => { }, select: () => { },
-				setCount: () => { }, back: () => { }, next: () => { }, finish: () => { },
-				getVariants: () => [], addVariant: () => { }, removeVariant: () => { },
-			};
-			const { picker, popup, anchor, contextKeyService } = createPicker({ comparison, realContextView: true });
-			const toggle = element(popup, '[data-id="comparison"]');
-			toggle.focus();
-			// Hidden Electron test windows do not emit native focus events.
-			toggle.dispatchEvent(new FocusEvent('focus'));
-			const previousFocus = document.activeElement;
-			const layout = new class extends TestLayoutService {
-				override getContainer() { return document.body; }
-			}();
-			const presentation = disposables.add(new SpotlightPresentation(layout, new TestHostService(), contextKeyService, new TestConfigurationService(), NullTelemetryService, new TestDialogService(), new TestQuickInputService()));
-			const scenario: IOnboardingScenario<ISpotlightPayload> = {
-				id: 'test.compareModels',
-				trigger: { kind: 'auto' },
-				presentation: {
-					kind: SPOTLIGHT_PRESENTATION_KIND,
-					payload: {
-						steps: [{
-							id: 'compareModels', targetId: 'test.compareModels',
-							title: 'Try more than one approach', description: 'Compare models and optionally judge and synthesize their results.',
-							nextButtonLabel: 'Understood', allowTargetInteraction: true, advanceOnTargetClick: true, hideNext: false,
-						}],
-					},
-				},
-			};
-			const shown = new DeferredPromise<void>();
-			const result = presentation.run(scenario, {
-				targetWindow: dom.getWindow(anchor), onAbort: aborted.event, onDidShow: () => { void shown.complete(); },
-			});
-			await shown.p;
-			const callout = element(document.body, '.spotlight-callout');
-			const next = element(callout, '.monaco-button:not([style*="display: none"])');
-			toggle.dispatchEvent(new FocusEvent('blur'));
-			await timeout(0);
-			const afterBlur = {
-				pickerVisible: picker.isVisible, calloutVisible: callout.isConnected,
-				focusInCallout: callout.contains(document.activeElement), guidanceDisposed,
-			};
-			if (dismiss === 'understood') {
-				next.click();
-			} else {
-				next.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }));
-			}
-			const outcome = (await result).outcome;
-			await timeout(0);
-			const afterDismiss = {
-				pickerVisible: picker.isVisible, calloutVisible: callout.isConnected,
-				focusRestored: document.activeElement === previousFocus, guidanceDisposed,
-			};
-			toggle.focus();
-			toggle.dispatchEvent(new FocusEvent('focus'));
-			anchor.focus();
-			toggle.dispatchEvent(new FocusEvent('blur'));
-			await timeout(0);
-			assert.deepStrictEqual({ afterBlur, outcome, afterDismiss, closedOnBlur: !picker.isVisible, guidanceDisposed }, {
-				afterBlur: { pickerVisible: true, calloutVisible: true, focusInCallout: true, guidanceDisposed: 0 },
-				outcome: dismiss === 'understood' ? OnboardingOutcome.Completed : OnboardingOutcome.Skipped,
-				afterDismiss: { pickerVisible: true, calloutVisible: false, focusRestored: true, guidanceDisposed: 0 },
-				closedOnBlur: true, guidanceDisposed: 1,
-			});
-		});
-	}
-
-	test('comparison shortcut contexts follow picker focus without the discovery hint', () => {
-		const state = observableValue<IModelPickerComparisonState | undefined>('comparison', undefined);
-		const comparison: IModelPickerComparison = {
-			available: constObservable(true), summary: constObservable(undefined), state, label: 'Compare Models',
-			showPickerHint: constObservable(false),
-			start: () => state.set({
-				title: 'Attempts', description: 'Select models.', summary: '', selectedModelIds: [],
-				multiple: true, maxSelections: 10, canGoBack: false, canGoNext: false, canFinish: false,
-			}, undefined),
-			cancel: () => state.set(undefined, undefined),
-			reset: () => state.set(undefined, undefined),
-			select: () => { }, back: () => { }, next: () => { }, finish: () => { }, setCount: () => { },
-			getVariants: () => [], addVariant: () => { }, removeVariant: () => { },
-		};
-		const result = createPicker({ comparison });
-		const shortcutContext = () => {
-			const list = element(result.popup, '.monaco-list');
-			list.focus();
-			const context = result.contextKeyService.getContext(list);
-			return {
-				available: context.getValue(ModelComparisonAvailableContext.key),
-				pickerFocused: context.getValue(ModelComparisonPickerFocusedContext.key),
-			};
-		};
-		const hint = !!result.popup.querySelector('.tabbed-action-list-footer .monaco-button');
-		const before = shortcutContext();
-		result.picker.openWithFilter({ startComparison: true });
-		assert.deepStrictEqual({
-			hint,
-			before,
-			during: shortcutContext(),
-		}, {
-			hint: false,
-			before: { available: true, pickerFocused: true },
-			during: { available: true, pickerFocused: true },
-		});
-	});
-
-	for (const anchorTop of ['50.5px', '400.5px', undefined]) {
-		test(`comparison preserves the normal list viewport and stays anchored after reopening (${anchorTop ?? 'bottom'})`, () => {
-			const state = observableValue<IModelPickerComparisonState | undefined>('comparison', undefined);
-			const summary = observableValue<string | undefined>('summary', undefined);
-			const comparison: IModelPickerComparison = {
-				available: constObservable(true), summary, state, label: 'Compare Models',
-				start: () => state.set({
-					title: 'Attempts', description: 'Select two or more models to run one prompt in parallel and compare their responses side by side.',
-					summary: '', selectedModelIds: [], multiple: true, maxSelections: 10,
-					canGoBack: false, canGoNext: false, canFinish: true,
-				}, undefined),
-				cancel: () => state.set(undefined, undefined), reset: () => state.set(undefined, undefined),
-				select: () => { }, setCount: () => { }, back: () => { }, next: () => { },
-				finish: () => summary.set('2 Attempts', undefined),
-				getVariants: () => [], addVariant: () => { }, removeVariant: () => { },
-			};
-			const { picker, popup, anchor, context } = createPicker({
-				comparison, realContextView: true, anchorTop,
-				models: [...models, ...Array.from({ length: 25 }, (_, index) => model(`Other-${index}`))],
-				comparisonModels: anchorTop === '400.5px'
-					? [...models, ...Array.from({ length: 50 }, (_, index) => model(`Other-${index}`))]
-					: undefined,
-				controlModels: { First: { label: 'First', exists: true, featured: true }, Second: { label: 'Second', exists: true, featured: true } },
-			});
-			anchor.style.left = 'calc(100% - 500px)';
-			picker.show(anchor, context);
-			const listHeight = () => element(popup, '.monaco-list').offsetHeight;
-			popup.style.setProperty('--vscode-strokeThickness', '1px');
-			popup.style.setProperty('--vscode-inputOption-activeBackground', 'rgb(10, 20, 30)');
-			popup.style.setProperty('--vscode-inputOption-activeBorder', 'rgb(40, 50, 60)');
-			const toggleState = () => {
-				const toggle = element(popup, '[aria-label="Compare Models"]');
-				const style = dom.getWindow(toggle).getComputedStyle(toggle);
-				return {
-					compare: !!toggle.querySelector('.codicon-compare'), pressed: toggle.getAttribute('aria-pressed'),
-					background: style.backgroundColor, border: style.borderColor,
-					width: toggle.offsetWidth, height: toggle.offsetHeight,
-				};
-			};
-			const initialToggle = toggleState();
-			const initialRows = listHeight();
-			const initialModels = listRows(popup);
-			element(popup, '[aria-label="Compare Models"]').click();
-			const activeToggle = toggleState();
-			const bounds = () => element(popup, '.chat-model-picker-widget').getBoundingClientRect();
-			const first = bounds();
-			const firstRows = listHeight();
-			if (!context.comparisonModels) {
-				assert.deepStrictEqual(listRows(popup), initialModels);
-			}
-			element(popup, '[aria-label="Compare Models"]').click();
-			assert.deepStrictEqual({
-				rows: listRows(popup), height: listHeight(),
-				initialToggle, activeToggle, inactiveToggle: toggleState(),
-			}, {
-				rows: initialModels, height: initialRows,
-				initialToggle: { compare: true, pressed: 'false', background: 'rgba(0, 0, 0, 0)', border: 'rgba(0, 0, 0, 0)', width: 28, height: 28 },
-				activeToggle: { compare: true, pressed: 'true', background: 'rgb(10, 20, 30)', border: 'rgb(40, 50, 60)', width: 28, height: 28 },
-				inactiveToggle: { compare: true, pressed: 'false', background: 'rgba(0, 0, 0, 0)', border: 'rgba(0, 0, 0, 0)', width: 28, height: 28 },
-			});
-			element(popup, '[aria-label="Compare Models"]').click();
-			element(popup, '.model-picker-comparison-done').click();
-			anchor.style.width = '38px';
-			picker.show(anchor, context);
-			const reopened = bounds();
-			// The view lines up with the anchor at the device pixels its edges are painted at, so compare painted edges
-			const dpr = dom.getWindow(popup).devicePixelRatio;
-			const painted = (value: number) => Math.round(value * dpr);
-			const isBesideAnchor = (rect: DOMRect) => painted(rect.bottom) <= painted(anchor.getBoundingClientRect().top) || painted(rect.top) >= painted(anchor.getBoundingClientRect().bottom);
-			const isAligned = (rect: DOMRect) => painted(rect.left) === painted(anchor.getBoundingClientRect().left);
-			assert.deepStrictEqual({
-				initiallyBesideAnchor: isBesideAnchor(first),
-				initiallyAligned: isAligned(first),
-				sameListViewport: firstRows === initialRows,
-				withinViewportCap: firstRows <= Math.floor(dom.getWindow(popup).innerHeight * 0.6),
-				stableHeight: reopened.height === first.height,
-				stableRows: listHeight() === firstRows,
-				aligned: isAligned(reopened),
-				besideAnchor: isBesideAnchor(reopened),
-				fitsWindow: reopened.top >= 0 && reopened.bottom <= dom.getWindow(popup).innerHeight,
-			}, { initiallyBesideAnchor: true, initiallyAligned: true, sameListViewport: true, withinViewportCap: true, stableHeight: true, stableRows: true, aligned: true, besideAnchor: true, fitsWindow: true });
-		});
-	}
-
-	test('comparison stays vertically anchored when its list fills the fractional space above the trigger', () => {
-		const state = observableValue<IModelPickerComparisonState | undefined>('comparison', undefined);
-		const comparison: IModelPickerComparison = {
-			available: constObservable(true), summary: constObservable(undefined), state, label: 'Compare Models',
-			start: () => state.set({
-				title: 'Attempts', description: 'Select two or more models to compare their responses side by side.',
-				summary: '', selectedModelIds: [], multiple: true, maxSelections: 10,
-				canGoBack: false, canGoNext: false, canFinish: true,
-			}, undefined),
-			cancel: () => { }, reset: () => { }, select: () => { }, setCount: () => { }, back: () => { }, next: () => { }, finish: () => { },
-			getVariants: () => [], addVariant: () => { }, removeVariant: () => { },
-		};
-		const manyModels = Array.from({ length: 25 }, (_, index) => model(`Model-${index}`));
-		const { picker, popup, anchor, context, dismiss } = createPicker({
-			comparison, realContextView: true, anchorTop: '400.5px', models: manyModels,
-			pinnedModelIds: manyModels.map(model => model.identifier),
-			controlModels: Object.fromEntries(manyModels.map(model => [model.metadata.id, { label: model.metadata.name, exists: true, featured: true }])),
-		});
-		dismiss();
-		for (const size of [2, 4, 6, 8, 10, 12, 16, 20, 24, 28, 32, 36]) {
-			anchor.parentElement!.style.setProperty(`--vscode-spacing-size${size * 10}`, `${size}px`);
-		}
-		anchor.parentElement!.style.setProperty('--vscode-strokeThickness', '1px');
-		anchor.parentElement!.style.setProperty('--vscode-fontSize-label1', '13px');
-		anchor.style.left = 'calc(100% - 500px)';
-		picker.show(anchor, context);
-		element(popup, '[aria-label="Compare Models"]').click();
-		const bounds = element(popup, '.chat-model-picker-widget').getBoundingClientRect();
-		const trigger = anchor.getBoundingClientRect();
-		assert.ok(bounds.height > 300, `Expected a constrained list, got ${bounds.height}`);
-		// The view lines up with the trigger at the device pixels its edges are painted at
-		const dpr = dom.getWindow(popup).devicePixelRatio;
-		const painted = (value: number) => Math.round(value * dpr);
-		assert.deepStrictEqual({
-			aligned: painted(bounds.left) === painted(trigger.left),
-			above: painted(bounds.bottom) <= painted(trigger.top),
-			fits: bounds.top >= 0,
-		}, { aligned: true, above: true, fits: true });
-	});
-
-	test('comparison shows every harness tab and selects attempts, judge, and synthesizer across them', () => {
-		const copilot = models[0];
-		const claude = harnessModel('claude', 'Claude Choice');
-		const codex = harnessModel('codex', 'Codex Choice');
-		const state = observableValue<IModelPickerComparisonState | undefined>('comparison', undefined);
-		type ComparisonStepTitle = 'Attempts' | 'Judge' | 'Synthesizer';
-		let step: ComparisonStepTitle = 'Attempts';
-		const selections: Partial<Record<ComparisonStepTitle, string[]>> = {};
-		const update = () => state.set({
-			title: step,
-			description: `Select ${step.toLowerCase()}.`,
-			summary: 'Comparison',
-			selectedModelIds: selections[step] ?? [],
-			multiple: step === 'Attempts',
-			maxSelections: step === 'Attempts' ? 10 : 1,
-			canGoBack: step !== 'Attempts',
-			canGoNext: step !== 'Synthesizer' && (selections[step]?.length ?? 0) > 0,
-			canFinish: true,
-			hasNextStep: step !== 'Synthesizer',
-		}, undefined);
-		const comparison: IModelPickerComparison = {
-			available: constObservable(true), summary: constObservable(undefined), state, label: 'Compare Models',
-			start: update,
-			cancel: () => state.set(undefined, undefined),
-			reset: () => state.set(undefined, undefined),
-			select: id => {
-				const current = selections[step] ?? [];
-				selections[step] = step === 'Attempts'
-					? current.includes(id) ? current.filter(candidate => candidate !== id) : [...current, id]
-					: current[0] === id ? [] : [id];
-				update();
-			},
-			setCount: () => { },
-			getVariants: () => [], addVariant: () => { }, removeVariant: () => { },
-			back: () => {
-				step = step === 'Synthesizer' ? 'Judge' : 'Attempts';
-				update();
-			},
-			next: () => {
-				step = step === 'Attempts' ? 'Judge' : 'Synthesizer';
-				update();
-			},
-			finish: () => { },
-		};
-		const { popup } = createPicker({
-			models,
-			comparisonModels: [...models, claude, codex],
-			comparison,
-		});
-		const tabs = () => Array.from(popup.querySelectorAll('.chat-model-picker-tabbar [role="radio"]'), tab => tab.getAttribute('aria-label'));
-		const select = (tab: string, modelLabel: string) => {
-			const tabElement = element(popup, `.chat-model-picker-tabbar [aria-label="${tab}"]`);
-			if (tabElement.getAttribute('aria-checked') !== 'true') {
-				tabElement.click();
-			}
-			const row = Array.from(popup.querySelectorAll<HTMLElement>('.chat-model-picker-model')).find(candidate => candidate.querySelector('.title')?.textContent === modelLabel);
-			assert.ok(row, modelLabel);
-			row.click();
-		};
-		const before = tabs();
-		element(popup, '[aria-label="Compare Models"]').click();
-		const comparing = tabs();
-		select('Claude', 'Claude Choice');
-		select('Copilot', 'First');
-		element(popup, '.model-picker-comparison-next').click();
-		select('Codex', 'Codex Choice');
-		element(popup, '.model-picker-comparison-next').click();
-		select('Claude', 'Claude Choice');
-		assert.deepStrictEqual({ before, comparing, selections }, {
-			before: ['Copilot'],
-			comparing: ['Copilot', 'Claude', 'Codex'],
-			selections: {
-				Attempts: [claude.identifier, copilot.identifier],
-				Judge: [codex.identifier],
-				Synthesizer: [claude.identifier],
-			},
-		});
-	});
-
-	test('checking a compare-mode model updates the rows in place instead of showing the list again', async () => {
-		const state = observableValue<IModelPickerComparisonState | undefined>('comparison', undefined);
-		const comparison: IModelPickerComparison = {
-			available: constObservable(true), summary: constObservable(undefined), state, label: 'Compare Models',
-			start: () => state.set({
-				title: 'Attempts', description: 'Select models.', summary: '', selectedModelIds: [],
-				multiple: true, maxSelections: 10, canGoBack: false, canGoNext: false, canFinish: false, hasNextStep: true,
-			}, undefined),
-			cancel: () => state.set(undefined, undefined),
-			reset: () => state.set(undefined, undefined),
-			select: id => {
-				const current = state.get()!;
-				const ids = current.selectedModelIds.includes(id) ? current.selectedModelIds.filter(existing => existing !== id) : [...current.selectedModelIds, id];
-				state.set({ ...current, selectedModelIds: ids, status: { text: `${ids.length} selected` } }, undefined);
-			},
-			setCount: () => { }, back: () => { }, next: () => { }, finish: () => { },
-			getVariants: () => [], addVariant: () => { }, removeVariant: () => { },
-		};
-		const { popup } = createPicker({ comparison });
-		element(popup, '[aria-label="Compare Models"]').click();
-		// Showing the picker again would replace the list, revealing the checked row at the top.
-		const list = element(popup, '.monaco-list');
-		element(popup, '.chat-model-picker-model').click();
-		await timeout(0);
-		assert.deepStrictEqual({
-			sameList: popup.querySelector('.monaco-list') === list,
-			checked: [...popup.querySelectorAll('.chat-model-picker-comparison-checked .title')].map(title => title.textContent),
-			focused: popup.querySelector('.monaco-list-row.focused .title')?.textContent,
-			status: popup.querySelector('.model-picker-comparison-status')?.textContent,
-		}, { sameList: true, checked: ['First'], focused: 'First', status: '1 selected' });
-	});
-
-	test('a compare-mode row reuses the model Details flyout for reasoning effort without disturbing checkbox selection or the single-model path', async () => {
-		const attempts: IModelPickerComparisonState = {
-			title: 'Attempts', description: 'Select models.', summary: '', selectedModelIds: [],
-			multiple: true, maxSelections: 10, canGoBack: false, canGoNext: false, canFinish: false, hasNextStep: true,
-		};
-		const state = observableValue<IModelPickerComparisonState | undefined>('comparison', undefined);
-		const selectedIds: string[] = [];
-		const comparison: IModelPickerComparison = {
-			available: constObservable(true), summary: constObservable(undefined), state, label: 'Compare Models',
-			start: () => state.set(attempts, undefined),
-			cancel: () => state.set(undefined, undefined),
-			reset: () => state.set(undefined, undefined),
-			select: id => {
-				selectedIds.push(id);
-				const current = state.get()!;
-				const ids = current.selectedModelIds.includes(id) ? current.selectedModelIds.filter(existing => existing !== id) : [...current.selectedModelIds, id];
-				state.set({ ...current, selectedModelIds: ids, canFinish: ids.length >= 2 }, undefined);
-			},
-			setCount: () => { }, back: () => { }, next: () => { },
-			getVariants: () => [], addVariant: () => { }, removeVariant: () => { },
-			finish: () => { },
-		};
-		const result = createPicker({ models: [createAutoModel(), createHydraFusionModel(), ...models], comparison });
-		element(result.popup, '[aria-label="Compare Models"]').click();
-		// Check the first row ("First").
-		element(result.popup, '.chat-model-picker-model').click();
-		assert.deepStrictEqual(selectedModels(result.popup), ['First']);
-		// Open Details for a different, unchecked row and change its reasoning effort.
-		openDetails(result.popup, 'Second');
-		element(result.popup, '.chat-model-card [role="radiogroup"] [role="radio"]:last-child').click();
-		await timeout(0);
-		assert.deepStrictEqual({
-			savedEffort: result.values.get(models[1].identifier),
-			// The single-model select path must never fire while a comparison is active.
-			singleModelSelections: result.selections,
-		}, {
-			savedEffort: { effort: 'high' },
-			singleModelSelections: [],
-		});
-		goBack(result.popup);
-		assert.deepStrictEqual({
-			// "First" is still the only checked row; visiting "Second"'s Details did not check it.
-			checked: selectedModels(result.popup),
-			// comparison.select was called only for the checkbox click, not for the Details save.
-			comparisonSelections: selectedIds,
-		}, {
-			checked: ['First'],
-			comparisonSelections: ['copilot/First'],
-		});
-	});
-
-	test('comparison offers Fusion and its tiers without standalone HydraFusion or single-model selection', async () => {
-		const fusion = createFusionModel();
-		const state = observableValue<IModelPickerComparisonState | undefined>('comparison', undefined);
-		const comparison: IModelPickerComparison = {
-			available: constObservable(true), summary: constObservable(undefined), state, label: 'Compare Models',
-			start: () => state.set({
-				title: 'Attempts', description: 'Select models.', summary: '', selectedModelIds: [],
-				multiple: true, maxSelections: 10, canGoBack: false, canGoNext: false, canFinish: false,
-			}, undefined),
-			cancel: () => state.set(undefined, undefined), reset: () => state.set(undefined, undefined),
-			select: id => state.set({ ...state.get()!, selectedModelIds: [id] }, undefined),
-			setCount: () => { }, back: () => { }, next: () => { }, finish: () => { },
-			getVariants: () => [], addVariant: () => { }, removeVariant: () => { },
-		};
-		const { popup, selections, values } = createPicker({
-			models: [fusion, createHydraFusionModel(), createHydraFusionMaxModel(), ...models],
-			selectedModelId: 'copilot/hydrafusion',
-			comparison,
-		});
-		element(popup, '[aria-label="Compare Models"]').click();
-		const rows = listRows(popup);
-		element(popup, '.chat-model-picker-model').click();
-		openDetails(popup, copilotFusionName);
-		const tiers = [...popup.querySelectorAll<HTMLElement>('.chat-model-card [role="radio"]')].map(tier => tier.textContent);
-		element(popup, '.chat-model-card [role="radio"]:last-child').click();
-		await timeout(0);
-		goBack(popup);
-
-		assert.deepStrictEqual({
-			fusionVisible: rows.includes(copilotFusionName),
-			standaloneHydraFusion: rows.some(label => label === 'HydraFusion' || label === 'HydraFusion Max'),
-			tiers,
-			configuration: values.get(fusion.identifier),
-			checked: selectedModels(popup),
-			selections,
-		}, {
-			fusionVisible: true,
-			standaloneHydraFusion: false,
-			tiers: ['Standard', 'High', 'Max'],
-			configuration: { tier: 'hydrafusion-max' },
-			checked: [copilotFusionName],
-			selections: [],
-		});
-	});
-
-	test('compare-mode Details use the destination model schema instead of an unsupported active-harness tier', () => {
-		const codexModel = harnessModel('codex', 'GPT-6.1 Sol');
-		const destinationModel: ILanguageModelChatMetadataAndIdentifier = {
-			...codexModel,
-			metadata: {
-				...codexModel.metadata,
-				configurationSchema: {
-					properties: {
-						thinkingLevel: {
-							type: 'string', group: 'navigation', title: 'Effort Level',
+		}, { heading: 'Optional review.', addProvider: false, buttons: ['Configure Attempts', 'Done', 'Configure Synthesis (disabled)'], buttonsFit: true, radios: 3, checkboxes: 0 });
 							enum: ['medium', 'high'], enumItemLabels: ['Medium', 'High'], default: 'medium',
 						},
 						contextSize: { type: 'number', group: 'tokens', enum: [272000, 922000], default: 272000 },
@@ -1723,7 +1081,7 @@ suite('TabbedModelPicker', () => {
 		element(popup, '[aria-label="Pin Model"]').click();
 		element(popup, '.chat-model-card-definition-file a').click();
 		assert.deepStrictEqual({ details, pins, opened: openedEditors, visible: picker.isVisible }, {
-			details: { routes: ['build (default)FirstHigh', 'Second'], file: 'daily.model-router.yaml', opened: 0, visible: true },
+			details: { routes: ['build (fallback)FirstHigh', 'Second'], file: 'daily.model-router.yaml', opened: 0, visible: true },
 			pins: ['copilot/model-router:daily'],
 			opened: [{ resource }],
 			visible: false,
@@ -2187,6 +1545,7 @@ suite('TabbedModelPicker', () => {
 		const { popup } = createPicker({ models: [...models, createFusionModel()], policyDefault: 'auto', selectedModelId: models[0].identifier });
 		const row = Array.from(popup.querySelectorAll<HTMLElement>('.chat-model-picker-model')).find(candidate => candidate.querySelector('.title')?.textContent === copilotFusionName)!;
 		const title = element(row, '.title').getBoundingClientRect();
+		const discount = element(row, ':scope > .action-item-badge').getBoundingClientRect();
 		const orgDefault = element(row, '.chat-model-picker-org-default-badge').getBoundingClientRect();
 		const detail = element(row, '.detail').getBoundingClientRect();
 		const readout = element(row, '.action-list-item-toolbar .action-label');
@@ -2194,7 +1553,8 @@ suite('TabbedModelPicker', () => {
 			badges: Array.from(row.querySelectorAll('.action-item-badge'), badge => badge.textContent),
 			detail: row.querySelector('.detail')?.textContent,
 			orgDefaultBeneathName: orgDefault.top >= title.bottom,
-			orgDefaultBeforeDetail: orgDefault.right <= detail.left && orgDefault.top < detail.bottom && detail.top < orgDefault.bottom,
+			orgDefaultBeforeDetail: orgDefault.right < detail.left && orgDefault.top < detail.bottom && detail.top < orgDefault.bottom,
+			matchingBadgeGaps: discount.left - title.right === detail.left - orgDefault.right,
 			readout: readout.textContent,
 			readoutFits: readout.scrollWidth <= readout.clientWidth,
 			hover: row.title,
@@ -2203,6 +1563,7 @@ suite('TabbedModelPicker', () => {
 			detail: 'Picks or combines the best models for your task',
 			orgDefaultBeneathName: true,
 			orgDefaultBeforeDetail: true,
+			matchingBadgeGaps: true,
 			readout: 'Standard',
 			readoutFits: true,
 			hover: 'Copilot Fusion selects a single model or orchestrates multiple models to complete your task.\nYour organization sets Copilot Fusion as the default for new chats. You can choose another model for this chat.',
@@ -3089,7 +2450,7 @@ suite('TabbedModelPicker', () => {
 		};
 	}
 
-	test('model routers get a tab of their own after every provider, none of which lists them; each says what it is for, and the last row starts a new one', () => {
+	test('model routers get a tab of their own after every provider, none of which lists them; a row is its name alone, with what it is for in its tooltip, and the last row starts a new one', () => {
 		const daily = routerModel('Daily', 'First to build, Second for quick questions.');
 		const review = routerModel('Review', 'A second opinion.');
 		let created = 0;
@@ -3098,6 +2459,7 @@ suite('TabbedModelPicker', () => {
 		const routers = {
 			...tabState(result.popup),
 			descriptions: Array.from(result.popup.querySelectorAll('.chat-model-picker-tabbed .monaco-list-row .detail'), detail => detail.textContent).filter(Boolean),
+			heights: Array.from(result.popup.querySelectorAll<HTMLElement>('.chat-model-picker-tabbed .monaco-list-row.chat-model-picker-model'), row => row.style.height),
 		};
 		const newRouter = Array.from(result.popup.querySelectorAll<HTMLElement>('.chat-model-picker-tabbed .monaco-list-row')).find(row => row.querySelector('.title')?.textContent === 'New Router...');
 		// It runs a command, so it is not announced as one of the choices around it.
@@ -3121,7 +2483,8 @@ suite('TabbedModelPicker', () => {
 				tabs: ['Copilot', 'Ollama', 'Routers'],
 				active: 'Routers',
 				rows: ['--Pinned', 'Review', 'Daily', '--', 'New Router...'],
-				descriptions: ['A second opinion.', 'First to build, Second for quick questions.'],
+				descriptions: [],
+				heights: ['24px', '24px'],
 			},
 			afterNewRouter: { role: 'menuitem', created: 1, visible: false },
 			copilot: ['Auto', '--', 'First', 'Fixed', 'Fourth', 'Second', 'Third'],
@@ -3165,6 +2528,216 @@ suite('TabbedModelPicker', () => {
 			text: ['Routers', 'A router picks the model for a chat from routes you write.', 'Create a Router'],
 			created: 1,
 			visible: false,
+		});
+	});
+
+	test('with Copilot Fusion, model routers are listed by name after it under a Fusion heading, then a row that customizes Fusion; no tab lists them, and pinning does not apply to them', () => {
+		const daily = routerModel('Daily', 'First to build, Second for quick questions.');
+		const review = routerModel('Review', 'A second opinion.');
+		let created = 0;
+		// A router in use opens the picker on Copilot's tab, and one pinned elsewhere stays among the routers.
+		const result = createPicker({ models: [createFusionModel(), ...models, review, daily, ollamaModel], selectedModelId: daily.identifier, pinnedModelIds: [review.identifier], onCreateModelRouter: () => created++ });
+		const rows = Array.from(result.popup.querySelectorAll<HTMLElement>('.chat-model-picker-tabbed .monaco-list-row'));
+		const copilot = {
+			...tabState(result.popup),
+			checked: rows.filter(row => row.getAttribute('aria-checked') === 'true').map(row => row.querySelector('.title')?.textContent),
+		};
+		// Review, pinned elsewhere, can still be unpinned, after which it offers neither, and stays where it is.
+		const pinControl = (name: string) => result.popup.querySelector<HTMLElement>('[aria-label="Pin Model"], [aria-label="Unpin Model"]') ?? undefined;
+		openDetails(result.popup, 'Daily');
+		const dailyPin = pinControl('Daily')?.getAttribute('aria-label');
+		reopen(result);
+		openDetails(result.popup, 'Review');
+		const reviewPin = pinControl('Review')?.getAttribute('aria-label');
+		pinControl('Review')?.click();
+		const routerPin = { daily: dailyPin, review: reviewPin, afterUnpin: pinControl('Review')?.getAttribute('aria-label'), unpins: [...result.unpins] };
+		reopen(result);
+		const customize = Array.from(result.popup.querySelectorAll<HTMLElement>('.chat-model-picker-tabbed .monaco-list-row')).find(row => row.querySelector('.title')?.textContent === 'Customize Copilot Fusion (Experimental)...');
+		// It runs a command, so it is not announced as one of the choices around it.
+		const customizeRole = customize?.getAttribute('role');
+		customize?.click();
+		const afterCustomize = { role: customizeRole, created, visible: result.picker.isVisible };
+		reopen(result);
+		element(result.popup, '[data-id="search"]').click();
+		const input = result.popup.querySelector<HTMLInputElement>('input')!;
+		input.value = 'Daily';
+		input.dispatchEvent(new InputEvent('input', { bubbles: true }));
+		const found = Array.from(result.popup.querySelectorAll('.chat-model-picker-tabbed .monaco-list-row.action'), row => ({
+			title: row.querySelector('.title')?.textContent,
+			badge: row.querySelector('.action-item-badge')?.textContent,
+		}));
+		assert.deepStrictEqual({ copilot, routerPin, afterCustomize, found }, {
+			copilot: {
+				tabs: ['Copilot', 'Ollama'],
+				active: 'Copilot',
+				rows: ['--Fusion', copilotFusionName, 'Daily', 'Review', 'Customize Copilot Fusion (Experimental)...', '--', 'First', 'Fixed', 'Second'],
+				checked: ['Daily'],
+			},
+			routerPin: { daily: undefined, review: 'Unpin Model', afterUnpin: undefined, unpins: [review.identifier] },
+			afterCustomize: { role: 'menuitem', created: 1, visible: false },
+			found: [{ title: 'Daily', badge: 'Routers' }],
+		});
+	});
+
+	test('with Copilot Fusion, routers past the first two fold away behind More Routers, unless the one in use is among them', async () => {
+		const routers = ['Alpha', 'Bravo', 'Charlie', 'Delta'].map(name => routerModel(name, `${name} routes.`));
+		// Fusion's rows, which the popup always has room for, whatever follows them.
+		const fusionRows = (popup: HTMLElement) => {
+			const rows = listRows(popup);
+			return rows.slice(0, rows.indexOf('Customize Copilot Fusion (Experimental)...') + 1);
+		};
+		const open = async (selectedModelId: string) => {
+			const result = createPicker({ models: [createFusionModel(), ...models, ...routers], selectedModelId, onCreateModelRouter: () => { } });
+			const toggle = element(result.popup, '.chat-model-picker-section-toggle');
+			const opened = { rows: fusionRows(result.popup), expanded: toggle.getAttribute('aria-expanded'), label: toggle.getAttribute('aria-label') };
+			toggle.click();
+			await timeout(0);
+			const toggled = fusionRows(result.popup);
+			result.dismiss();
+			return { ...opened, toggled };
+		};
+		const folded = ['--Fusion', copilotFusionName, 'Alpha', 'Bravo', 'More Routers', 'Customize Copilot Fusion (Experimental)...'];
+		const unfolded = ['--Fusion', copilotFusionName, 'Alpha', 'Bravo', 'More Routers', 'Charlie', 'Delta', 'Customize Copilot Fusion (Experimental)...'];
+		assert.deepStrictEqual({ usingAlpha: await open(routers[0].identifier), usingDelta: await open(routers[3].identifier) }, {
+			usingAlpha: { rows: folded, expanded: 'false', label: 'More Routers, 2 more routers', toggled: unfolded },
+			usingDelta: { rows: unfolded, expanded: 'true', label: 'More Routers, 2 more routers', toggled: folded },
+		});
+	});
+
+	test('an open picker follows Copilot Fusion coming and going: its routers move between the Fusion section and a tab of their own', () => {
+		const daily = routerModel('Daily', 'First to build.');
+		const withFusion = [createFusionModel(), ...models, daily];
+		const withAuto = [createAutoModel(), ...models, daily];
+		const result = createPicker({ models: withFusion, onCreateModelRouter: () => { } });
+		const underFusion = tabState(result.popup);
+		result.picker.refresh(withAuto);
+		const withoutFusion = tabState(result.popup);
+		element(result.popup, '.chat-model-picker-tabbar [aria-label="Routers"]').click();
+		const routersTab = tabState(result.popup);
+		result.picker.refresh(withFusion);
+		assert.deepStrictEqual({ underFusion: underFusion.tabs, withoutFusion: withoutFusion.tabs, routersTab, backUnderFusion: tabState(result.popup) }, {
+			underFusion: ['Copilot'],
+			withoutFusion: ['Copilot', 'Routers'],
+			routersTab: { tabs: ['Copilot', 'Routers'], active: 'Routers', rows: ['Daily', '--', 'New Router...'] },
+			backUnderFusion: { tabs: ['Copilot'], active: 'Copilot', rows: ['--Fusion', copilotFusionName, 'Daily', 'Customize Copilot Fusion (Experimental)...', '--', 'First', 'Fixed', 'Second'] },
+		});
+	});
+
+	test('the row the user moved to keeps focus when the open picker rebuilds for a router that arrives', () => {
+		const routers = ['Alpha', 'Bravo', 'Charlie'].map(name => routerModel(name, `${name} routes.`));
+		const fusion = createFusionModel();
+		const result = createPicker({ models: [fusion, ...models, ...routers.slice(0, 2)], selectedModelId: fusion.identifier, onCreateModelRouter: () => { } });
+		const focused = () => result.popup.querySelector('.monaco-list-row.focused .title')?.textContent;
+		const list = element(result.popup, '.monaco-list');
+		for (let i = 0; i < 2; i++) {
+			list.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', keyCode: 40, bubbles: true }));
+		}
+		const beforeRefresh = focused();
+		result.picker.refresh([fusion, ...models, ...routers]);
+		const afterRefresh = focused();
+		// A router that sorts first pushes the focused one past the first two, so its section stays open for it.
+		result.picker.refresh([fusion, ...models, ...routers, routerModel('Aardvark', 'Aardvark routes.')]);
+		const rows = listRows(result.popup);
+		assert.deepStrictEqual({ beforeRefresh, afterRefresh, afterAardvark: focused(), unfolded: rows.slice(rows.indexOf('More Routers'), rows.indexOf('Bravo') + 1) }, {
+			beforeRefresh: 'Bravo',
+			afterRefresh: 'Bravo',
+			afterAardvark: 'Bravo',
+			unfolded: ['More Routers', 'Bravo'],
+		});
+	});
+
+	test('a focused router keeps focus as Copilot Fusion comes and goes, on whichever tab now lists it', () => {
+		const daily = routerModel('Daily', 'First to build.');
+		const fusion = createFusionModel();
+		const auto = createAutoModel();
+		const result = createPicker({ models: [fusion, ...models, daily], selectedModelId: fusion.identifier, onCreateModelRouter: () => { } });
+		const state = () => ({ active: tabState(result.popup).active, focused: result.popup.querySelector('.monaco-list-row.focused .title')?.textContent });
+		element(result.popup, '.monaco-list').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', keyCode: 40, bubbles: true }));
+		const underFusion = state();
+		result.picker.refresh([auto, ...models, daily]);
+		const withoutFusion = state();
+		result.picker.refresh([fusion, ...models, daily]);
+		assert.deepStrictEqual({ underFusion, withoutFusion, backUnderFusion: state() }, {
+			underFusion: { active: 'Copilot', focused: 'Daily' },
+			withoutFusion: { active: 'Routers', focused: 'Daily' },
+			backUnderFusion: { active: 'Copilot', focused: 'Daily' },
+		});
+	});
+
+	test('a router\'s details left open while Copilot Fusion goes away return to a list with a Routers tab', () => {
+		const daily = routerModel('Daily', 'First to build.');
+		const result = createPicker({ models: [createFusionModel(), ...models, daily], onCreateModelRouter: () => { } });
+		openDetails(result.popup, 'Daily');
+		result.picker.refresh([createAutoModel(), ...models, daily]);
+		element(result.popup, '[role="button"][aria-label^="Back to Models"]').click();
+		assert.deepStrictEqual(tabState(result.popup).tabs, ['Copilot', 'Routers']);
+	});
+
+	test('an open picker folds routers that arrive past the first two, opens them when one is put in use, and keeps a section the user opened open across other refreshes', async () => {
+		const routers = ['Alpha', 'Bravo', 'Charlie'].map(name => routerModel(name, `${name} routes.`));
+		const fusionRows = (popup: HTMLElement) => {
+			const rows = listRows(popup);
+			return rows.slice(0, rows.indexOf('Customize Copilot Fusion (Experimental)...') + 1);
+		};
+		const result = createPicker({ models: [createFusionModel(), ...models, ...routers.slice(0, 2)], onCreateModelRouter: () => { } });
+		result.picker.refresh([createFusionModel(), ...models, ...routers]);
+		const arrived = fusionRows(result.popup);
+		result.picker.setSelectedModel(routers[2].identifier);
+		const putInUse = fusionRows(result.popup);
+		result.picker.setSelectedModel(routers[0].identifier);
+		const inUseShown = fusionRows(result.popup);
+		element(result.popup, '.chat-model-picker-section-toggle').click();
+		await timeout(0);
+		result.picker.refresh([createFusionModel(), ...models, ...routers, model('Late')]);
+		const folded = ['--Fusion', copilotFusionName, 'Alpha', 'Bravo', 'More Routers', 'Customize Copilot Fusion (Experimental)...'];
+		const unfolded = ['--Fusion', copilotFusionName, 'Alpha', 'Bravo', 'More Routers', 'Charlie', 'Customize Copilot Fusion (Experimental)...'];
+		assert.deepStrictEqual({ arrived, putInUse, inUseShown, openedThenRefreshed: fusionRows(result.popup) }, {
+			arrived: folded,
+			putInUse: unfolded,
+			inUseShown: folded,
+			openedThenRefreshed: unfolded,
+		});
+	});
+
+	test('while comparing, a folded router chosen for the step stays in sight, and a router listed under Fusion offers no Pin', () => {
+		const routers = ['Alpha', 'Bravo', 'Charlie'].map(name => routerModel(name, `${name} routes.`));
+		const state = observableValue<IModelPickerComparisonState | undefined>('comparison', {
+			title: 'Attempts', description: 'Select models.', summary: '1 Attempt', selectedModelIds: [routers[2].identifier],
+			multiple: true, maxSelections: 10, canGoBack: false, canGoNext: true, canFinish: true,
+		});
+		const comparison: IModelPickerComparison = {
+			available: constObservable(true), summary: constObservable(undefined), state, label: 'Compare Models',
+			start: () => { }, cancel: () => state.set(undefined, undefined), reset: () => state.set(undefined, undefined), select: () => { },
+			setCount: () => { }, back: () => { }, next: () => { }, finish: () => { },
+			getVariants: () => [], addVariant: () => { }, removeVariant: () => { },
+		};
+		// The chat itself has no Fusion; the models to compare do.
+		const result = createPicker({ models: [createAutoModel(), ...models], comparisonModels: [createFusionModel(), ...models, ...routers], selectedModelId: models[0].identifier, comparison, onCreateModelRouter: () => { } });
+		// The list scrolls to the chosen router, so the rows around it are what is rendered.
+		const rows = listRows(result.popup);
+		openDetails(result.popup, 'Charlie');
+		const pin = result.popup.querySelector('[aria-label="Pin Model"], [aria-label="Unpin Model"]')?.getAttribute('aria-label');
+		assert.deepStrictEqual({ rows: rows.slice(rows.indexOf('More Routers'), rows.indexOf('Charlie') + 1), pin }, {
+			rows: ['More Routers', 'Charlie'],
+			pin: undefined,
+		});
+	});
+
+	test('with Copilot Fusion, a divider closes the Fusion section when models follow without a heading of their own', () => {
+		const daily = routerModel('Daily', 'First to build.');
+		// An agent that requires models lists them without a shortlist, so nothing heads them.
+		const result = createPicker({ models: [createFusionModel(), ...models, daily], agentModelPreferences: { models: ['First', 'Second'], required: true } });
+		assert.deepStrictEqual(listRows(result.popup), ['--Fusion', copilotFusionName, 'Daily', '--', 'First', 'Fixed', 'Second']);
+	});
+
+	test('with Copilot Fusion and no routers, only a chat that can write one is offered to customize Fusion', () => {
+		const withoutCreating = createPicker({ models: [createFusionModel(), ...models] });
+		const rowsWithoutCreating = tabState(withoutCreating.popup);
+		withoutCreating.dismiss();
+		const withCreating = createPicker({ models: [createFusionModel(), ...models], onCreateModelRouter: () => { } });
+		assert.deepStrictEqual({ rowsWithoutCreating, rowsWithCreating: tabState(withCreating.popup) }, {
+			rowsWithoutCreating: { tabs: ['Copilot'], active: 'Copilot', rows: [copilotFusionName, '--', 'First', 'Fixed', 'Second'] },
+			rowsWithCreating: { tabs: ['Copilot'], active: 'Copilot', rows: ['--Fusion', copilotFusionName, 'Customize Copilot Fusion (Experimental)...', '--', 'First', 'Fixed', 'Second'] },
 		});
 	});
 

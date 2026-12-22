@@ -10,6 +10,7 @@ import product from '../../../../../platform/product/common/product.js';
 import { ChatEntitlement, IChatEntitlementService } from '../../../../services/chat/common/chatEntitlementService.js';
 import { IChatSessionsService, SessionType } from '../../common/chatSessionsService.js';
 import { ILanguageModelsService } from '../../common/languageModels.js';
+import { MODEL_GATEWAY_VENDOR } from '../../common/modelGateway.js';
 
 const copilotHarnessPolicyUrl = 'https://aka.ms/vscode-copilot-harness-policy';
 
@@ -128,6 +129,9 @@ export function hasAnyModelTargetingSessionType(languageModelsService: ILanguage
 export function hasVisibleByokModelsTargetingSessionType(languageModelsService: ILanguageModelsService, type: string): boolean {
 	return languageModelsService.getLanguageModelIds().some(id => {
 		const metadata = languageModelsService.lookupLanguageModel(id);
+		if (metadata?.targetChatSessionType === type && metadata.isBYOK && metadata.modelGroup?.id === MODEL_GATEWAY_VENDOR) {
+			return !languageModelsService.isModelHidden(id);
+		}
 		const byokIdentifier = metadata?.byokModelIdentifier;
 		const byokSource = byokIdentifier ? languageModelsService.lookupLanguageModel(byokIdentifier) : undefined;
 		return metadata?.targetChatSessionType === type
