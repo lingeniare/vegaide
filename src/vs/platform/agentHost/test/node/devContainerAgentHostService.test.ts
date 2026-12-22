@@ -556,7 +556,7 @@ class TestDevContainerAgentHostMainService extends DevContainerAgentHostMainServ
 					throw new Error('CLI download failed');
 				}
 				if (command.includes('ls -1t')) {
-					return { stdout: `~/.vscode-server-oss/code-insiders-${'0'.repeat(40)}\n`, stderr: '', code: 0 };
+					return { stdout: `~/.vegaide-server/code-insiders-${'0'.repeat(40)}\n`, stderr: '', code: 0 };
 				}
 				if (command.endsWith(' --version')) {
 					return { stdout: `${this.fallbackCliVersion}\n`, stderr: '', code: 0 };
@@ -2054,7 +2054,7 @@ suite('Dev Container Agent Host Main Service', () => {
 		}
 		const url = `https://update.code.visualstudio.com/commit:${'a'.repeat(40)}/cli-linux-x64/insider`;
 		assert.deepStrictEqual(results, {
-			downloaded: { connected: true, failures: [], hostDownloads: [url], uploads: [{ command: 'cat > ~/.vscode-server-oss/.cli-install-<id>/archive.tar.gz', input: 'archive' }], extracted: true },
+			downloaded: { connected: true, failures: [], hostDownloads: [url], uploads: [{ command: 'cat > ~/.vegaide-server/.cli-install-<id>/archive.tar.gz', input: 'archive' }], extracted: true },
 			failed: { connected: false, failures: ['agentHostStart:cliInstall:localDownload'], hostDownloads: [url], uploads: [], extracted: false },
 		});
 	});

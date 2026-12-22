@@ -72,6 +72,9 @@ label.artifact-autopilot-rule-label {
 /* A row's height less the group's padding and border. */
 .artifact-autopilot-rule-row > .monaco-custom-radio.artifact-autopilot-choices > .monaco-button {
 	height: calc(var(--vscode-spacing-size240) - 2 * var(--vscode-spacing-size20) - 2 * var(--vscode-strokeThickness));
+	/* Keep the label's minimum width so choices wrap instead of shrinking and clipping. */
+	min-width: auto;
+	overflow: visible;
 }
 
 .artifact-autopilot-rule-label:focus-visible {
