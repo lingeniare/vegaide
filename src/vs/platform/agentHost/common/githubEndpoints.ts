@@ -9,6 +9,12 @@ import { ProtectedResourceMetadata } from './state/protocol/state.js';
 /** OpenAI-compatible API base served by the VEGA gateway. */
 export const VEGA_API_BASE_URL = 'https://api.vega.chat/api/v1';
 
+/**
+ * Catalog id of the model VEGA IDE selects for new chats when the user has not
+ * chosen one. The gateway exposes it as `Auto Router`.
+ */
+export const VEGA_DEFAULT_CHAT_MODEL_ID = 'openrouter/auto';
+
 /** The VEGA site origin; also the authorization-server URI for VEGA sessions. */
 export const VEGA_AUTH_SERVER_URL = 'https://api.vega.chat';
 

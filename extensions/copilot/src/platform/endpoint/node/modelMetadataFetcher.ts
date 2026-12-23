@@ -331,7 +331,11 @@ export class ModelMetadataFetcher extends Disposable implements IModelMetadataFe
 					const fallback = selectVegaUtilityModel(data);
 					if (fallback) {
 						fallback.is_chat_fallback = true;
-						fallback.is_chat_default = true;
+						// Auto Router owns the VEGA chat-default slot; the small utility model
+						// is only the default when a VEGA catalog has no Auto Router entry.
+						if (!isVega || !data.some(model => model.is_chat_default)) {
+							fallback.is_chat_default = true;
+						}
 					}
 				}
 				this._requestLogger.logModelListCall(requestId, requestMetadata, data);

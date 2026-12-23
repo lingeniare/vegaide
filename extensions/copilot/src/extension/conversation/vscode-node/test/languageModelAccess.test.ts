@@ -21,6 +21,7 @@ import { IChatEndpoint } from '../../../../platform/networking/common/networking
 import { IResponseDelta } from '../../../../platform/networking/common/fetch';
 import { ITestingServicesAccessor } from '../../../../platform/test/node/services';
 import { TokenizerType } from '../../../../util/common/tokenizer';
+import { ChatLocation as ApiChatLocation } from '../../../../vscodeTypes';
 import { DeferredPromise, raceTimeout } from '../../../../util/vs/base/common/async';
 import { CancellationToken } from '../../../../util/vs/base/common/cancellation';
 import { Event } from '../../../../util/vs/base/common/event';
@@ -308,6 +309,63 @@ suite('LanguageModelAccess model info', () => {
 		} finally {
 			languageModelAccess.dispose();
 			await extensionContext.globalState.update(baseCountCacheKey, undefined);
+		}
+	});
+
+	test('uses Auto Router as the VEGA chat default without replacing the utility fallback', async () => {
+		const makeEndpoint = (model: string, name: string, isFallback: boolean): IChatEndpoint => ({
+			model,
+			name,
+			family: model,
+			version: '1',
+			modelProvider: 'vega',
+			modelMaxPromptTokens: 128_000,
+			maxOutputTokens: 4_096,
+			supportsToolCalls: true,
+			supportsVision: false,
+			supportsPrediction: false,
+			showInModelPicker: true,
+			isFallback,
+			tokenizer: TokenizerType.O200K,
+			urlOrRequestMetadata: '',
+		} as IChatEndpoint);
+		const autoRouter = makeEndpoint('openrouter/auto', 'Auto Router', false);
+		const utility = makeEndpoint('openai/gpt-4o-mini', 'GPT 4o mini', true);
+		const copilotToken = new CopilotToken(createTestExtendedTokenInfo({ token: 'sk-apivega-test', username: 'vega', copilot_plan: 'unknown', sku: 'vega' }));
+		const testingServiceCollection = createExtensionTestingServices();
+		testingServiceCollection.define(ICopilotTokenManager, {
+			_serviceBrand: undefined,
+			onDidCopilotTokenRefresh: Event.None,
+			getCopilotToken: async () => copilotToken,
+			resetCopilotToken: () => { },
+		} as unknown as ICopilotTokenManager);
+		testingServiceCollection.define(IEndpointProvider, {
+			_serviceBrand: undefined,
+			onDidModelsRefresh: Event.None,
+			getAllCompletionModels: async () => [],
+			getAllChatEndpoints: async () => [utility, autoRouter],
+			getChatEndpoint: async () => utility,
+			getEmbeddingsEndpoint: async () => { throw new Error('Not implemented in test'); },
+		} as unknown as IEndpointProvider);
+		const accessor = testingServiceCollection.createTestingAccessor();
+		const extensionContext = accessor.get(IVSCodeExtensionContext);
+		const extensionVersion = accessor.get(IEnvService).getVersion();
+		const baseCountKeys = ['lmBaseCount/openrouter/auto', 'lmBaseCount/openai/gpt-4o-mini'];
+		await Promise.all(baseCountKeys.map(key => extensionContext.globalState.update(key, { extensionVersion, baseCount: 0 })));
+		const languageModelAccess = accessor.get(IInstantiationService).createInstance(LanguageModelAccess);
+		try {
+			const modelInfo = await raceTimeout(
+				(languageModelAccess as unknown as { _provideLanguageModelChatInfo(options: { silent: boolean }, token: vscode.CancellationToken): Promise<vscode.LanguageModelChatInformation[]> })._provideLanguageModelChatInfo({ silent: true }, CancellationToken.None),
+				2_000,
+			);
+			assert.ok(modelInfo, 'provideLanguageModelChatInfo did not resolve');
+			assert.deepStrictEqual(modelInfo.map(model => [model.id, model.isDefault]), [
+				['openai/gpt-4o-mini', { [ApiChatLocation.Panel]: false, [ApiChatLocation.Terminal]: false, [ApiChatLocation.Notebook]: false, [ApiChatLocation.Editor]: false }],
+				['openrouter/auto', { [ApiChatLocation.Panel]: true, [ApiChatLocation.Terminal]: true, [ApiChatLocation.Notebook]: true, [ApiChatLocation.Editor]: true }],
+			]);
+		} finally {
+			languageModelAccess.dispose();
+			await Promise.all(baseCountKeys.map(key => extensionContext.globalState.update(key, undefined)));
 		}
 	});
 

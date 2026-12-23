@@ -16,7 +16,7 @@ import { ILogService } from '../../../log/common/log.js';
 import { IProductService } from '../../../product/common/productService.js';
 import { ITelemetryService } from '../../../telemetry/common/telemetry.js';
 import type { IAgentTelemetryContext } from '../../common/agent.js';
-import { VEGA_API_BASE_URL, VEGA_ATTRIBUTION_HEADERS } from '../../common/githubEndpoints.js';
+import { VEGA_API_BASE_URL, VEGA_ATTRIBUTION_HEADERS, VEGA_DEFAULT_CHAT_MODEL_ID } from '../../common/githubEndpoints.js';
 import { parseVegaPricing, toVegaTokenPrices, type IVegaCatalogPricing } from '../../common/vegaModelPricing.js';
 import { IAgentHostGitHubEndpointService } from '../agentHostGitHubEndpointService.js';
 import { toRestrictedTelemetryEndpoint, type IAgentHostGitHubTelemetryContext, type IAgentHostRestrictedTelemetryContext } from '../agentHostRestrictedTelemetry.js';
@@ -338,8 +338,19 @@ function isVegaInteractiveChatModel(model: Record<string, unknown>): boolean {
 	return hasVegaEndpoint(model, '/api/v1/chat/completions') && vegaModelOutputModalities(model).includes('text');
 }
 
-/** Marks a deterministic small utility/default model instead of depending on catalog order. */
+/**
+ * Marks the VEGA chat default and a deterministic small utility model instead
+ * of depending on catalog order.
+ *
+ * `is_chat_default` is what clients use to pick the model for new chats, so it
+ * belongs to Auto Router. `is_chat_fallback` drives utility/small-model
+ * selection and must stay on the preferred small tool-capable model.
+ */
 function markVegaFallbackModel(models: CCAModel[]): CCAModel[] {
+	const autoRouter = models.find(model => model.id === VEGA_DEFAULT_CHAT_MODEL_ID);
+	if (autoRouter) {
+		autoRouter.is_chat_default = true;
+	}
 	if (models.some(model => model.is_chat_fallback)) {
 		return models;
 	}
@@ -361,7 +372,11 @@ function markVegaFallbackModel(models: CCAModel[]): CCAModel[] {
 	const fallback = preferredUtilityIds.map(id => models.find(model => model.id === id && supportsTools(model))).find(model => model !== undefined);
 	if (fallback) {
 		fallback.is_chat_fallback = true;
-		fallback.is_chat_default = true;
+		// Keep the utility model out of the chat-default slot when Auto Router is
+		// available; it remains the default for catalogs that predate Auto Router.
+		if (!autoRouter) {
+			fallback.is_chat_default = true;
+		}
 	}
 	return models;
 }

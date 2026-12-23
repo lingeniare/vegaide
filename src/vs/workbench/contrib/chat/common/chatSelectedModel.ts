@@ -3,6 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { VEGA_DEFAULT_CHAT_MODEL_ID } from '../../../../platform/agentHost/common/githubEndpoints.js';
 import { IContextKeyService } from '../../../../platform/contextkey/common/contextkey.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../platform/storage/common/storage.js';
 import { ChatContextKeys } from './actions/chatContextKeys.js';
@@ -16,6 +17,22 @@ export const SELECTED_MODEL_STORAGE_KEY_PREFIX = 'chat.currentLanguageModel.';
 
 export const SELECTED_MODEL_STORAGE_SCOPE = StorageScope.PROFILE;
 export const SELECTED_MODEL_STORAGE_TARGET = StorageTarget.USER;
+
+const retiredVegaDefaultModelId = 'z-ai/glm-5.3-flash';
+const agentHostCopilotCliPrefix = /^(?:agent-host-copilotcli|remote-[^:]+-copilotcli):/;
+
+/**
+ * Rewrites the model VEGA IDE used as its automatic default before Auto Router
+ * became the gateway default. An exact agent-host id is required, so an
+ * explicitly selected BYOK model that merely contains the old id is untouched.
+ */
+export function migrateRetiredVegaDefaultModelIdentifier(identifier: string): string {
+	const suffix = `:${retiredVegaDefaultModelId}`;
+	if (!agentHostCopilotCliPrefix.test(identifier) || !identifier.endsWith(suffix)) {
+		return identifier;
+	}
+	return `${identifier.slice(0, -suffix.length)}:${VEGA_DEFAULT_CHAT_MODEL_ID}`;
+}
 
 /**
  * Builds the storage key used to persist the selected language model for a
@@ -56,7 +73,11 @@ export function getStoredSelectedModel(
 			storageService.remove(key, SELECTED_MODEL_STORAGE_SCOPE);
 			return undefined;
 		}
-		return identifier;
+		const migrated = migrateRetiredVegaDefaultModelIdentifier(identifier);
+		if (migrated !== identifier) {
+			storeSelectedModel(storageService, location, modelTarget, migrated);
+		}
+		return migrated;
 	}
 
 	const legacyIdentifier = storageService.get(key, StorageScope.APPLICATION);
@@ -71,8 +92,9 @@ export function getStoredSelectedModel(
 		return undefined;
 	}
 
-	storeSelectedModel(storageService, location, modelTarget, legacyIdentifier);
-	return legacyIdentifier;
+	const migrated = migrateRetiredVegaDefaultModelIdentifier(legacyIdentifier);
+	storeSelectedModel(storageService, location, modelTarget, migrated);
+	return migrated;
 }
 
 /**

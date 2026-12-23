@@ -3,6 +3,82 @@
 Все значимые изменения VEGA IDE. Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версионирование — [SemVer](https://semver.org/lang/ru/).
 
+## [1.151.1] — 2026-12-24
+
+Комбинированный релиз **VEGA IDE 1.151.1** на базе Microsoft VS Code **1.151/1.151.1**.
+Включает изменения стабильных VS Code 1.150–1.151 и security-релиз 1.151.1, а также
+собственные доработки VEGA IDE, накопленные после 1.152.1: Auto Router по умолчанию,
+цены из каталога VEGA, новые иконки провайдеров, модель автодополнения и синхронизацию
+с upstream/main.
+
+### Microsoft VS Code 1.151 и 1.151.1
+
+Ключевое из release notes Microsoft
+[1.151](https://code.visualstudio.com/updates/v1_151):
+
+- **Agents и Sessions.** GitHub Environments — GA (общая машина разработки для продолжения
+  агентских сессий с другого устройства); Automations (Preview) на GitHub Environments и
+  запуск scheduled automations без подключённого клиента (`chat.automations.runInBackground`);
+  «Mark All as Done» для quick chats; computer use и port forwarding в cloud sessions (Preview).
+- **Новые сценарии агентов.** Apple container для Dev Containers на Apple silicon (эксперимент,
+  macOS 26+); custom agent handoffs в Agent Host (эксперимент,
+  `chat.agentHost.handoffs.enabled`); programmatic tool calling (preview,
+  `chat.copilot.programmaticToolCalling.enabled`, инструмент `run_program`);
+  image generation в Copilot — GA.
+- **Markdown и редактор.** Вставка таблиц, code blocks и Mermaid-диаграмм из gutter
+  Markdown-редактора (`markdown.editor.insertActions.enabled`); редактирование Mermaid
+  flowchart прямо в редакторе (эксперимент, `markdown-mermaid.interactiveEditing.enabled`);
+  открытие ссылок в боковой или модальный редактор (Alt+click / middle-click);
+  Rust-WebAssembly diff (`@vscode/diff`) по умолчанию; agent-assisted testing из
+  Test Explorer («Add to Chat», «Fix Test Failure»).
+- **Отладка.** In-browser remote debugging (`edge://inspect`/`chrome://inspect`) и снижение
+  накладных расходов на старт отладчика (~45%).
+- **Платформы.** Прекращена поддержка macOS Ventura/Sonoma и 32-bit ARM Linux (armhf),
+  последняя версия для них — VS Code 1.150. Local harness объявлен устаревшим (удаление в феврале 2027).
+- **Security-релиз 1.151.1.** Восстановительный релиз с патченным Electron и исправлением
+  CVE-2026-143945 (Node.js JSON parse, декабрь 2026); кандидатных issue-фич в нём нет.
+
+### VEGA IDE
+
+- **Auto Router — модель по умолчанию для новых чатов.** VEGA IDE выбирает `openrouter/auto`
+  (`Auto Router`) как chat-default: `VEGA_DEFAULT_CHAT_MODEL_ID`, `is_chat_default` для
+  Auto Router в каталоге и Agent Host (`markVegaFallbackModel`), declared default для
+  `ChatAgentLocation.Chat` в Agent Host model provider (только для VEGA-провайдера).
+  Маленькая utility-модель остаётся `is_chat_fallback`, но больше не занимает слот
+  chat-default при наличии Auto Router. Сохранённый выбор `z-ai/glm-5.3-flash` автоматически
+  мигрируется на `openrouter/auto` (в storage и черновике нового чата); явно выбранные
+  BYOK-модели не затрагиваются.
+- **Цены моделей из каталога VEGA.** Единый источник — `GET /api/v1/models?include_pricing=1`
+  с `vega_pricing` (рубли и доллары за 1M токенов, cached/cache write, image, image input,
+  audio input/output, per-request/per-image fee). Общий модуль `vegaModelPricing.ts`
+  (`parseVegaPricing`, `toVegaTokenPrices`, `toVegaPricingView`) используют model picker,
+  Agent Host (`copilotApiService`) и Copilot extension. Model picker кэширует каталог
+  5 минут по key id и валюте, дедуплицирует in-flight-запросы, повторяет 429/5xx с
+  `Retry-After`/экспоненциальной задержкой (до 2 попыток), таймаут 15 с и сбрасывает кэш
+  при смене/выходе VEGA-сессии. При `vega_pricing: null` показывается «Цена недоступна»
+  вместо подмены ценой базовой модели или нулём. В карточке модели добавлены строки
+  Image input, Audio input, Audio output. Agent Host берёт цены и стоимость генераций
+  (`vegaGenerationCostUsd`, `vegaModelPricing`) из того же кэшированного каталога.
+- **Автодополнение VEGA.** Модель inline-подсказок переведена с `openrouter/free` на
+  `thinkingmachines/inkling-2-mini` (`VEGA_COMPLETION_MODEL_ID`); для неё отключается
+  reasoning, чтобы уложиться в короткий бюджет completions.
+- **Иконки провайдеров моделей.** Расширен набор vendor-иконок LobeHub (amazon, aws, baidu,
+  doubao, fireworks, gemma, hunyuan, ibm, inclusionai, ling, morph, nova, perceptron,
+  primeintellect, reflection, reka, relace, tencent, thinkingmachines, typesafeai, upstage,
+  wenxin, cognitivecomputations, elorian, kt, motiftechnologies, nexagi, particleai, prismml,
+  radixark, recursive, writer и др.); карта vendor-префиксов → иконки получила брендовые
+  overrides (ERNIE, gemma, nova, hunyuan, kimi, grok, ling и др.) и OpenRouter для
+  auto/router/free-моделей; неизвестный vendor больше не заимствует чужой бренд.
+  Описания — в `MODEL-PROVIDER-ICONS.md` и обновлённом `connect-app.md`.
+- **Синхронизация с upstream/main.** 439 коммитов после прошлого обновления: Electron 45.8.2,
+  Copilot SDK, обновлённые `@vscode/sqlite3`, `@vscode/codicons` и `@vscode/proxy-agent`;
+  перенесены доработки форка (вход VEGA, каталог/цены, автодополнение, серверный
+  web-search/fetch, русская локализация и брендинг), исправлены merge-регрессии в чате,
+  model picker, Agent Host и тестах.
+- **Проверено.** `pnpm run build-fast --client-only`, клиентские unit-тесты (207),
+  copilot vitest `vegaModelAdapter` (21), тесты Auto Router, `valid-layers-check` и
+  oxlint по изменённым файлам.
+
 ## [1.152.1] — 2026-12-22
 
 Синхронизация кодовой базы с `upstream/main` (439 коммитов после прошлого обновления,
@@ -333,6 +409,7 @@ remote BYOK, переработанный выбор модели и обнов�
 - `pnpm run compile` — 0 ошибок (клиент + расширение Copilot).
 - `pnpm run valid-layers-check`, ESLint по изменённым файлам — ок.
 
+[1.151.1]: https://github.com/lingeniare/vegaide/releases/tag/v1.151.1
 [1.152.0]: https://github.com/lingeniare/vegaide/releases/tag/v1.152.0
 [1.149.1]: https://github.com/lingeniare/vegaide/releases/tag/v1.149.1
 [1.149.0]: https://github.com/lingeniare/vegaide/releases/tag/v1.149.0

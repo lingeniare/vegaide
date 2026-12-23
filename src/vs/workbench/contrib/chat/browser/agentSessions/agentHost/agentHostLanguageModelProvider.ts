@@ -10,6 +10,7 @@ import { Disposable, DisposableStore, MutableDisposable } from '../../../../../.
 import { equals } from '../../../../../../base/common/objects.js';
 import { disposableTimeout } from '../../../../../../base/common/async.js';
 import { localize } from '../../../../../../nls.js';
+import { VEGA_DEFAULT_CHAT_MODEL_ID } from '../../../../../../platform/agentHost/common/githubEndpoints.js';
 import { readAgentModelNoticesMeta } from '../../../../../../platform/agentHost/common/agentModelNotices.js';
 import { isCopilotHydraFusionModelId } from '../../../../../../platform/agentHost/common/copilotCliConfig.js';
 import { COPILOT_CLI_AGENT_PROVIDER_ID } from '../../../../../../platform/agentHost/common/agent.js';
@@ -17,6 +18,7 @@ import { CLOUD_SANDBOX_AGENT_PROVIDER } from '../../../../../../platform/agentHo
 import { LOCAL_MODEL_SENTINEL_PROVIDER_NAME } from '../../../../../../platform/agentHost/common/localModel.js';
 import { isModelHidden } from '../../../../../../platform/agentHost/common/meta/agentModelResponsesMeta.js';
 import { readLocalModelRowMeta } from '../../../../../../platform/agentHost/common/meta/localModelStatus.js';
+import { IProductService } from '../../../../../../platform/product/common/productService.js';
 import { ConfigPropertySchema, ConfigSchema, SessionModelInfo } from '../../../../../../platform/agentHost/common/state/sessionState.js';
 import { ModelSourceStatus, type ModelSource } from '../../../../../../platform/agentHost/common/state/protocol/state.js';
 import { readAgentModelRouterRoutesMeta, readAgentModelRouterSwitchingMeta, readAgentModelAutoTierPromotionsMeta, readAgentModelAutoTiersMeta, isAgentModelFusion, readAgentModelFusionInlineChatTier, readAgentModelPricingMeta, type IAgentModelAutoTierPromotion, type IAgentModelAutoTiersMeta } from '../../../../../../platform/agentHost/common/meta/agentModelMeta.js';
@@ -29,6 +31,7 @@ import { URI } from '../../../../../../base/common/uri.js';
 import { isModelRouterRow, readModelRouterDescription, readModelRouterUri } from '../../../../../../platform/agentHost/common/modelRouter.js';
 import { nullExtensionDescription } from '../../../../../services/extensions/common/extensions.js';
 import type { IAgentHostModelRouterStatusService } from './agentHostModelRouterStatusService.js';
+import { ChatAgentLocation } from '../../../common/constants.js';
 import { AUTO_RAW_MODEL_ID, COPILOT_VENDOR_ID, ILanguageModelChatMetadata, ILanguageModelChatMetadataAndIdentifier, ILanguageModelChatProvider, ILanguageModelConfigurationSchema, ILanguageModelsService } from '../../../common/languageModels.js';
 import { languageModelSourcePresentationRegistry } from '../../../common/languageModelSourcePresentation.js';
 import { MODEL_GATEWAY_VENDOR } from '../../../common/modelGateway.js';
@@ -87,6 +90,8 @@ export class AgentHostLanguageModelProvider extends Disposable implements ILangu
 		private readonly _fromAgentHost: (uri: URI) => URI = uri => uri,
 		/** The files on this machine of the model routers that this window registers with the host. */
 		private readonly _registeredModelRouters?: Pick<IAgentHostModelRouterStatusService, 'onDidChange' | 'getFile'>,
+		/** Identifies products, such as VEGA IDE, whose gateway declares its own chat default. */
+		private readonly _productService?: IProductService,
 	) {
 		super();
 
@@ -174,6 +179,17 @@ export class AgentHostLanguageModelProvider extends Disposable implements ILangu
 		this._onDidChange.fire();
 	}
 
+	/**
+	 * Whether the model is the gateway's declared chat default. Only VEGA IDE's
+	 * Copilot CLI host is considered, so another product or harness that happens
+	 * to publish the same raw model id does not inherit the VEGA default.
+	 */
+	private _isVegaDefaultModel(model: SessionModelInfo): boolean {
+		return model.id === VEGA_DEFAULT_CHAT_MODEL_ID
+			&& model.provider === COPILOT_CLI_AGENT_PROVIDER_ID
+			&& this._productService?.defaultChatAgent?.provider?.default?.id === 'vega';
+	}
+
 	async provideLanguageModelChatInfo(_options: unknown, _token: CancellationToken): Promise<ILanguageModelChatMetadataAndIdentifier[]> {
 		const hostModelIds = new Set(this._models.map(model => model.id));
 		const additionalModels = new Map(this._additionalModels.map(model => [model.id, model]));
@@ -247,7 +263,7 @@ export class AgentHostLanguageModelProvider extends Disposable implements ILangu
 						maxInputTokens,
 						maxOutputTokens,
 						maxContextWindowTokens: m.maxContextWindow ?? known?.maxContextWindowTokens,
-						isDefaultForLocation: {},
+						isDefaultForLocation: this._isVegaDefaultModel(m) ? { [ChatAgentLocation.Chat]: true } : {},
 						isUserSelectable: true,
 						statusIcon: needsSignIn || notices?.rowWarning ? Codicon.warning : undefined,
 						warningText,

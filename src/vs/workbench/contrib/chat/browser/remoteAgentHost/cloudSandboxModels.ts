@@ -11,6 +11,7 @@ import { localize } from '../../../../../nls.js';
 import { CloudSandboxAuthenticationRequiredError, ICloudSandboxApiService, ICloudSandboxModelCatalog } from '../../../../../platform/agentHost/common/cloudSandboxAgentHost.js';
 import { ILogService } from '../../../../../platform/log/common/log.js';
 import { INotificationService, Severity } from '../../../../../platform/notification/common/notification.js';
+import { IProductService } from '../../../../../platform/product/common/productService.js';
 import { ILanguageModelChatMetadataAndIdentifier, ILanguageModelsService } from '../../common/languageModels.js';
 import { AgentHostLanguageModelProvider } from '../agentSessions/agentHost/agentHostLanguageModelProvider.js';
 import { withCloudSandboxDraftModelConfig } from './cloudSandboxSessionConfig.js';
@@ -119,6 +120,7 @@ export class CloudSandboxModels extends Disposable {
 		@ICloudSandboxModelCatalogService private readonly _catalogService: ICloudSandboxModelCatalogService,
 		@ILanguageModelsService languageModelsService: ILanguageModelsService,
 		@IInstantiationService instantiationService: IInstantiationService,
+		@IProductService productService: IProductService,
 	) {
 		super();
 		if (modelProvider) {
@@ -128,7 +130,7 @@ export class CloudSandboxModels extends Disposable {
 			const descriptor = { vendor, displayName: localize('cloudSandbox.modelsProvider', "Cloud"), configuration: undefined, managementCommand: undefined, when: undefined };
 			languageModelsService.deltaLanguageModelChatProviderDescriptors([descriptor], []);
 			this._register(toDisposable(() => languageModelsService.deltaLanguageModelChatProviderDescriptors([], [descriptor])));
-			this._provider = this._register(instantiationService.createInstance(AgentHostLanguageModelProvider, sessionType, vendor));
+			this._provider = this._register(instantiationService.createInstance(AgentHostLanguageModelProvider, sessionType, vendor, undefined, undefined, undefined, productService));
 			this._register(languageModelsService.registerLanguageModelProvider(vendor, this._provider));
 		}
 		this._register(this._catalogService.onDidChange(() => {

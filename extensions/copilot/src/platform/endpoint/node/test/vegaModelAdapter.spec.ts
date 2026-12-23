@@ -46,6 +46,13 @@ describe('toVegaModelInformation', () => {
 		expect(model.model_picker_enabled).toBe(true);
 	});
 
+	test('marks Auto Router as the chat default without making it the utility fallback', () => {
+		const auto = toVegaModelInformation({ id: 'openrouter/auto' });
+		const other = toVegaModelInformation({ id: 'openai/gpt-4o-mini' });
+		expect(auto).toMatchObject({ is_chat_default: true, is_chat_fallback: false });
+		expect(other).toMatchObject({ is_chat_default: false, is_chat_fallback: false });
+	});
+
 	test('derives modalities from the compact modality string', () => {
 		const model = toVegaModelInformation({ id: 'vendor/multimodal', architecture: { modality: 'text+image->text' } }) as IChatModelInformation;
 		expect(model.capabilities.supports?.vision).toBe(true);

@@ -2629,6 +2629,19 @@ suite('CopilotApiService', () => {
 			assert.strictEqual(fallback?.is_chat_default, true);
 		});
 
+		test('VEGA Auto Router owns the chat default while utility fallback stays separate', async () => {
+			const service = createService(async () => modelsResponse([
+				{ id: 'openrouter/auto', endpoints: ['/api/v1/chat/completions'], architecture: { output_modalities: ['text'] } },
+				{ id: 'openai/gpt-4o-mini', endpoints: ['/api/v1/chat/completions'], architecture: { output_modalities: ['text'] }, supported_parameters: ['tools'] },
+			]));
+
+			const result = await service.models('sk-apivega-test-key');
+			assert.deepStrictEqual(result.map(model => [model.id, model.is_chat_default, model.is_chat_fallback]), [
+				['openrouter/auto', true, false],
+				['openai/gpt-4o-mini', false, true],
+			]);
+		});
+
 		test('VEGA fallback prefers gpt-6-luna over gpt-4o-mini', async () => {
 			const service = createService(async () => modelsResponse([
 				{ id: 'openai/gpt-4o-mini', endpoints: ['/api/v1/chat/completions'], architecture: { output_modalities: ['text'] }, supported_parameters: ['tools'] },

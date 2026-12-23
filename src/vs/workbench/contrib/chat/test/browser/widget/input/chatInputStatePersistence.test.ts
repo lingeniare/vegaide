@@ -5,14 +5,33 @@
 
 import * as assert from 'assert';
 import { URI } from '../../../../../../../base/common/uri.js';
+import { upcastPartial } from '../../../../../../../base/test/common/mock.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../../../base/test/common/utils.js';
 import { IImageVariableEntry } from '../../../../common/attachments/chatVariableEntries.js';
 import { ChatModeKind } from '../../../../common/constants.js';
+import { ILanguageModelChatMetadataAndIdentifier } from '../../../../common/languageModels.js';
 import { IChatModelInputState } from '../../../../common/model/chatModel.js';
 import { deserializeUntitledInputAttachments, deserializeUntitledInputState, serializeUntitledInputAttachments, serializeUntitledInputState } from '../../../../browser/widget/input/chatInputStatePersistence.js';
 
 suite('ChatInputStatePersistence', () => {
 	ensureNoDisposablesAreLeakedInTestSuite();
+
+	test('migrates the retired VEGA GLM default in a persisted draft', () => {
+		const state: IChatModelInputState = {
+			attachments: [],
+			mode: { id: ChatModeKind.Agent, kind: ChatModeKind.Agent },
+			selectedModel: upcastPartial<ILanguageModelChatMetadataAndIdentifier>({
+				identifier: 'agent-host-copilotcli:z-ai/glm-5.3-flash',
+				metadata: upcastPartial({ id: 'z-ai/glm-5.3-flash', vendor: 'agent-host-copilotcli' }),
+			}),
+			inputText: '',
+			selections: [],
+			contrib: {},
+		};
+
+		const restored = deserializeUntitledInputState(serializeUntitledInputState(state));
+		assert.strictEqual(restored.selectedModel?.identifier, 'agent-host-copilotcli:openrouter/auto');
+	});
 
 	test('stores image payloads separately from frequently updated input state', () => {
 		const image: IImageVariableEntry = {

@@ -8,7 +8,7 @@ import { Raw } from '@vscode/prompt-tsx';
 import * as vscode from 'vscode';
 import { IAuthenticationService } from '../../../platform/authentication/common/authentication';
 import { CopilotToken } from '../../../platform/authentication/common/copilotToken';
-import { isVegaAuthSession } from '../../../platform/authentication/common/vega';
+import { isVegaAuthSession, VEGA_DEFAULT_CHAT_MODEL_ID } from '../../../platform/authentication/common/vega';
 import { IBlockedExtensionService } from '../../../platform/chat/common/blockedExtensionService';
 import { ChatFetchResponseType, ChatLocation, getErrorDetailsFromChatFetchError } from '../../../platform/chat/common/commonTypes';
 import { getTextPart } from '../../../platform/chat/common/globalStringUtils';
@@ -329,7 +329,12 @@ export class LanguageModelAccess extends Disposable implements IExtensionContrib
 		let defaultChatEndpoint: IChatEndpoint;
 		const defaultExpModel = this._expService.getTreatmentVariable<string>('chat.defaultLanguageModel')?.replace('copilot/', '');
 		if (!autoEndpoint) {
-			defaultChatEndpoint = chatEndpoints.find(e => e.isFallback) ?? chatEndpoints[0] ?? allEndpoints[0];
+			// VEGA's gateway does not expose CAPI's Auto pseudo-model, so Auto Router
+			// is the declared chat default. Utility/fallback selection is separate.
+			const vegaDefault = this._isVegaBackend
+				? chatEndpoints.find(e => e.model === VEGA_DEFAULT_CHAT_MODEL_ID)
+				: undefined;
+			defaultChatEndpoint = vegaDefault ?? chatEndpoints.find(e => e.isFallback) ?? chatEndpoints[0] ?? allEndpoints[0];
 		} else if (this._authenticationService.copilotToken?.isNoAuthUser || !defaultExpModel || defaultExpModel === AutoChatEndpoint.pseudoModelId) {
 			// No auth, no experiment, and exp that sets auto to default all get default model
 			defaultChatEndpoint = autoEndpoint;

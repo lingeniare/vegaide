@@ -13,6 +13,12 @@ export const VEGA_API_ORIGIN = 'https://api.vega.chat';
 export const VEGA_API_BASE_URL = `${VEGA_API_ORIGIN}/api/v1`;
 
 /**
+ * Catalog id of the model VEGA IDE selects for new chats when the user has not
+ * chosen one. The gateway exposes it as `Auto Router`.
+ */
+export const VEGA_DEFAULT_CHAT_MODEL_ID = 'openrouter/auto';
+
+/**
  * OpenRouter-style app attribution headers sent with requests to the VEGA
  * gateway. api.vega.chat is an OpenRouter-compatible proxy; these identify the
  * calling application for the gateway's app attribution and rankings.

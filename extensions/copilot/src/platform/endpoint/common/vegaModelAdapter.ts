@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { TokenizerType } from '../../../util/common/tokenizer';
+import { VEGA_DEFAULT_CHAT_MODEL_ID } from '../../authentication/common/vega';
 import { parseVegaPricing, toVegaTokenPrices } from '../../../util/vs/platform/agentHost/common/vegaModelPricing';
 import { IChatModelInformation, ICompletionModelInformation, IEmbeddingModelInformation, IModelAPIResponse, ModelSupportedEndpoint } from './endpointProvider';
 
@@ -252,7 +253,7 @@ export function toVegaModelInformation(entry: IVegaModelEntry): IModelAPIRespons
 		vendor: entry.id.split('/')[0] ?? 'vega',
 		name: entry.name ?? entry.id,
 		model_picker_enabled: !isEmbedding,
-		is_chat_default: false,
+		is_chat_default: !isEmbedding && entry.id === VEGA_DEFAULT_CHAT_MODEL_ID,
 		is_chat_fallback: false,
 		version: '1',
 		billing: {

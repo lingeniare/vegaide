@@ -78,6 +78,32 @@ suite('ChatSelectedModel', () => {
 		});
 	});
 
+	test('migrates the retired VEGA GLM default to Auto Router', () => {
+		const storage = disposables.add(new InMemoryStorageService());
+		const targets = ['agent-host-copilotcli', 'remote-host-copilotcli', 'openrouter/OpenRouter'] as const;
+		const identifiers = [
+			'agent-host-copilotcli:z-ai/glm-5.3-flash',
+			'remote-host-copilotcli:z-ai/glm-5.3-flash',
+			'openrouter/OpenRouter/z-ai/glm-5.3-flash',
+		];
+		targets.forEach((target, index) => storeSelectedModel(storage, ChatAgentLocation.Chat, target, identifiers[index]));
+
+		const selections = targets.map(target => getStoredSelectedModel(storage, ChatAgentLocation.Chat, target));
+		const persisted = targets.map(target => storage.get(getSelectedModelStorageKey(ChatAgentLocation.Chat, target), StorageScope.PROFILE));
+		assert.deepStrictEqual({ selections, persisted }, {
+			selections: [
+				'agent-host-copilotcli:openrouter/auto',
+				'remote-host-copilotcli:openrouter/auto',
+				'openrouter/OpenRouter/z-ai/glm-5.3-flash',
+			],
+			persisted: [
+				'agent-host-copilotcli:openrouter/auto',
+				'remote-host-copilotcli:openrouter/auto',
+				'openrouter/OpenRouter/z-ai/glm-5.3-flash',
+			],
+		});
+	});
+
 	test('preserves a retired explicit profile selection', () => {
 		const storage = disposables.add(new InMemoryStorageService());
 		const key = getSelectedModelStorageKey(ChatAgentLocation.Chat);

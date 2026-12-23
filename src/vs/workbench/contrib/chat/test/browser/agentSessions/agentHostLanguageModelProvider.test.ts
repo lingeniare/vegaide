@@ -12,6 +12,7 @@ import { upcastPartial } from '../../../../../../base/test/common/mock.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../../base/test/common/utils.js';
 import { getByokModelSourceId } from '../../../../../../platform/agentHost/common/byokModelSource.js';
 import { ModelSourceAuthRequiredReason, ModelSourceStatus } from '../../../../../../platform/agentHost/common/state/protocol/state.js';
+import { IProductService } from '../../../../../../platform/product/common/productService.js';
 import { createModelRouterModelMeta } from '../../../../../../platform/agentHost/common/modelRouter.js';
 import { agentHostConnectionKinds } from '../../../../../../platform/agentHost/test/common/testAgentHostResourceUriMappers.js';
 import { PolicyState, SessionModelInfo, MODEL_IS_HIDDEN_META_KEY } from '../../../../../../platform/agentHost/common/state/sessionState.js';
@@ -23,6 +24,7 @@ import { ILanguageModelChatMetadata, ILanguageModelsService } from '../../../com
 import { MODEL_GATEWAY_VENDOR } from '../../../common/modelGateway.js';
 import { languageModelSourcePresentationRegistry } from '../../../common/languageModelSourcePresentation.js';
 import { hasVisibleByokModelsTargetingSessionType } from '../../../browser/agentSessions/sessionTypeAvailability.js';
+import { ChatAgentLocation } from '../../../common/constants.js';
 import { AgentHostLanguageModelProvider } from '../../../browser/agentSessions/agentHost/agentHostLanguageModelProvider.js';
 import { AgentHostModelRouterStatusService, getModelRouterModelSourceId } from '../../../browser/agentSessions/agentHost/agentHostModelRouterStatusService.js';
 
@@ -33,9 +35,50 @@ suite('AgentHostLanguageModelProvider', () => {
 		return { id, provider: 'copilotcli', name: id === 'auto' ? 'Auto' : id, ...(meta && { _meta: meta }) };
 	}
 
-	function createProvider(): AgentHostLanguageModelProvider {
-		return store.add(new AgentHostLanguageModelProvider('agent-host-copilotcli', 'copilotcli'));
+	function createProvider(productService?: IProductService): AgentHostLanguageModelProvider {
+		return store.add(new AgentHostLanguageModelProvider('agent-host-copilotcli', 'copilotcli', undefined, undefined, undefined, productService));
 	}
+
+	function productServiceWithDefault(id: string): IProductService {
+		return {
+			defaultChatAgent: { provider: { default: { id } } } as IProductService['defaultChatAgent'],
+		} as IProductService;
+	}
+
+	test('declares Auto Router as the chat default only for VEGA', async () => {
+		const readDefaults = async (productService?: IProductService) => {
+			const provider = createProvider(productService);
+			provider.updateModels([
+				makeModel('auto'),
+				makeModel('openrouter/auto'),
+				makeModel('z-ai/glm-5.3-flash'),
+			]);
+			const models = await provider.provideLanguageModelChatInfo(undefined, CancellationToken.None);
+			return models.map(model => [model.metadata.id, model.metadata.isDefaultForLocation]);
+		};
+
+		assert.deepStrictEqual({
+			vega: await readDefaults(productServiceWithDefault('vega')),
+			otherProduct: await readDefaults(productServiceWithDefault('github')),
+			noProduct: await readDefaults(),
+		}, {
+			vega: [
+				['auto', {}],
+				['openrouter/auto', { [ChatAgentLocation.Chat]: true }],
+				['z-ai/glm-5.3-flash', {}],
+			],
+			otherProduct: [
+				['auto', {}],
+				['openrouter/auto', {}],
+				['z-ai/glm-5.3-flash', {}],
+			],
+			noProduct: [
+				['auto', {}],
+				['openrouter/auto', {}],
+				['z-ai/glm-5.3-flash', {}],
+			],
+		});
+	});
 
 	test('passes host-owned defaults and locks through without assuming model identifiers', async () => {
 		const provider = createProvider();
