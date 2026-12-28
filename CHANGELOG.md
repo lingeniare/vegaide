@@ -3,6 +3,44 @@
 Все значимые изменения VEGA IDE. Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версионирование — [SemVer](https://semver.org/lang/ru/).
 
+## [1.151.2] — 2026-12-28
+
+Патч-релиз **VEGA IDE 1.151.2** с исправлением блокирующей ошибки отправки сообщений,
+появившейся после синхронизации с upstream/main в 1.151.1.
+
+### Исправлено (баг-фикс)
+
+- **`Error: (sendFailed) Canceled` у всех моделей разных провайдеров.** После слияния
+  upstream-коммита `18f8238d25d5` (Next Action Prediction) сверка GitHub-токена
+  (`_queueGitHubReconcile` / `_reconcileSessionGitHubToken` в Agent Host) запускалась
+  при каждой регистрации и подключении SDK-сессии Copilot. Для сессий с ключом VEGA
+  (`sk-apivega-...`) ключ передаётся в runtime через конфиг провайдера
+  (`inference.providers` / `bearerToken`, без GitHub-авторизации), поэтому
+  `wrapper.githubToken` (`heldGitHubToken`) всегда оставался `undefined` и не
+  совпадал с ключом VEGA. Сверка вызывала `updateGitHubCredentials`, который
+  намеренно отклоняет ключи VEGA (`{ success: false }` — сигнал перезапустить клиент
+  для применения нового ключа). В результате каждая открытая сессия вызывала
+  перезапуск всего `CopilotClient`, рвала повторяющиеся попытки восстановления
+  (restore loop) и обрывала `sendMessage`/`changeModel` ошибкой `Canceled`
+  (`(sendFailed) Canceled`) — не работали ни модели шлюза VEGA (OpenAI, Anthropic,
+  Google, Moonshot и др.), ни BYOK-модели на этом же агент-хосте.
+  Теперь `_reconcileSessionGitHubToken` для ключей VEGA (`isVegaApiKey`) сравнивает
+  ключ из credentials запуска сессии (`launchCredentialToken`) с текущим ключом и
+  перезапускает клиент только при реальной смене или появлении ключа, которого не
+  было при запуске. Поведение GitHub-токенов не изменилось.
+- **Remote SSH.** Linux x64 сервер (`ssh-latest`) пересобран из этого же коммита,
+  поэтому удалённый Agent Host на SSH-хостах также получает исправление. Новый
+  коммит клиента обеспечивает установку сервера в новый каталог `bin/<commit>`
+  даже там, где ранее уже стоял сервер `4e382ce4` от 1.151.1.
+
+### Проверено
+
+- Регрессионные тесты `copilotAgent.test.ts` для запуска сессии с VEGA-ключом без
+  перезапусков и ротации VEGA-ключа ровно одним перезапуском клиента (до исправления
+  воспроизводили `error: Canceled` и 6 перезапусков клиента).
+- Наборы unit-тестов `copilotAgentSession` (1903), `copilotGitHubCredentials`,
+  `copilotSessionLauncher` и `agentSideEffects` (643) — все зелёные.
+
 ## [1.151.1] — 2026-12-24
 
 Комбинированный релиз **VEGA IDE 1.151.1** на базе Microsoft VS Code **1.151/1.151.1**.
