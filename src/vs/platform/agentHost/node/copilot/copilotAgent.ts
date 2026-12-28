@@ -5024,6 +5024,13 @@ export class CopilotAgent extends Disposable implements IAgent {
 
 	/** Gives a live session that runs on the agent's GitHub token the current one. Returns whether the client must restart. */
 	private async _reconcileSessionGitHubToken(session: CopilotAgentSession, token: string | undefined): Promise<boolean> {
+		if (isVegaApiKey(token)) {
+			// A VEGA application key authenticates the session's inference provider config at launch, not
+			// GitHub auth: `heldGitHubToken` stays undefined and `updateGitHubCredentials` refuses the key.
+			// Restart only when the session missed the key or the key changed, so the re-launch picks up
+			// the new provider config; an unchanged key needs nothing.
+			return session.usesStaticGitHubToken && session.launchCredentialToken !== token;
+		}
 		// Provider-backed SDK sessions receive this token through their registered callback.
 		if (!token || !session.usesStaticGitHubToken || this._getEnterpriseHost() !== undefined || session.heldGitHubToken === token) {
 			return false;

@@ -13242,6 +13242,102 @@ suite('CopilotAgent', () => {
 		assert.deepStrictEqual(calls, ['credential T', 'options', 'send']);
 	});
 
+	test('a session launched with a VEGA API key sends a turn without restarting the client or updating GitHub credentials', async () => {
+		const client = new TestCopilotClient([]);
+		const runtimes: MockCopilotSession[] = [];
+		const launchBearerTokens: (string | undefined)[] = [];
+		const openRuntime = (id: string, config: CopilotCreateSessionOptions) => {
+			const runtime = new MockCopilotSession(id);
+			runtimes.push(runtime);
+			launchBearerTokens.push(config.inference?.providers?.find(provider => provider.name === 'vega')?.bearerToken);
+			return runtime as unknown as CopilotSession;
+		};
+		client.createSession = async config => openRuntime(config.sessionId ?? 'vega-session', config);
+		client.resumeSession = async (id, config) => openRuntime(id, config);
+		const agent = createTestAgent(disposables, { copilotClient: client, sessionDataService: disposables.add(new TestSessionDataService()) });
+		afterTest(() => disposeAgent(agent));
+		await agent.authenticate('https://api.github.com', 'sk-apivega-test-key');
+
+		const session = AgentSession.uri('copilotcli', 'vega-session');
+		const chat = defaultChatUri(session);
+		const directory = URI.file('/workspace');
+		const context = exactChatContext(session, chat, session);
+		await provisionSession(agent, { session, workingDirectories: [directory] });
+		await agent.chats.prepareTurn!(chat, 'turn', [directory], context);
+		const outcome = await raceTimeout(
+			agent.chats.sendMessage(chat, 'hello', [directory], undefined, 'turn', undefined, context).then(() => 'sent', (err: unknown) => `error: ${err instanceof Error ? err.message : String(err)}`),
+			5_000,
+		) ?? 'timed-out';
+		// Drain any GitHub credential reconcile queued on registration or wrapper attach.
+		await new Promise(resolve => setTimeout(resolve, 100));
+
+		assert.deepStrictEqual({
+			outcome,
+			stops: client.stopCallCount,
+			githubUpdates: runtimes.flatMap(runtime => runtime.gitHubCredentialUpdates.map(update => update.credentials.token)),
+			launchBearerTokens,
+			sendCalls: runtimes.map(runtime => runtime.sendCalls),
+		}, {
+			outcome: 'sent',
+			stops: 0,
+			githubUpdates: [],
+			launchBearerTokens: ['sk-apivega-test-key'],
+			sendCalls: [1],
+		});
+	});
+
+	test('rotating a VEGA API key restarts the client once so live sessions re-launch with the new key', async () => {
+		const client = new TestCopilotClient([]);
+		const runtimes: MockCopilotSession[] = [];
+		const launchBearerTokens: (string | undefined)[] = [];
+		const openRuntime = (id: string, config: CopilotCreateSessionOptions) => {
+			const runtime = new MockCopilotSession(id);
+			runtimes.push(runtime);
+			launchBearerTokens.push(config.inference?.providers?.find(provider => provider.name === 'vega')?.bearerToken);
+			return runtime as unknown as CopilotSession;
+		};
+		client.createSession = async config => openRuntime(config.sessionId ?? 'vega-rotate', config);
+		client.resumeSession = async (id, config) => openRuntime(id, config);
+		const agent = createTestAgent(disposables, { copilotClient: client, sessionDataService: disposables.add(new TestSessionDataService()) });
+		afterTest(() => disposeAgent(agent));
+		await agent.authenticate('https://api.github.com', 'sk-apivega-key-one');
+
+		const session = AgentSession.uri('copilotcli', 'vega-rotate');
+		const chat = defaultChatUri(session);
+		const directory = URI.file('/workspace');
+		const context = exactChatContext(session, chat, session);
+		await provisionSession(agent, { session, workingDirectories: [directory] });
+		await agent.chats.prepareTurn!(chat, 'turn-1', [directory], context);
+		await new Promise(resolve => setTimeout(resolve, 100));
+		const beforeRotation = { stops: client.stopCallCount, launches: launchBearerTokens.length };
+
+		await agent.authenticate('https://api.github.com', 'sk-apivega-key-two');
+		await new Promise(resolve => setTimeout(resolve, 200));
+		const stopsAfterRotation = client.stopCallCount;
+
+		const outcome = await raceTimeout(
+			agent.chats.sendMessage(chat, 'hello', [directory], undefined, 'turn-2', undefined, context).then(() => 'sent', (err: unknown) => `error: ${err instanceof Error ? err.message : String(err)}`),
+			5_000,
+		) ?? 'timed-out';
+		await new Promise(resolve => setTimeout(resolve, 100));
+
+		assert.deepStrictEqual({
+			beforeRotation,
+			stopsAfterRotation,
+			stopsAfterSend: client.stopCallCount,
+			outcome,
+			launchBearerTokens,
+			githubUpdates: runtimes.flatMap(runtime => runtime.gitHubCredentialUpdates.map(update => update.credentials.token)),
+		}, {
+			beforeRotation: { stops: 0, launches: 1 },
+			stopsAfterRotation: 1,
+			stopsAfterSend: 1,
+			outcome: 'sent',
+			launchBearerTokens: ['sk-apivega-key-one', 'sk-apivega-key-two'],
+			githubUpdates: [],
+		});
+	});
+
 	test('serializes concurrent changed auth tokens so the final session credentials use the latest token', async () => {
 		const client = new TestCopilotClient([]);
 		const agent = createTestAgent(disposables, { copilotClient: client });

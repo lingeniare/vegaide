@@ -1898,6 +1898,8 @@ export class CopilotAgentSession extends Disposable {
 	get hasActiveSubagents(): boolean { return this._subagents.hasActiveAgents; }
 	get usesStaticGitHubToken(): boolean { return this._launchPlan.accountContext === undefined && this._launchPlan.githubCredentials.usesStaticToken; }
 	get heldGitHubToken(): string | undefined { return this._wrapper?.githubToken; }
+	/** The token captured in this session's launch credentials. For a VEGA application key this is the gateway bearer token fixed at launch, which `heldGitHubToken` does not reflect. */
+	get launchCredentialToken(): string | undefined { return this._launchPlan.githubCredentials.token; }
 	get launchClient(): CopilotSessionLaunchPlan['client'] { return this._launchPlan.client; }
 
 	/** Whether the SDK session holds its GitHub credential, which Next Action Prediction's options must follow. */
