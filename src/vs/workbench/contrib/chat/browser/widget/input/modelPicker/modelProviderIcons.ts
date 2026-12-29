@@ -150,8 +150,11 @@ const VENDOR_ICON_SLUGS: Readonly<Record<string, string>> = {
 	'thinkingmachines': 'thinkingmachines',
 	'inclusionai': 'inclusionai',
 	'baidu': 'baidu',
+	'baidu-brand': 'brand-baidu',
 	'amazon': 'amazon',
 	'tencent': 'tencent',
+	'tencent-cloud': 'tencentcloud',
+	'tencentcloud': 'tencentcloud',
 	'liquid': 'liquid',
 	'upstage': 'upstage',
 	'nousresearch': 'nousresearch',
@@ -173,6 +176,10 @@ const VENDOR_ICON_SLUGS: Readonly<Record<string, string>> = {
 	'recursive': 'recursive',
 	'ricursiveai': 'ricursiveai',
 	'cognitivecomputations': 'cognitivecomputations',
+	'thedrummer': 'thedrummer',
+	'scaledown': 'scaledown',
+	'gryphe': 'gryphe',
+	'tngtech': 'tngtech',
 };
 
 /**
@@ -223,8 +230,9 @@ const LOBE_MODEL_ICON_RULES: readonly { readonly pattern: RegExp; readonly slug:
 	{ pattern: /\b(bytedance|seed)\b/i, slug: 'bytedance' },
 	{ pattern: /\b(nvidia|nemotron)\b/i, slug: 'nvidia' },
 	{ pattern: /\b(stepfun|step-)/i, slug: 'stepfun' },
-	{ pattern: /\b(tencent|hunyuan|hy\d)\b/i, slug: 'tencent' },
+	{ pattern: /\b(tencent|hunyuan|hy\d)\b/i, slug: 'tencentcloud' },
 	{ pattern: /\b(amazon|nova|bedrock)\b/i, slug: 'amazon' },
+	{ pattern: /\b(solar|upstage)\b/i, slug: 'upstage' },
 	{ pattern: /\b(arcee)\b/i, slug: 'arcee' },
 	{ pattern: /\b(thinking\s*machines|inkling)\b/i, slug: 'thinkingmachines' },
 	{ pattern: /\b(prime\s*intellect|intellect)\b/i, slug: 'primeintellect' },
